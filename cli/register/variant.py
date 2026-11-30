@@ -389,8 +389,7 @@ def judge(doc_type, sample):
 
 
 def spots(doc_type):
-    """그 doc_type의 **검수 자리 전부** `[{name, work, busy, st}]`(B219 ②③) — 작업 중(`busy`) = 검수 자리의 초안 어댑터가 등록된 그
-    어댑터와 바이트가 다르다(확정이 옮기는 것이 그 둘이다 — 확정 전 새 변형 · 기본 · 변형의 새 판)."""
+    """그 doc_type의 검수 자리 `[{name, work, busy, st}]`(B219) — 작업 중 = 승인 기록 뒤의 상태 · 초안이 등록된 어댑터와 바이트가 다르다."""
     from cli.register import _state, draft as draft_mod
     reg, out = dict(registry.variants_of(doc_type)), []
     for d in sorted(x for x in REVIEW.iterdir() if x.is_dir()) if REVIEW.exists() else []:
@@ -399,21 +398,28 @@ def spots(doc_type):
         if not (st or {}).get("adapter") or not draft_mod._at(st["adapter"]).exists():
             continue
         v, name = reg.get(name or registry.BASE_VARIANT), name or registry.BASE_VARIANT
-        live = registry.at(v["adapter"]) if (v or {}).get("adapter") else None
-        out.append({"name": name, "work": d.name, "st": st,
-                    "busy": not (live and live.exists() and live.read_bytes() == draft_mod._at(st["adapter"]).read_bytes())})
+        live, ap = registry.at(v["adapter"]) if (v or {}).get("adapter") else None, d / "approval.json"
+        fresh = not ap.exists() or (d / "state.json").stat().st_mtime > ap.stat().st_mtime     # 확정이 승인 기록을 맨 끝에 쓴다
+        out.append({"name": name, "work": d.name, "st": st, "busy": fresh and not (
+            live and live.exists() and live.read_bytes() == draft_mod._at(st["adapter"]).read_bytes())})
     return out
+
+
+def header_labels(p):
+    """어댑터 실물의 헤더 선언 — 읽지 못하면(망가진 사본) 빈 목록(화면은 서고 관문 줄이 말한다 · `status` · `list`)."""
+    from cli import scan as scan_mod
+    try:
+        return list((scan_mod._load(p).ADAPTER.get("expects") or {}).get("header_labels") or []) if p and p.is_file() else []
+    except Exception:                              # noqa: BLE001
+        return []
 
 
 def status_lines(doc_type, schema_path, gates):
     """**`status <dt>` 한 화면**(B219 ②) — 등록된 어댑터 · 작업 중 자리마다 한 줄 + 다음 줄 · `gates`는 `gate_all`과 같은 꼴."""
     import datetime
-    from cli import _screen, scan as scan_mod
+    from cli import _screen
     from cli.register import draft as draft_mod, gate
-    vs, busy = dict(registry.variants_of(doc_type)), [s for s in spots(doc_type) if s["busy"]]
-
-    def heads(p):
-        return list((scan_mod._load(p).ADAPTER.get("expects") or {}).get("header_labels") or []) if p and p.exists() else []
+    vs, busy, heads = dict(registry.variants_of(doc_type)), [s for s in spots(doc_type) if s["busy"]], header_labels
     base = heads(registry.at(vs[registry.BASE_VARIANT]["adapter"])) if registry.BASE_VARIANT in vs else []
 
     def tail(hs):
@@ -429,8 +435,6 @@ def status_lines(doc_type, schema_path, gates):
         at = datetime.date.fromtimestamp((REVIEW / s["work"] / "state.json").stat().st_mtime)
         out.append(f"  {_screen.pad(s['name'], 10)}작업 중  관문 {s['st'].get('machine_gate') or '—'}  (확정 전 · {at})   "
                    + tail(heads(draft_mod._at(s["st"]["adapter"]))) + (f"   {f[0][0] or ''} {f[0][1]}" if f else ""))
-    if len(busy) == 1:
-        out.append(f"▶ 다음 줄: python -m cli.register confirm {doc_type} --by <이름>   (작업 중 '{busy[0]['name']}' 하나)")
-    out += [f"▶ 다음 줄 — 하나를 고른다: python -m cli.register confirm {doc_type} --variant {s['name']} --by <이름>"
-            for s in busy if len(busy) > 1]
-    return out
+    one = f"▶ 다음 줄: python -m cli.register confirm {doc_type} --by <이름>   (작업 중 '{busy[0]['name']}' 하나)" if len(busy) == 1 else None
+    return out + ([one] if one else [f"▶ 다음 줄 — 하나를 고른다: python -m cli.register confirm {doc_type} --variant {s['name']} --by <이름>"
+                                     for s in busy])

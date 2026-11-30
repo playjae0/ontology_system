@@ -306,12 +306,11 @@ def cmd_doctypes():
 def _variant_lines(dt, m):
     """`list`의 doc_type 줄 아래 — 변형마다(어댑터 실물 ✓/✗ · 승인 · 헤더 수) · 작업 중 자리마다 한 줄(B219 ④)."""
     from core.state import registry
-    from cli import scan as scan_mod
     from cli.register import variant as variant_mod
     out = []
     for vn, v in sorted((m.get("variants") or {}).items()):
         p = registry.at(v.get("adapter") or "")
-        n = len((scan_mod._load(p).ADAPTER.get("expects") or {}).get("header_labels") or []) if p.is_file() else 0
+        n = len(variant_mod.header_labels(p))
         out.append(f"      변형 {vn:<12} adapter {'✓' if p.is_file() else '✗'} · 승인={v.get('approved_by') or '—'} · 헤더 {n}")
     return out + [f"      작업 중 {s['name']:<10} review/{s['work']} (확정 전)"
                   for s in (variant_mod.spots(dt) if m.get("adapter") else []) if s["busy"]]

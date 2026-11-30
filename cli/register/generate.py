@@ -256,14 +256,14 @@ def _cmd_generate_resume(doc_type, layer, samples, no_fewshot):
 
 
 def _by_headers(doc_type, layer, samples):
-    """**헤더로 먼저 판단하고 한 번 묻는다**(B219 ①) → `(revise, variant)` — 어댑터 하나와 완전 일치면 그 새 판 · 다르면 새 변형(가장
-    가까운 어댑터에서) · n이면 `(False, None)`(세 길 화면) · 둘 이상과 일치면 멈춤 · 비대화형이면 묻지 않고 멈춘다(첫 줄이 판단)."""
+    """**헤더로 먼저 판단하고 한 번 묻는다**(B219 ①) → `(revise, variant)` · n이면 `(False, None)`(세 길) · 비대화형은 판단 첫 줄로 멈춤."""
     from cli.register import variant as variant_mod
     j = variant_mod.judge(doc_type, samples[0]) if samples and Path(samples[0]).is_file() else None
     if j is None:
         return False, None                         # 산문 · 헤더 지문 없음 — 지금 그대로
     if j["kind"] == "둘":
-        raise SystemExit(f"[생성] 같은 양식이 둘로 등록됐다 — 표본 헤더가 {j['names']}와 모두 같다(하나를 거둔다)")   # [상태]
+        raise SystemExit(f"[생성] 같은 양식이 둘로 등록됐다 — 표본 헤더가 {j['names']}와 모두 같다(하나를 거둔다 · 근거 "   # [상태]
+                         f"{store.path(store.DOC_TYPES)})\n  ▶ 다음 줄: python -m cli.register status {doc_type}")
     cmd, name0 = f"python -m cli.register generate {doc_type} {layer} {' '.join(map(str, samples))}", variant_mod.default_name(samples)
     if j["kind"] == "같다":
         said, opt = (f"이미 있는 양식 '{j['name']}'과 헤더가 같다 — 그 새 판으로 고친다",

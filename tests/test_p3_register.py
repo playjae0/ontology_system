@@ -844,17 +844,15 @@ show("B217 ⓐ 문답 — 첫 라운드 열마다 기억 · 관찰 · 공정명�
 # ── B219 등록 화면을 doc_type 이름 하나로(mock · 창작 — 등록된 표 doc_type b190cp와 그 변형)
 from cli.register import confirm as _CF219, generate as _GN219, variant as _V219   # noqa: E402
 from cli import _screen as _SC219                          # noqa: E402
-import shutil as _sh219                                    # noqa: E402
 _q219, _an219, _it219 = [], _SC219.answer, _SC219.interactive
 _SC219.answer, _SC219.interactive = (lambda p, k="text", **_k: (_q219.append(p), "" if k == "text" else False)[1]), (lambda: True)
 try:
     _same219 = _GN219._by_headers(DT190, "process", [str(_m215)])                    # 변형 MH215와 헤더가 같다 — n이면 세 길
     _new219 = _GN219._by_headers(DT190, "process", [str(_h217)])                     # 다르다 — 엔터면 첫 표본 이름
-    try:
-        _GN219._by_headers(DT190, "process", [str(RAW / "CP01.xlsx")])               # 기본 · X213(B213 시험)이 같은 헤더
-        _two219 = ""
-    except SystemExit as _e:
-        _two219 = str(_e)
+    _two219 = ""
+    _GN219._by_headers(DT190, "process", [str(RAW / "CP01.xlsx")])                   # 기본 · X213(B213 시험)이 같은 헤더
+except SystemExit as _e:
+    _two219 = str(_e)
 finally:
     _SC219.answer, _SC219.interactive = _an219, _it219
 _ni219 = run("generate", DT190, "process", str(_h217))
@@ -875,9 +873,7 @@ with contextlib.redirect_stdout(io.StringIO()) as _b219:
     try:
         _many219 = _CF219.cmd_confirm_named(DT190, "시험")                            # 작업 중이 여럿 — 목록 · 멈춤
         _V219.spots = lambda dt: [{"name": "HS219", "work": f"{DT190}@HS219", "busy": True, "st": {}}]
-        _CF219.cmd_confirm_named(DT190, "시험")
-        _CF219.cmd_confirm_named(f"{DT190}@MH215", "시험")
-        _CF219.cmd_confirm_named(DT190, "시험", "MH215")
+        [_CF219.cmd_confirm_named(*x) for x in ((DT190, "시험"), (f"{DT190}@MH215", "시험"), (DT190, "시험", "MH215"))]
     finally:
         _CF219.cmd_confirm, _V219.spots = _cc219, _sp219
 show("B219 ⓒ confirm — 작업 중 여럿 → 목록 멈춤 · 하나 → 그것(첫 줄에 무엇을) · `@` 표기 · `--variant` 둘 다",
@@ -886,7 +882,8 @@ show("B219 ⓒ confirm — 작업 중 여럿 → 목록 멈춤 · 하나 → 그
      f"{_got219} · {_b219.getvalue()[:300]}")
 _P.ensure(REVIEW / f"{DT190}@유령219" / "approval.json").write_text("{}", encoding="utf-8")   # 등록부에 없는 변형 이름(창작)
 _ls219 = run("list")
-_sh219.rmtree(REVIEW / f"{DT190}@유령219")
+(REVIEW / f"{DT190}@유령219" / "approval.json").unlink()
+(REVIEW / f"{DT190}@유령219").rmdir()
 show("B219 ⓓ list — 변형 줄 · 작업 중 줄 · 확정한 변형에 거짓 「등록부 누락」 0 · 진짜 누락(등록부에 없는 변형)은 뜬다",
      re.search(r"\n      변형 MH215\s+adapter ✓ · 승인=", _ls219.stdout) and "      작업 중 " in _ls219.stdout
      and f"'{DT190}@MH215'" not in _ls219.stdout and f"누락(옮기다 빠짐) — 변형 '{DT190}@유령219'" in _ls219.stdout,

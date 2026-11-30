@@ -127,8 +127,7 @@ def cmd_confirm(doc_type, approved_by):
 
 
 def cmd_confirm_named(doc_type, approved_by, variant=None):
-    """**doc_type 이름 하나로 확정**(B219 ③) — `--variant <이름>`이면 그 자리 · 그 doc_type의 작업 중 자리가 하나면 그것(첫 줄에 무엇을) ·
-    둘 이상이면 목록을 보이고 멈춤 · `<dt>@<이름>` · 등록 전 이름은 그대로."""
+    """**doc_type 이름 하나로 확정**(B219 ③) — `--variant` · 작업 중 자리 하나면 그것 · 둘 이상이면 목록 멈춤 · `<dt>@<이름>`은 그대로."""
     from cli.register import variant as variant_mod
     if variant:
         return cmd_confirm(doc_type if variant == registry.BASE_VARIANT else variant_mod.work(doc_type, variant), approved_by)
@@ -142,7 +141,7 @@ def cmd_confirm_named(doc_type, approved_by, variant=None):
         return 1
     if busy:
         s = busy[0]
-        print("■ " + ("기본 새 판" if s["name"] == registry.BASE_VARIANT else f"변형 '{s['name']}'") + f" 확정 — 검수 자리 {s['work']}")
+        print("■ " + ("기본 새 판" if s["name"] == registry.BASE_VARIANT else f"변형 '{s['name']}'") + f" 확정 — 작업 자리 {s['work']}")
         return cmd_confirm(s["work"], approved_by)
     return cmd_confirm(doc_type, approved_by)
 
