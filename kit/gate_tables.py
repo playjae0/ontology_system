@@ -186,6 +186,10 @@ SHEET_ROLES = None
 LEDGER_FLAG = "--ledger"
 LEDGER = None
 
+# **변형**(B220 ① ⑤ — 같은 doc_type의 다른 양식) — 켜지면 G4G는 그 양식이 읽는 필드만 · 부착 · 관계를 그 양식 기준으로 한 번 더(G4P).
+VARIANT_FLAG = "--variant"
+VARIANT = False
+
 # ⑤단 레코드를 **내려쓰는 자리**(B166 ① — G4L) — attribute 기수는 구축의 노드 열쇠(core)로 재므로 등록 흐름이 센다.
 # 킷은 파서 산출을 그 파일에 한 문서 한 줄로 덧붙일 뿐이다(core를 모른다). 없으면 쓰지 않는다(단독 실행).
 RECORDS_FLAG = "--records-out"

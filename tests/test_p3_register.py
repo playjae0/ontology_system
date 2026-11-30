@@ -932,6 +932,131 @@ show("B217 ⓒ 상위로 — 사람이 고른 판: 파싱 보고 · 인입 [5/7]
      f"{(_u217.report.get('normalizer') or {}).get('coord_up')} · " + " / ".join(ln.strip() for ln in (_i217.stdout + _s217.stdout).splitlines()
                                                                           if "상위로 붙음" in ln)[:300] + " ‖ 보고 " + (_s217.stdout + _s217.stderr)[:800])
 
+# ── B220 ⓪ 다른 양식 등록 끝까지(창작 조립형 기본 b220cp · 화성형 — 1행 제목 · 2~3행 병합 헤더 · 좌표 열 이동 · 이름 바뀐 열 · 기본에만 있는 열 ·
+#    화성에만 있는 안 읽는 열 · 공정명 빈 칸) — 옵션 없는 generate --interview → 새 양식 · 변형 → status PASS → confirm → 인입 둘
+print("\n■ B220 ⓪ 다른 양식 등록 끝까지 — mock 문답 · mock 초안(header_row 1 · 공정구분을 상위로 읽는 판)")
+DT220, _d220 = "b220cp", _TMP / "b220"
+_d220.mkdir()
+_base220 = (_FX.ADAPTERS / "cp.py").read_text(encoding="utf-8").replace('"doc_type": "cp"', f'"doc_type": {DT220!r}')
+_P.ensure(_P.adapters(f"{DT220}.py")).write_text(_base220, encoding="utf-8")
+_sc220 = {**_sc190, "doc_type": DT220, "unmappable": [{"field": "개정일", "kind": "excluded", "reason": "관리 정보(창작)"}]}
+_P.ensure(_P.schemas(f"{DT220}.json")).write_text(json.dumps(_sc220, ensure_ascii=False, indent=2), encoding="utf-8")
+registry.register(DT220, layer="process", adapter=f"adapters/{DT220}.py", schema=f"schemas/{DT220}.json", adapter_version="1.0",
+                  approved_by="시험", approved_at="2026-11-30T00:00:00+00:00")
+
+
+def _hs220(name, rows, heads=("공정구분", "LV3", "공정명", "설비", "관리 항목명", "규격", "측정방법", "비고")):
+    wb = _ox.Workbook()
+    (ws := wb.active).title, ws["A1"] = "관리계획서", "창작 화성 관리계획서"
+    for i, h in enumerate(heads, 1):
+        ws[f"{_c213(i)}2"] = h
+        ws.merge_cells(f"{_c213(i)}2:{_c213(i)}3")
+    [ws.cell(i, j, v) for i, r in enumerate(rows, 4) for j, v in enumerate(r, 1)]   # 병합 칸은 max_row에 들지 않는다 — 4행부터
+    wb.save(_d220 / f"{name}.xlsx")
+    return _d220 / f"{name}.xlsx"
+
+
+_h220 = _hs220("HS220", [["화성", "조립", "노칭", "노칭 프레스", "노칭 정밀도", "±0.1mm", "비전 측정기", "창작 비고"],
+                         ["화성", "조립", "", "노칭 프레스", "버 높이", "30㎛", "현미경", ""],
+                         ["화성", "조립", "스태킹", "스태커", "적층 정렬도", "±0.2mm", "인라인 비전", ""]])
+_cols220 = '{"process_group": "A", "process_ref": "C", "설비": "D", "관리항목": "E", "규격": "F", "측정방법": "G"}'
+_a220 = (re.sub(r'"columns": \{.*?\n        \},', f'"columns": {_cols220},', _base220, flags=re.S)
+         .replace('"header_row": 3,', '"header_row": 1,').replace('"data_start_row": 4,', '"data_start_row": 2, "fill_down": '
+                                                                    '{"fields": ["process_ref"], "scope": ["process_group"]},')
+         .replace('"multi_value_fields": ["설비", "관리항목"]', '"multi_value_fields": []')
+         .replace('marks={exp["ditto_mark"]})', 'marks={exp["ditto_mark"]}, blank=exp["fill_down"]["fields"], scope=exp["fill_down"]["scope"])'))
+_P.ensure(_FX.FIXTURE_ADAPTERS / f"{DT220}@HS220.py").write_text(_a220, encoding="utf-8")
+_P.ensure(_FX.FIXTURE_SCHEMAS / f"{DT220}@HS220.json").write_text(json.dumps({**_sc220, "unmappable": [
+    {"field": "공정구분", "kind": "excluded", "reason": "이 양식은 대분류 — 상위는 LV3"}, {"field": "비고", "kind": "excluded", "reason": "메모"}]},
+    ensure_ascii=False), encoding="utf-8")
+from cli import _screen as _SC220                           # noqa: E402
+from cli.register import variant as _V220                  # noqa: E402
+_q220, _said220 = [], iter(["", "process_group은 'LV3' · 헤더는 2~3행", "진행"])
+
+
+def _ask220(prompt):
+    _q220.append(prompt)
+    if "[Y/n]" in prompt or "[y/N]" in prompt:
+        return "y"
+    nx = next(_said220, None)
+    if nx is None:
+        raise EOFError
+    return nx
+
+
+_a0220, _i0220 = _SC220.ask, _SC220.interactive
+_SC220.ask, _SC220.interactive = _ask220, (lambda: True)
+with contextlib.redirect_stdout(io.StringIO()) as _b220:
+    try:
+        _rc220 = Rmain.main(["generate", DT220, "process", str(_h220), "--interview", "--no-basic", "--allow-mock"])
+    except SystemExit as e:
+        _rc220 = e.code
+    finally:
+        _SC220.ask, _SC220.interactive = _a0220, _i0220
+_g220 = _b220.getvalue()
+_W220 = f"{DT220}@HS220"
+_sp220 = REVIEW / _W220 / "state.json"
+_hst220 = json.loads(_sp220.read_text(encoding="utf-8"))
+_sp220.write_text(json.dumps({**_hst220, "view_gate": "FAIL"}, ensure_ascii=False), encoding="utf-8")     # ⓕ 뷰 FAIL인 판
+with contextlib.redirect_stdout(io.StringIO()) as _b220f:
+    _rf220 = Rview.cmd_status(_W220)
+_sp220.write_text(json.dumps(_hst220, ensure_ascii=False), encoding="utf-8")
+with contextlib.redirect_stdout(io.StringIO()) as _b220s:
+    _rs220 = Rview.cmd_status(_W220)
+_cf220 = run("confirm", DT220, "--by", "시험")
+for _x in (_FX.FIXTURE_ADAPTERS / f"{DT220}@HS220.py", _FX.FIXTURE_SCHEMAS / f"{DT220}@HS220.json"):
+    _x.unlink()
+_A220 = _d220 / "CPA220.xlsx"
+shutil.copy2(RAW / "CP01.xlsx", _A220)
+_in220 = [_ing213(f, "--doc-type", DT220) for f in (_h220, _A220)]
+_rec220 = json.loads(_P.parsed("HS220.json").read_text(encoding="utf-8")).get("records") if _P.parsed("HS220.json").exists() else []
+_st220 = (store.read(store.DOC_REGISTRY, {}).get("CPA220") or {}).get("routing") or {}
+_line220 = lambda t, k: next((ln.strip() for ln in t.splitlines() if k in ln), "")                     # noqa: E731
+show("B220 ⓐ ⓪ 끝까지 — 「새 양식 · 변형」 → 고침 줄 header_row [2, 3] · process_group 'LV3' → G4V PASS + 옮김 → status PASS → confirm "
+     "「변형 'HS220' 확정」 → 화성형 인입(좌표 맞음 · 이어받기 · 상위로 붙음 0) · 조립형 인입은 기본 변형 그대로",
+     "새 양식이다" in " ".join(_q220) and "문답에서 정한 값으로 고침 — header_row 1 → [2, 3]" in _g220
+     and "columns.process_group 'A' → 'LV3'" in _g220 and "[PASS] G4V" in _hst220.get("harness_out", "")
+     and "'공정구분' 이 양식에서 읽지 않음 · process_group는 'LV3'로 옮김" in _g220
+     and "■ 기계 관문 PASS" in _b220s.getvalue() and _cf220.returncode == 0 and "변형 'HS220' 확정" in _cf220.stdout
+     and [x.returncode for x in _in220] == [0, 0] and [(r.get("process_group"), r.get("process_ref")) for r in _rec220]
+     == [("조립", "노칭"), ("조립", "노칭"), ("조립", "스태킹")] and not re.search(r"상위로 붙음 [1-9]", _in220[0].stdout)
+     and _st220.get("variant") in (None, registry.BASE_VARIANT),
+     " / ".join(ln.strip() for ln in _g220.splitlines() if "문답에서 정한" in ln) + " / "
+     + " / ".join(_line220(_hst220.get("harness_out", ""), k) for k in ("G4V", "G4G", "없는 필드")) + f" · rc {_rc220} · status "
+     + _line220(_b220s.getvalue(), "■") + f" · confirm {_cf220.returncode} {_line220(_cf220.stdout + _cf220.stderr, '■')} · 인입 "
+     + str([(x.returncode, (x.stdout + x.stderr)[-300:] if x.returncode else "") for x in _in220])
+     + f" · 기록 {[(r.get('process_group'), r.get('process_ref')) for r in _rec220]} · 기본 {_st220} · 붙음 {_line220(_in220[0].stdout, '상위로')}")
+_reg220 = (store.read(store.DOC_TYPES, {}).get(DT220) or {}).get("variants", {}).get("HS220") or {}
+show("B220 ⓑ G4G — 화성형은 「없는 필드 1 — 비어 들어온다」 · G4G FAIL 0(기본 첫 등록의 대장 빠짐 FAIL은 test_p3_flow G4G 그대로)",
+     "없는 필드 1 — 비어 들어온다(이 양식에 열이 없다): 대응계획" in _hst220.get("harness_out", "")
+     and "[PASS] G4G" in _hst220.get("harness_out", ""), _line220(_hst220.get("harness_out", ""), "G4G"))
+_orp220 = [_V220.orphans(_W220, _hst220)]
+_V220._keep(_W220, "unmappable", [{"field": "공정구분", "kind": "excluded", "reason": "대분류"}])       # 「비고」를 빠뜨린 판
+_orp220.append([u["field"] for u in _V220.orphans(_W220, _hst220)])
+show("B220 ⓒ 안 읽은 열 — 관문 · 뷰 · status가 한 함수(variant.orphans) · 화성에만 있는 「비고」는 변형 제외 목록에서 PASS(확정이 등록부 그 변형에) · "
+     "빠뜨린 열은 orphan",
+     _orp220 == [[], ["비고"]] and [u["field"] for u in _reg220.get("unmappable") or []] == ["공정구분", "비고"], f"{_orp220} · 등록부 {_reg220.get('unmappable')}")
+_P.ensure(REVIEW / f"{DT220}@NODEC" / "input_package.json").write_text(json.dumps({"human": {"hint": {"variant": {
+    "doc_type": DT220, "name": "NODEC", "inherit": _V220.inherit(DT220)}}}}, ensure_ascii=False), encoding="utf-8")
+_ok220, _lk220 = _V220.lock(f"{DT220}@NODEC", _hst220, True, "")
+show("B220 ⓓ 옮김 — 결정이 없는 자리에서는 G4V FAIL(문면 「문답에서 정하거나 --instruct로」) · ⓔ 꼴을 못 읽는 결정이면 고침 0",
+     not _ok220 and "'공정구분'는" in _lk220 and "문답에서 정하거나 --instruct로" in _lk220 and _V220.enforce(f"{DT220}@NODEC", _hst220) == [],
+     _lk220.strip()[-300:])
+show("B220 ⓕ 안내 — 뷰 FAIL인 판의 status는 confirm 안내 0(FAIL 줄 + 고칠 다음 줄)",
+     _rf220 == 1 and "confirm" not in _b220f.getvalue() and "뷰 판정 FAIL" in _b220f.getvalue(),
+     f"rc {_rf220} · " + " / ".join(ln.strip() for ln in _b220f.getvalue().splitlines() if "confirm" in ln or "뷰 판정" in ln or "■" in ln))
+_sch220 = _P.schemas(f"{DT220}.json")
+_na220 = _d220 / "noattach220.py"
+_na220.write_text(registry.at(registry.variant_adapter(DT220, "HS220")).read_text(encoding="utf-8")
+                  + '\nADAPTER["expects"]["columns"].pop("관리항목", None)\n', encoding="utf-8")
+_hk220 = [Rgate.harness(a, _sch220, [str(_h220)], doc_type=f"{DT220}@G4P")[1] for a in (_na220, registry.at(registry.variant_adapter(DT220, "HS220")))]
+show("B220 ⓕ' 양식 기준 부착 — 대상 개체(관리항목)를 읽지 않는 창작 판 → G4P FAIL 문면 · 서지 않는 관계 줄 · 읽는 판 → PASS · ⓪ 인입 보류 0",
+     "[FAIL] G4P" in _hk220[0] and "'규격'는 '관리항목'에 붙는데 이 양식은 '관리항목'을 읽지 않는다" in _hk220[0]
+     and "관계 1은 이 양식에서 서지 않는다 — 설비 has_property 관리항목" in _hk220[0] and "[PASS] G4P" in _hk220[1]
+     and not [q for q in store.read(store.QUEUE, []) or [] if q.get("kind") in ("orphan_attach", "orphan_anchor")
+              and "HS220" in json.dumps(q, ensure_ascii=False)],
+     " / ".join(_line220(t, k) for t in _hk220 for k in ("G4P", "관계 ")))
+
 # ============================================================ B25 골격 확정
 
 done()
