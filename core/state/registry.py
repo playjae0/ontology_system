@@ -352,12 +352,13 @@ def revise(doc_type, *, adapter, schema, adapter_version, approved_by,
                      "adapter_version": adapter_version, "revision": rev,
                      "approved_by": approved_by, "approved_at": approved_at,
                      "approvals": hist,
-                     "instructions": list(instructions or [])}
+                     "instructions": list(instructions or []),
+                **({"unmappable": list(unmappable)} if unmappable else {})}    # 이 양식이 안 읽는 열 — 이유 (B220 ①)
     store.write(store.DOC_TYPES, reg)
     return reg[doc_type]
 
 
-def add_variant(doc_type, name, *, adapter, adapter_version, approved_by, approved_at, instructions=None):
+def add_variant(doc_type, name, *, adapter, adapter_version, approved_by, approved_at, instructions=None, unmappable=None):
     """**변형 확정**(B190 ①) — 그 doc_type 항목에 어댑터 하나를 더한다(스키마 · 기본 변형 · 판 그대로).
 
     같은 이름의 변형이 있으면 **그 변형의 새 판**이다(같은 양식의 교정 — adapter_version · `revision`이 오르고 승인은 누적) ·
@@ -378,7 +379,8 @@ def add_variant(doc_type, name, *, adapter, adapter_version, approved_by, approv
                 "approvals": list(cur.get("approvals") or []) + [
                     {"revision": rev, "approved_by": approved_by, "approved_at": approved_at,
                      "adapter_version": adapter_version}],
-                "instructions": list(instructions or [])}
+                "instructions": list(instructions or []),
+                **({"unmappable": list(unmappable)} if unmappable else {})}    # 이 양식이 안 읽는 열 — 이유 (B220 ①)
     reg[doc_type] = {**reg[doc_type], "variants": vs}
     store.write(store.DOC_TYPES, reg)
     return vs[name]

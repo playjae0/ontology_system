@@ -45,7 +45,7 @@ import gate_tables as tables
 from gate_tables import (BANNED_IMPORTS, BLOCKS_PATH, G26, G39, NORMALIZER_API,
                          ROLES, SELFMADE, STRUCT_ONLY, load_blocks,
                          structural_fields)
-from gate_checks import (check_coord_pairs, check_scalar_values, check_ledger_coverage, check_schema, check_shapes,
+from gate_checks import (check_coord_pairs, check_scalar_values, check_ledger_coverage, check_form_attach, check_schema, check_shapes,
                          check_vocab, payload_kind_of)
 
 # ---------------------------------------------------------------- ① 로드
@@ -560,6 +560,9 @@ if __name__ == "__main__":
         _i = _argv.index(tables.LEDGER_FLAG)
         tables.LEDGER = _argv[_i + 1] if _i + 1 < len(_argv) else None
         del _argv[_i:_i + 2]
+    if tables.VARIANT_FLAG in _argv:               # 변형 — 그 양식 기준의 검사 (B220 ①)
+        tables.VARIANT = True
+        _argv.remove(tables.VARIANT_FLAG)
     if tables.LAYERS_FLAG in _argv:
         _i = _argv.index(tables.LAYERS_FLAG)
         tables.LAYERS_DIR = _argv[_i + 1] if _i + 1 < len(_argv) else None
@@ -609,6 +612,8 @@ if __name__ == "__main__":
     # **형이 틀린 산출은 사람에게 올라가지 않는다**(B76 ①) — 표본보다 먼저 본다.
     check_shapes(schema, mod)
     check_ledger_coverage(schema, mod)                   # G4G (B76 ②)
+    if tables.VARIANT:
+        check_form_attach(schema, mod)                   # G4P — 이 양식 기준 부착 · 관계 (B220 ⑤)
     for d in docs:
         label = d.split("/")[-1]
         raw, roles = apply_roles(read(d), d, label, mod.ADAPTER.get("payload_kind") == "table")

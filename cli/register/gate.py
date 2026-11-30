@@ -41,6 +41,8 @@ def harness(adapter, schema, samples, package=None, doc_type=None, roles_map=Non
     led = ledger.ledger_path(doc_type) if doc_type else None
     if led and Path(led).exists():
         pkg += ["--ledger", str(led)]
+    if doc_type and registry.VARIANT_SEP in doc_type:
+        pkg += ["--variant"]                       # 변형 — 그 양식 기준의 G4G · G4P (B220 ① ⑤)
     # **층 어휘는 상태 루트에서 본다**(B79 ①) — 킷은 core를 모르므로 자리를 건넨다.
     pkg += ["--layers", str(paths.layers())]
     # 좌표 층의 이름도 같은 방식으로 건넨다(B85 ②) — 킷은 카테고리 판정을 못 한다. 좌표 카테고리도
@@ -392,17 +394,6 @@ def _next_lines(doc_type, st, fails):
     return out
 
 
-def _orphan_of(st):
-    """스키마 대장에 없는 열 — 관문의 셋째 조건(B49). 어댑터를 못 읽으면 빈 목록이다
-    (그 경우 하네스가 이미 FAIL이므로 여기서 다시 말할 것이 없다)."""
-    try:
-        mod = _load(draft_mod._at(st["adapter"]), f"gate_{st['doc_type']}")
-        schema = json.loads((draft_mod._at(st["schema"])).read_text(encoding="utf-8"))
-        return ledger.unmappable_of(schema, mod)[2]
-    except Exception:
-        return []
-
-
 def _ask_more(doc_type, codes):
     """1회 재생성 뒤에도 실패하면 **묻고 진행한다** — 비용 동의(좌표 보조와 동형).
 
@@ -471,6 +462,10 @@ def _finish_generate(doc_type, st, samples, pkg=None):
         # 생성은 사람이 아직 아무것도 고르지 않은 자리이고, 비용 관문은 사람이
         # 켜는 것이다. 켜려면 `review`로 들어간다 — 그것이 그 명령이 남는 이유다.
         rc = view.cmd_review(doc_type, llm_coord=False, extract=False)
+        if rc:                                     # 뷰 판정 FAIL — confirm 안내 0 · 고칠 다음 줄만 (B220 ④)
+            print(f"\n   뷰 판정 FAIL — 확정은 막힌다")
+            gate_block(doc_type, _state(doc_type) or st)
+            return rc
         print(f"\n   ▶ 다음 두 줄이면 끝난다 — 뷰를 보고 승인한다:")
         print(f"       (뷰 확인) {paths.show(REVIEW / doc_type / 'view.html')}")
         print(f"       python -m cli.register confirm {doc_type} --by <승인자>")
@@ -657,6 +652,9 @@ def machine_gate(doc_type, st, samples, pkg=None, *, fix=True):
     while True:
         # **관문 입구다**(B62 ①-c) — `fix` 양쪽에서 돈다. 하네스가 읽기 전에 채운다.
         # 스키마만 새 판(B150 ③)은 운영 어댑터를 그대로 쓴다 — 찍기는 등록 때 끝났다(어댑터 바이트 그대로)
+        from cli.register import variant as variant_mod
+        for _ln in variant_mod.enforce(doc_type, st):                   # 문답에서 정한 헤더 행 · 좌표 열 (B220 ③)
+            print(_ln)
         _info = None if draft_mod.schema_only_of(doc_type) else stamp_system_fields(st, samples)
         if _info:
             print(_info)
@@ -665,12 +663,13 @@ def machine_gate(doc_type, st, samples, pkg=None, *, fix=True):
         ledger.sync_ledger(doc_type, st, samples)
         ok, out = harness(draft_mod._at(st["adapter"]), draft_mod._at(st["schema"]), samples,
                           package=REVIEW / doc_type / "input_package.json",
-                          # G4G 대장 커버리지 (B76 ②) — 변형은 재지 않는다(이 양식에 없는 필드는 열 대조 줄이 말한다 · B213 ④)
-                          doc_type=None if draft_mod.variant_of(doc_type) else doc_type,
+                          # G4G 대장 커버리지 (B76 ②) — 변형은 그 양식이 읽는 필드만(B220 ①)
+                          doc_type=doc_type,
                           roles_map=_roles)
-        from cli.register import variant as variant_mod
         ok, out = variant_mod.lock(doc_type, st, ok, out)            # G4V — 물려받은 헤더 잠금 (B213 ③)
         ok, out = samples_mod.sheet_check(st, _roles, ok, out)       # G4S — 여러 시트 표본의 표 시트 이름 (B214 ④)
+        if variant_mod.of(doc_type):
+            print("   아래 G 줄은 코드가 초안 어댑터를 표본에 돌려 본 검사다(LLM 0) · LLM 판정은 문답 · 초안")
         print(f"   기계 관문(하네스): {'PASS' if ok else 'FAIL'} — "
               f"{out.count('[PASS]')} PASS / {out.count('[FAIL]')} FAIL")
         for _w in (ln for ln in out.splitlines() if "제목 행으로 보인다" in ln):     # 경고 — FAIL 아님 (B215 ①)
@@ -684,7 +683,7 @@ def machine_gate(doc_type, st, samples, pkg=None, *, fix=True):
         _vn = variant_mod.notes(doc_type, st, samples)
         if _vn:
             print(_vn)
-        orphan = [] if _vn else _orphan_of(st)
+        orphan = variant_mod.orphans(doc_type, st)                   # 안 읽은 열 — 관문 · 뷰 · status 한 함수 (B220 ①)
         if orphan:
             print(f"   스키마 대장에 없는 열 {len(orphan)}건 — "
                   f"{[u['field'] for u in orphan]}")

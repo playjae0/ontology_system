@@ -192,6 +192,10 @@ def check_ledger_coverage(schema, mod):
     cols = (getattr(mod, "ADAPTER", {}).get("expects") or {}).get("columns") or {}
     struct = structural_fields()
     miss = [f for f in sorted(fields) if f not in have and f not in struct]
+    absent = [f for f in miss if f not in cols] if tables.VARIANT else []   # 변형 — 그 양식에 없는 필드는 비어 들어온다 (B220 ①)
+    if absent:
+        print(f"      없는 필드 {len(absent)} — 비어 들어온다(이 양식에 열이 없다): {', '.join(absent)}")
+        miss = [f for f in miss if f not in absent]
     # 같은 열에 대장 행이 있는 다른 필드 — 원인(한 열 · 필드 여럿)이 문면에서 보이게
     on_col = {}
     for r in rows or []:
@@ -427,6 +431,22 @@ def attach_problems(schema, block_fields=None):
     if block_fields is None:
         block_fields = load_blocks(schema)[1]
     return attach_rule.problems(schema.get("fields") or {}, STRUCT_ONLY | structural_fields(), block_fields)
+
+
+def check_form_attach(schema, mod):
+    """**G4P — 이 양식 기준 부착(G4J를 양식 기준으로 한 번 더)**(B220 ⑤ · 변형만) — 이 양식이 읽는 attribute · content 필드의 `attach_to_field`를 이 양식이 읽지
+    않으면 FAIL(값이 주인 없이 보류로 쌓인다) · 스키마 `edges`의 한쪽 끝을 이 양식이 읽지 않으면 줄 하나(FAIL 아님)."""
+    from parser import attach_rule
+    cols = set((getattr(mod, "ADAPTER", {}).get("expects") or {}).get("columns") or {})
+    fields, _b = load_blocks(schema)
+    read = lambda f: str(f).lstrip("@") in cols                                    # noqa: E731 — `@필드`는 좌표 끝
+    bad = [f"'{f}'는 '{v['attach_to_field']}'에 붙는데 이 양식은 '{v['attach_to_field']}'을 읽지 않는다 · 대상 열을 읽거나 이 필드를 읽지 않는다"
+           for f, v in fields.items() if f in cols and isinstance(v, dict) and v.get("role") in attach_rule.VALUE_ROLES
+           and v.get("attach_to_field") and not read(v["attach_to_field"])]
+    off = [e for e in schema.get("edges") or [] if isinstance(e, dict) and not (read(str(e.get("from"))) and read(str(e.get("to"))))]
+    if off:
+        print(f"      관계 {len(off)}은 이 양식에서 서지 않는다 — " + " · ".join(f"{e.get('from')} {e.get('relation')} {e.get('to')}" for e in off))
+    return show("G4P  이 양식이 읽는 속성 · 내용의 대상 개체를 이 양식이 읽는다(G4J를 양식 기준으로)", not bad, " ‖ ".join(bad) or f"읽는 필드 {len(cols & set(fields))}")
 
 
 def check_attach(schema, block_fields=None):

@@ -83,7 +83,9 @@ def _build_view_anomalies(st, results, harness_ok, harness_out, schema, mod):
     anomalies += [{"kind": "warning", "message": ln.strip().lstrip("⚠ "), "where": "kit/run_adapter.py"}      # 제목 행 의심 (B215 ①)
                   for ln in harness_out.splitlines() if "제목 행으로 보인다" in ln]
     # **셋을 갈라 낸다**(B49) — 판정된 제외는 질문이 아니고, 대장에 없는 열은 결함이다.
-    excluded, undecided, orphan = ledger.unmappable_of(schema, mod)
+    excluded, undecided, _o = ledger.unmappable_of(schema, mod)
+    from cli.register import variant as variant_mod
+    orphan = variant_mod.orphans(st["doc_type"], st, mod)            # 관문 · status와 같은 함수 (B220 ①)
     for u in undecided:
         anomalies.append({"kind": "question",
                           "message": f"'{u['field']}' 열은 role 5종 어디에 배정합니까 — "
@@ -594,12 +596,12 @@ def cmd_review(doc_type, instruct=None, rows=REHEARSAL_ROWS, llm_coord=None,
     # **판정되지 않은 열이 있는 채로 확정되면 그 열은 영영 안 보인다**(B49) —
     # orphan은 기계 관문을 막는다. 「사람이 판정할 것」이 아니라 「대장이 어긋났다」다.
     # **생성이 세운 값과 파싱 결과의 AND**(B50 ⑧) — 리허설이 깨지면 여전히 FAIL이다.
-    _orphan = ledger.unmappable_of(
-        json.loads((draft_mod._at(st["schema"])).read_text(encoding="utf-8")), mod)[2]
+    from cli.register import variant as variant_mod
+    _orphan = variant_mod.orphans(doc_type, st, mod)                # 관문 · status와 같은 함수 (B220 ①)
     if _orphan:
         print(f"   스키마 대장에 없는 열 {len(_orphan)}건 — "
               f"{[u['field'] for u in _orphan]} (기계 관문 FAIL)")
-    st["machine_gate"] = ledger.gate_verdict(ok, all(r.ok for r in results), _orphan)
+    st["machine_gate"] = st["view_gate"] = ledger.gate_verdict(ok, all(r.ok for r in results), _orphan)
     _save_state(doc_type, st)
 
     an = view["sections"]["parse_result"]["anomalies"]
@@ -707,7 +709,9 @@ def cmd_status(doc_type):
     _base = store.read(store.DOC_TYPES, {}).get(_dt) or {}
     if _vn and _vn in (_base.get("variants") or {}):
         return _status_registered(_dt, _state(_dt) or {}, _base)
-    if gate.regate(doc_type, st) != "PASS":          # 저장값이 아니라 지금 판정이다
+    if gate.regate(doc_type, st) != "PASS" or st.get("view_gate") == "FAIL":    # 지금 판정 · 뷰 판정 — FAIL이면 confirm 안내 0 (B220 ④)
+        if st.get("view_gate") == "FAIL":
+            print("   뷰 판정 FAIL — 확정은 막힌다(고친 뒤 review로 다시 본다)")
         gate.gate_block(doc_type, st)
         return 1
     print(f"■ 기계 관문 PASS — {doc_type}")
