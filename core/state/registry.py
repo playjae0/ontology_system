@@ -352,8 +352,7 @@ def revise(doc_type, *, adapter, schema, adapter_version, approved_by,
                      "adapter_version": adapter_version, "revision": rev,
                      "approved_by": approved_by, "approved_at": approved_at,
                      "approvals": hist,
-                     "instructions": list(instructions or []),
-                **({"unmappable": list(unmappable)} if unmappable else {})}    # 이 양식이 안 읽는 열 — 이유 (B220 ①)
+                     "instructions": list(instructions or [])}
     store.write(store.DOC_TYPES, reg)
     return reg[doc_type]
 
