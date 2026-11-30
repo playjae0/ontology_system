@@ -255,6 +255,34 @@ def _cmd_generate_resume(doc_type, layer, samples, no_fewshot):
     return gate._finish_generate(doc_type, st, st["samples"], pkg)
 
 
+def _by_headers(doc_type, layer, samples):
+    """**헤더로 먼저 판단하고 한 번 묻는다**(B219 ①) → `(revise, variant)` — 어댑터 하나와 완전 일치면 그 새 판 · 다르면 새 변형(가장
+    가까운 어댑터에서) · n이면 `(False, None)`(세 길 화면) · 둘 이상과 일치면 멈춤 · 비대화형이면 묻지 않고 멈춘다(첫 줄이 판단)."""
+    from cli.register import variant as variant_mod
+    j = variant_mod.judge(doc_type, samples[0]) if samples and Path(samples[0]).is_file() else None
+    if j is None:
+        return False, None                         # 산문 · 헤더 지문 없음 — 지금 그대로
+    if j["kind"] == "둘":
+        raise SystemExit(f"[생성] 같은 양식이 둘로 등록됐다 — 표본 헤더가 {j['names']}와 모두 같다(하나를 거둔다)")   # [상태]
+    cmd, name0 = f"python -m cli.register generate {doc_type} {layer} {' '.join(map(str, samples))}", variant_mod.default_name(samples)
+    if j["kind"] == "같다":
+        said, opt = (f"이미 있는 양식 '{j['name']}'과 헤더가 같다 — 그 새 판으로 고친다",
+                     "--revise" if j["name"] == registry.BASE_VARIANT else f"--variant {j['name']}")
+        ask = (f"   {said} [Y/n] ", "Yes")
+    else:
+        said, opt = (f"새 양식이다 — 가장 가까운 '{j['name']}'과 다른 헤더 {len(j['diff'])}({' · '.join(j['diff'][:5])}) · "
+                     f"변형으로 만든다", f"--variant {name0}")
+        ask = (f"   {said} · 이름 [엔터={name0}] ", "text")
+    go = _screen.answer(*ask, eof=None) if _screen.interactive() else None
+    if go is None:
+        raise SystemExit(f"[생성] {said} (비대화형 — 묻지 않고 멈춘다)\n  ▶ 다음 줄: {cmd} {opt}")   # [사용법]
+    if go is False or str(go).lower() in ("n", "no", "ㅜ"):
+        return False, None
+    if j["kind"] == "같다":
+        return j["name"] == registry.BASE_VARIANT, None if j["name"] == registry.BASE_VARIANT else j["name"]
+    return False, go if isinstance(go, str) and go else name0
+
+
 def _cmd_generate_guard(doc_type, layer, samples, revise):
     """① 전제 검사 — 이름 중복 · 표본 실재 · 층 실재. 막을 것만 막는다."""
     if registry.lookup(doc_type) and not revise:
@@ -580,6 +608,8 @@ def cmd_generate(doc_type, layer, samples, hint="", interview=False,
     `--as <이름>`은 새 doc_type이다(스키마도 새로).
     """
     vr = None
+    if variant is None and not (revise or as_name or schema_only or resume) and registry.lookup(doc_type):
+        revise, variant = _by_headers(doc_type, layer, samples)      # 등록된 이름 — 헤더로 먼저 판단 (B219 ①)
     if variant is not None:
         if as_name or revise or schema_only:
             raise SystemExit("[생성] --variant는 --as · --revise · --schema-only와 함께 쓰지 않는다 — "            # [사용법]

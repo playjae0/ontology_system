@@ -126,6 +126,27 @@ def cmd_confirm(doc_type, approved_by):
     return 0
 
 
+def cmd_confirm_named(doc_type, approved_by, variant=None):
+    """**doc_type 이름 하나로 확정**(B219 ③) — `--variant <이름>`이면 그 자리 · 그 doc_type의 작업 중 자리가 하나면 그것(첫 줄에 무엇을) ·
+    둘 이상이면 목록을 보이고 멈춤 · `<dt>@<이름>` · 등록 전 이름은 그대로."""
+    from cli.register import variant as variant_mod
+    if variant:
+        return cmd_confirm(doc_type if variant == registry.BASE_VARIANT else variant_mod.work(doc_type, variant), approved_by)
+    if variant_mod.split(doc_type)[1] or not registry.lookup(doc_type):
+        return cmd_confirm(doc_type, approved_by)
+    busy = [s for s in variant_mod.spots(doc_type) if s["busy"]]
+    if len(busy) > 1:
+        print(f"■ 확정 멈춤 — '{doc_type}'의 작업 중 자리 {len(busy)}개 — 하나를 고른다:")
+        for s in busy:
+            print(f"     python -m cli.register confirm {doc_type} --variant {s['name']} --by {approved_by or '<승인자>'}")
+        return 1
+    if busy:
+        s = busy[0]
+        print("■ " + ("기본 새 판" if s["name"] == registry.BASE_VARIANT else f"변형 '{s['name']}'") + f" 확정 — 검수 자리 {s['work']}")
+        return cmd_confirm(s["work"], approved_by)
+    return cmd_confirm(doc_type, approved_by)
+
+
 def cmd_list():
     from cli.platform import cmd_doctypes
     rc = cmd_doctypes()

@@ -179,7 +179,7 @@ def _run(argv):
         return view.cmd_review(rest[0], opt("--instruct"), rows=rows, llm_coord=coord,
                           extract=ex)
     if cmd == "confirm":
-        return confirm.cmd_confirm(rest[0], opt("--by"))
+        return confirm.cmd_confirm_named(rest[0], opt("--by"), opt("--variant", None))   # doc_type 이름 하나로 (B219 ③)
     if cmd == "status":
         return view.cmd_status(rest[0])
     if cmd == "list":

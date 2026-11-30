@@ -62,6 +62,11 @@ _OFF = False
 VERBOSE = False
 
 
+def interactive():
+    """사람이 답할 수 있는가(표준입력이 터미널) — 아니면 묻지 않고 판단과 다음 줄로 멈추는 자리가 쓴다(B219 ①)."""
+    return bool(getattr(sys.stdin, "isatty", lambda: False)())
+
+
 def enabled(stream=None):
     """색을 켜는가 — 셋 다 참일 때만."""
     if _OFF or os.environ.get("NO_COLOR"):

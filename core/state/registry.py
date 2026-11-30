@@ -230,8 +230,9 @@ def orphan_reviews():
         return out
     for d in sorted(x for x in review.iterdir() if x.is_dir()):
         ap = d / "approval.json"
-        if d.name in reg or not ap.exists():
-            continue
+        dt, sep, name = d.name.partition(VARIANT_SEP)
+        if d.name in reg or not ap.exists() or (sep and name in ((reg.get(dt) or {}).get("variants") or {})):
+            continue                                   # 확정한 변형은 그 doc_type의 variants에 있다 — 누락이 아니다 (B219 ④)
         try:
             meta = json.loads(ap.read_text(encoding="utf-8"))
         except Exception:

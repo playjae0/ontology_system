@@ -841,6 +841,56 @@ show("B217 ⓐ 문답 — 첫 라운드 열마다 기억 · 관찰 · 공정명�
      and "'공정구분' 안" in _q217["q"] and _calls217[:2] == [None, _calls217[1]] and _calls217[1] and "설비" in _calls217[1],
      _o217[:1500])
 
+# ── B219 등록 화면을 doc_type 이름 하나로(mock · 창작 — 등록된 표 doc_type b190cp와 그 변형)
+from cli.register import confirm as _CF219, generate as _GN219, variant as _V219   # noqa: E402
+from cli import _screen as _SC219                          # noqa: E402
+import shutil as _sh219                                    # noqa: E402
+_q219, _an219, _it219 = [], _SC219.answer, _SC219.interactive
+_SC219.answer, _SC219.interactive = (lambda p, k="text", **_k: (_q219.append(p), "" if k == "text" else False)[1]), (lambda: True)
+try:
+    _same219 = _GN219._by_headers(DT190, "process", [str(_m215)])                    # 변형 MH215와 헤더가 같다 — n이면 세 길
+    _new219 = _GN219._by_headers(DT190, "process", [str(_h217)])                     # 다르다 — 엔터면 첫 표본 이름
+    try:
+        _GN219._by_headers(DT190, "process", [str(RAW / "CP01.xlsx")])               # 기본 · X213(B213 시험)이 같은 헤더
+        _two219 = ""
+    except SystemExit as _e:
+        _two219 = str(_e)
+finally:
+    _SC219.answer, _SC219.interactive = _an219, _it219
+_ni219 = run("generate", DT190, "process", str(_h217))
+show("B219 ⓐ generate — 같은 헤더는 새 판 물음 · 다른 헤더는 새 변형 물음(다른 헤더 수 · 기본 이름) · 둘과 일치는 멈춤 · 비대화형은 판단이 첫 줄",
+     "이미 있는 양식 'MH215'과 헤더가 같다 — 그 새 판으로 고친다 [Y/n]" in _q219[0] and _same219 == (False, None)
+     and re.search(r"새 양식이다 — 가장 가까운 '.+'과 다른 헤더 \d+\(.+\) · 변형으로 만든다 · 이름 \[엔터=HS217\]", _q219[1])
+     and _new219 == (False, "HS217") and "같은 양식이 둘로 등록됐다" in _two219
+     and (_ni219.stdout + _ni219.stderr).lstrip().startswith("[생성] 새 양식이다") and "--variant HS217" in _ni219.stdout + _ni219.stderr,
+     f"{_q219} · {_same219} · {_new219} · {_two219[:80]} · {(_ni219.stdout + _ni219.stderr)[:200]}")
+_st219 = run("status", DT190)
+show("B219 ⓑ status — 한 화면: 기본 · 변형 · 작업 중 줄 · 기본과 다른 헤더 · 다음 줄",
+     re.search(rf"\n{DT190} — 스키마 .* · 어댑터 \d+ · 작업 중 \d+", _st219.stdout) and re.search(r"\n  기본\s+등록됨\s+관문 PASS", _st219.stdout)
+     and re.search(r"\n  MH215\s+등록됨 .*기본과 다른 헤더 \d+: ", _st219.stdout) and re.search(r"\n  \S+\s+작업 중  관문 ", _st219.stdout)
+     and f"python -m cli.register confirm {DT190} " in _st219.stdout, " / ".join(_st219.stdout.splitlines()[-12:])[:900])
+_got219, _cc219, _sp219 = [], _CF219.cmd_confirm, _V219.spots
+_CF219.cmd_confirm = lambda dt, by: (_got219.append(dt), 0)[1]
+with contextlib.redirect_stdout(io.StringIO()) as _b219:
+    try:
+        _many219 = _CF219.cmd_confirm_named(DT190, "시험")                            # 작업 중이 여럿 — 목록 · 멈춤
+        _V219.spots = lambda dt: [{"name": "HS219", "work": f"{DT190}@HS219", "busy": True, "st": {}}]
+        _CF219.cmd_confirm_named(DT190, "시험")
+        _CF219.cmd_confirm_named(f"{DT190}@MH215", "시험")
+        _CF219.cmd_confirm_named(DT190, "시험", "MH215")
+    finally:
+        _CF219.cmd_confirm, _V219.spots = _cc219, _sp219
+show("B219 ⓒ confirm — 작업 중 여럿 → 목록 멈춤 · 하나 → 그것(첫 줄에 무엇을) · `@` 표기 · `--variant` 둘 다",
+     _many219 == 1 and "작업 중 자리" in _b219.getvalue() and f"confirm {DT190} --variant " in _b219.getvalue()
+     and "■ 변형 'HS219' 확정" in _b219.getvalue() and _got219 == [f"{DT190}@HS219", f"{DT190}@MH215", f"{DT190}@MH215"],
+     f"{_got219} · {_b219.getvalue()[:300]}")
+_P.ensure(REVIEW / f"{DT190}@유령219" / "approval.json").write_text("{}", encoding="utf-8")   # 등록부에 없는 변형 이름(창작)
+_ls219 = run("list")
+_sh219.rmtree(REVIEW / f"{DT190}@유령219")
+show("B219 ⓓ list — 변형 줄 · 작업 중 줄 · 확정한 변형에 거짓 「등록부 누락」 0 · 진짜 누락(등록부에 없는 변형)은 뜬다",
+     re.search(r"\n      변형 MH215\s+adapter ✓ · 승인=", _ls219.stdout) and "      작업 중 " in _ls219.stdout
+     and f"'{DT190}@MH215'" not in _ls219.stdout and f"누락(옮기다 빠짐) — 변형 '{DT190}@유령219'" in _ls219.stdout,
+     " / ".join(ln for ln in _ls219.stdout.splitlines() if DT190 in ln or "변형" in ln or "작업 중" in ln)[:700])
 for _f215 in _FX.FIXTURE_ADAPTERS.glob(f"{DT190}@MH215*.py"):
     _f215.unlink()
 registry.unregister(DT190)                                 # 다른 구획의 지문 대조에 끼지 않게(어댑터 · 변형 · 스키마를 함께 걷는다)
