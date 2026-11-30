@@ -366,3 +366,75 @@ def confirm(name, st, approved_by, mod, at):
     print(f"     python run.py ingest-file <문서> --dry-run   ← 선택 근거에 「변형 {vname}」")
     print(f"     python run.py ingest-file <문서> --doc-type {dt}")
     return 0
+
+
+# ---------------------------------------------------------------- doc_type 이름 하나로 (B219)
+def judge(doc_type, sample):
+    """**헤더로 먼저 판단**(B219 ①) — 어댑터 전부와 표본 헤더 대조(인입 선택과 같은 `match_detail`) → `{kind: 같다 | 새 | 둘, …}` · 산문은 None."""
+    from cli import scan as scan_mod
+    from parser.reader import read
+    raw, ds = read(str(sample)), []
+    for name, v in registry.variants_of(doc_type):
+        p = registry.at(v["adapter"])
+        d = scan_mod.match_detail(raw, scan_mod._load(p)) if p.exists() else {}
+        if d.get("eligible"):
+            ds.append((name, d))
+    full = [n for n, d in ds if d["candidate"]]
+    if not ds or len(full) > 1:
+        return {"kind": "둘", "names": full} if ds else None
+    if full:
+        return {"kind": "같다", "name": full[0]}
+    name, d = min(ds, key=lambda x: len(x[1]["missing"]) + len(x[1]["extra"]))
+    return {"kind": "새", "name": name, "diff": d["extra"] + d["missing"]}
+
+
+def spots(doc_type):
+    """그 doc_type의 검수 자리 `[{name, work, busy, st}]`(B219) — 작업 중 = 승인 기록 뒤의 상태 · 초안이 등록된 어댑터와 바이트가 다르다."""
+    from cli.register import _state, draft as draft_mod
+    reg, out = dict(registry.variants_of(doc_type)), []
+    for d in sorted(x for x in REVIEW.iterdir() if x.is_dir()) if REVIEW.exists() else []:
+        dt, name = split(d.name)
+        st = _state(d.name) if dt == doc_type else None
+        if not (st or {}).get("adapter") or not draft_mod._at(st["adapter"]).exists():
+            continue
+        v, name = reg.get(name or registry.BASE_VARIANT), name or registry.BASE_VARIANT
+        live, ap = registry.at(v["adapter"]) if (v or {}).get("adapter") else None, d / "approval.json"
+        fresh = not ap.exists() or (d / "state.json").stat().st_mtime > ap.stat().st_mtime     # 확정이 승인 기록을 맨 끝에 쓴다
+        out.append({"name": name, "work": d.name, "st": st, "busy": fresh and not (
+            live and live.exists() and live.read_bytes() == draft_mod._at(st["adapter"]).read_bytes())})
+    return out
+
+
+def header_labels(p):
+    """어댑터 실물의 헤더 선언 — 읽지 못하면(망가진 사본) 빈 목록(화면은 서고 관문 줄이 말한다 · `status` · `list`)."""
+    from cli import scan as scan_mod
+    try:
+        return list((scan_mod._load(p).ADAPTER.get("expects") or {}).get("header_labels") or []) if p and p.is_file() else []
+    except Exception:                              # noqa: BLE001
+        return []
+
+
+def status_lines(doc_type, schema_path, gates):
+    """**`status <dt>` 한 화면**(B219 ②) — 등록된 어댑터 · 작업 중 자리마다 한 줄 + 다음 줄 · `gates`는 `gate_all`과 같은 꼴."""
+    import datetime
+    from cli import _screen
+    from cli.register import draft as draft_mod, gate
+    vs, busy, heads = dict(registry.variants_of(doc_type)), [s for s in spots(doc_type) if s["busy"]], header_labels
+    base = heads(registry.at(vs[registry.BASE_VARIANT]["adapter"])) if registry.BASE_VARIANT in vs else []
+
+    def tail(hs):
+        d = [h for h in hs if h not in base]
+        return f"헤더 {len(hs)}" + (f" · 기본과 다른 헤더 {len(d)}: {' · '.join(d[:5])}" if d and base else "")
+    out = [f"{doc_type} — 스키마 {paths.show(schema_path)} · 어댑터 {len(vs)} · 작업 중 {len(busy)}"]
+    for n, ok, _k, _o in gates:
+        v = vs.get(n) or {}
+        out.append(f"  {_screen.pad(n, 10)}등록됨   관문 {'PASS' if ok else 'FAIL'}  승인 {v.get('approved_by') or '—'} "
+                   f"{str(v.get('approved_at') or '')[:10]}   " + tail(heads(registry.at(v["adapter"])) if v.get("adapter") else []))
+    for s in busy:
+        f = gate.fail_lines(s["st"].get("harness_out") or "")
+        at = datetime.date.fromtimestamp((REVIEW / s["work"] / "state.json").stat().st_mtime)
+        out.append(f"  {_screen.pad(s['name'], 10)}작업 중  관문 {s['st'].get('machine_gate') or '—'}  (확정 전 · {at})   "
+                   + tail(heads(draft_mod._at(s["st"]["adapter"]))) + (f"   {f[0][0] or ''} {f[0][1]}" if f else ""))
+    one = f"▶ 다음 줄: python -m cli.register confirm {doc_type} --by <이름>   (작업 중 '{busy[0]['name']}' 하나)" if len(busy) == 1 else None
+    return out + ([one] if one else [f"▶ 다음 줄 — 하나를 고른다: python -m cli.register confirm {doc_type} --variant {s['name']} --by <이름>"
+                                     for s in busy])

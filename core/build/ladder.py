@@ -4,8 +4,9 @@
     사다리   입력 = 문서의 앞부분(사슬이 가장 깊이 내려간 첫 대목의 골격 보기 · 길어도 `FRONT_ROWS`행) + 문서 전체 서명 통계 + 코드 사다리 +
              문서 맥락 + 문서 힌트 — **줄 전문 0 · 층 0**(B148 ① — 층 카테고리 · 정의문 · 층 힌트를 받지 않는다) · 출력 = 단마다 서명 ·
              역할 + 번호 없는 제목의 규칙(카테고리 0 — 그래프 단계의 목차 노드화가 층마다 정한다)
-    시트 확인 입력 = 그 시트의 골격 보기(제목 줄은 앞 `HEAD_CHARS`자 + 「…총 n자」 · 서명 · 깊이 · 시작 열 · 역할 · 본문은 접는다 · 판단
-             필요 행은 이유와 앞뒤 `NEAR`줄) + 사다리 + 문서 힌트 · 출력 = 판단 필요 행마다 답(빠짐없이) + 고침(B126 여섯 동사) + 사다리 고침
+    시트 확인 입력 = 그 시트의 **보기**(`view` — 줄마다 `R<n>` + 앞 `VIEW_CHARS`자 · 본문 줄 포함 · 사람 화면 · md와 같은 함수 · B218 ①) +
+             사다리 + 문서 힌트 · 출력 = 판단 필요 행마다 답(빠짐없이) + 고침(동사 `structure_edit.WHATS`) + 사다리 고침 + 상위 구조(머리 ·
+             무시 · 상위 절 · 나눔 · 「초안 그대로」 — 상위 `DEPTH`단 · `upper_edits`가 고침으로)
     검사     서명은 그 문서에 있는 것 · 역할은 셋 · 조건은 닫힌 목록 — **어긋난 칸만** 버린다(결함 로그)
     답 꼴   `shape` 한 함수(실호출 답 · mock 힌트) — 답이 dict가 아니면 답 전체를 · 목록이어야 하는 칸이 목록이 아니면 그 칸을 버린다
              (사다리는 코드 사다리 · 시트 확인은 사다리 목차 그대로 · 결함 로그 한 줄 — B134 ②)
@@ -33,6 +34,11 @@ PROMPT = "ladder"
 HEAD_CHARS = 40
 NEAR = 2
 FRONT_ROWS = 60
+#: **보기**(B218 ① — 시트 확인 입력 · 사람 화면 · md 한 벌)의 줄마다 앞 글자 · 시트당 줄 상한(넘으면 청크 경계 앞뒤 3줄 + 제목 후보만) ·
+#: LLM이 정하는 상위 단 수(머리 · 상위 절 · 나눔 — 그 아래 제목은 코드 초안 그대로) — 창작 기본값
+VIEW_CHARS = 60
+VIEW_ROWS = 600
+DEPTH = 2
 
 
 def _knob(name):
@@ -41,6 +47,11 @@ def _knob(name):
     return knobs.get(name)
 
 _ROLE = {"type": ["string", "null"], "enum": list(ROLES) + [None]}
+_SPAN = {"type": "array", "items": {"type": "object", "properties": {"from": {"type": "integer"}, "to": {"type": "integer"},
+                                                                     "why": {"type": "string"}},
+                                    "required": ["from", "to", "why"], "additionalProperties": False}}
+#: 답의 상위 구조 칸(힌트 처리의 `upper`가 가리킨다)
+UPPER = ("head", "ignore", "sections", "split")
 LADDER_SCHEMA = {
     "type": "object",
     "properties": {
@@ -75,9 +86,19 @@ def check_schema():
                     "type": "object",
                     "properties": {"hint": {"type": "integer"}, "kind": {"type": "string", "enum": list(HINT_KINDS)},
                                    "edits": {"type": "array", "items": {"type": "integer"}},
-                                   "rules": {"type": "array", "items": {"type": "integer"}}, "why": {"type": ["string", "null"]}},
-                    "required": ["hint", "kind", "edits", "rules", "why"], "additionalProperties": False}}},
-            "required": ["answers", "edits", "rules", "hint_status"], "additionalProperties": False}
+                                   "rules": {"type": "array", "items": {"type": "integer"}}, "why": {"type": ["string", "null"]},
+                                   "upper":{"type": "array", "items": {"type": "string", "enum": list(UPPER)}}},
+                    "required": ["hint", "kind", "edits", "rules", "why", "upper"], "additionalProperties": False}},
+                # 상위 구조(B218 ② — 머리 하나 · 무시 구간 · 상위 절 · 나눔 구간 · 「초안 그대로」)
+                "head": {"type": ["object", "null"], "properties": {"row": {"type": "integer"}, "why": {"type": "string"}},
+                         "required": ["row", "why"], "additionalProperties": False},
+                "ignore": _SPAN, "split": _SPAN,
+                "sections": {"type": "array", "items": {
+                    "type": "object", "properties": {"row": {"type": "integer"}, "level": {"type": "integer"}, "why": {"type": "string"}},
+                    "required": ["row", "level", "why"], "additionalProperties": False}},
+                "as_draft": {"type": "boolean"}},
+            "required": ["answers", "edits", "rules", "hint_status", "head", "ignore", "split", "sections", "as_draft"],
+            "additionalProperties": False}
 
 
 # ---------------------------------------------------------------- 골격 보기 (코드 — 줄 전문 0)
@@ -133,6 +154,37 @@ def skeleton(labs, heads, needs, lo=None, hi=None):
     return out
 
 
+def view(labs, heads, needs, starts=None, fold=False, skip=()):
+    """**보기**(B218 ① — 시트 확인 입력 · 사람 `--step` 화면 · md가 이 함수 하나) — 시트 머리 한 줄 + **줄마다** `R<n> <표지> <앞 N자>`
+    (본문 줄 포함 · 표 줄은 ` | `로 이은 글 · 끝에 들여쓰기 깊이 · 서식) · 표지: `✂` 청크 경계(`starts` — 없으면 초안의 상위 n단 제목) ·
+    `#d` 목차 깊이(역할) · `?ⓐ` 판단 필요 · `무시`(`skip` 행). `fold`(사람 화면 기본) 또는 줄 상한을 넘으면 본문을 접는다(상한은 청크 경계
+    앞뒤 3줄을 남긴다) — 「…n줄 접음」."""
+    n, rows = _knob("structure_view_chars"), [x for x in labs if x["row"] != FRAME_ROW]
+    head, need, toc = {h["row"]: h for h in heads}, {x["row"]: x for x in needs}, _depth_of(heads)
+    starts = set(starts) if starts is not None else {r for r, d in toc.items() if d <= _knob("structure_depth")}
+    keep = None
+    if fold or len(rows) > _knob("structure_view_rows"):
+        k, at = (0 if fold else 3), {x["row"]: i for i, x in enumerate(rows)}
+        keep = set(head) | set(need) | {rows[j]["row"] for r in starts if r in at
+                                        for j in range(max(0, at[r] - k), min(len(rows), at[r] + k + 1))}
+    top = next((h["row"] for h in heads if h.get("sig") == PL.TITLE), None)
+    out, gap = [f"시트 '{next((x['text'] for x in labs if x['row'] == FRAME_ROW), '')}' · 줄 {len(rows)} · 제목 {len(toc)}"
+                f" · 머리 {f'R{top}' if top is not None else '없음'}"], 0
+    for x in rows:
+        r, t = x["row"], str(x.get("text") or "").strip()
+        if keep is not None and r not in keep:
+            gap += 1
+            continue
+        if gap:
+            out.append(f"…{gap}줄 접음")
+        gap, h = 0, head.get(r)
+        mk = (["✂"] if r in starts else []) + ([f"#{toc[r]}" + (f"({h['role']})" if h.get("role") else "")] if h else []) \
+            + ([f"?{need[r]['kind']}"] if r in need else []) + (["무시"] if r in skip else [])
+        tail = ([f"깊이 {x['depth']}"] if x.get("depth") else []) + ([PL.fmt_text(x)] if PL.fmt_text(x) else [])
+        out.append(" ".join([f"R{r}"] + mk + [t[:n] + ("…" if len(t) > n else "")]) + (f"  [{' · '.join(tail)}]" if tail else ""))
+    return out + ([f"…{gap}줄 접음"] if gap else [])
+
+
 def front(frames, built):
     """사다리 입력의 **앞부분** — 사슬이 가장 깊이 내려간 첫 대목(그 제목의 맨 위 조상 줄부터 · 길어도 `FRONT_ROWS`행)의 골격 보기."""
     best, front_rows = None, _knob("ladder_front_rows")
@@ -159,7 +211,7 @@ def front(frames, built):
 
 # ---------------------------------------------------------------- 답 꼴 검사 (B134 ② — 실호출 답 · mock 힌트가 같은 함수)
 #: 답 종류마다 **목록이어야 하는 칸** · 칸 항목의 조건(dict 밖은 늘 뺀다)
-SHAPE = {"사다리": ("levels", "unnumbered"), "시트 확인": ("answers", "edits", "rules")}
+SHAPE = {"사다리": ("levels", "unnumbered"), "시트 확인": ("answers", "edits", "rules", "ignore", "split", "sections")}
 _ITEM_OK = {"rules": lambda x: isinstance(x.get("shape"), str) or isinstance(x.get("row"), int)}
 #: 힌트 처리의 갈래(B216 ② — 시트 확인 답의 `hint_status`)
 HINT_KINDS = ("행", "규칙", "못 함")
@@ -343,7 +395,7 @@ def ask_check(frame, labs, built, ladder, ctx=None, hints=None, prev=None, retry
         [{"role": "system", "content": gateway.prompt(PROMPT)},
          {"role": "user", "content": json.dumps(
              {"task": "check", "frame": frame, "context": ctx or {}, "ladder": ladder,
-              "toc": skeleton(labs, built["headings"], built["needs"]),
+              "view": view(labs, built["headings"], built["needs"]), "depth": _knob("structure_depth"),
               "needs": [{"row": n["row"], "need": n["kind"], "why": n["why"], **({"rows": n["rows"]} if n.get("rows") else {})}
                         for n in built["needs"]],
               "hints": list(hints or []), "previous": prev, **({"retry": retry} if retry else {})}, ensure_ascii=False)}],
@@ -440,6 +492,37 @@ def group_rules(needs, answers, labs):
     return out
 
 
+def upper_edits(labs, heads, out):
+    """**상위 구조 칸 → 고침**(B218 ② — 결정적 · 검사): 머리 → `머리` · 무시 → `무시` · 나눔 → `나눔` · 상위 절(단 1~n · 이름은 줄 글자 그대로)
+    → `제목 더함` · `부모 바꿈`(부모 = 앞의 한 단 위 절 · 1단은 머리) — `(고침, 버림 [{칸, 버림}])` · 어긋난 칸만 버린다."""
+    order = [x["row"] for x in labs if x["row"] != FRAME_ROW]
+    have, eds, bad = {h["row"]: h for h in heads}, [], []
+    hd = (out or {}).get("head")
+    if isinstance(hd, dict):
+        if hd.get("row") in order:
+            eds.append(_e(hd["row"], "머리", why=hd.get("why"), src="head"))
+        else:
+            bad.append({"row": hd.get("row"), "what": "머리", "src": "head", "버림": "시트에 없는 줄"})
+    for k, w in (("ignore", "무시"), ("split", "나눔")):
+        for x in (out or {}).get(k) or []:
+            a, b = x.get("from"), x.get("to")
+            if a in order and b in order and a <= b:
+                eds.append({**_e(a, w, why=x.get("why"), src=k), "to_row": b})
+            else:
+                bad.append({"row": a, "what": w, "src": k, "버림": "구간이 시트 밖 · 거꾸로"})
+    up = {0: hd.get("row") if isinstance(hd, dict) and hd.get("row") in order else None}
+    for x in sorted((out or {}).get("sections") or [], key=lambda x: order.index(x["row"]) if x.get("row") in order else -1):
+        r, lv = x.get("row"), x.get("level")
+        why = ("시트에 없는 줄" if r not in order else f"단 {lv}은 1~{_knob('structure_depth')} 밖"
+               if not isinstance(lv, int) or not 1 <= lv <= _knob("structure_depth") else None if lv - 1 in up else f"앞에 단 {lv - 1} 절이 없다")
+        if why:
+            bad.append({"row": r, "what": "상위 절", "src": "sections", "버림": why})
+            continue
+        eds.append(_e(r, "부모 바꿈" if r in have else "제목 더함", parent=up[lv - 1], why=x.get("why") or "상위 절", src="sections"))
+        up = {**{d: v for d, v in up.items() if d < lv}, lv: r}
+    return eds, bad
+
+
 def answers_to_edits(doc_id, frame, heads, needs, answers):
     """판단 필요의 답 → 고침 목록 · `(고침, 답 빠진 행, 판단 필요가 아닌 줄의 답)` — 답은 **판단 필요 행마다 빠짐없이**가 원칙이다
     (빠진 행은 코드가 세운 자리 그대로 · 결함 로그) · 같은 꼴 묶음(`rows`)의 답은 그 줄 전부에(본문이면 줄마다 제목 뺌)."""
@@ -516,19 +599,27 @@ def command_of(e):
                 + (f" {e['role']}" if e.get("role") else ""))
     return {"제목 더함": f"R{r} 제목", "제목 뺌": f"R{r} 제목 아님", "부모 바꿈": f"R{r} 부모 R{e.get('parent')}",
             "역할": f"R{r} 역할 {e.get('role')}", "대상": f"R{r} 대상" + (f" {e['name']}" if e.get("name") else ""),
-            "붙임": f"R{r}~R{e.get('to_row')} 붙임"}.get(w, f"R{r} {w}")
+            "붙임": f"R{r}~R{e.get('to_row')} 붙임", "머리": f"R{r} 머리", "무시": f"R{r}~R{e.get('to_row')} 무시",
+            "나눔": f"R{r}~R{e.get('to_row')} 나눔"}.get(w, f"R{r} {w}")
 
 
 def hint_gap(out, hints):
     """답의 `hint_status`에 빠진 힌트 번호(B216 ② — 힌트마다 한 번이 원칙 · 힌트가 없으면 빈 목록)."""
-    got = {s.get("hint") for s in (out or {}).get("hint_status") or [] if isinstance(s, dict)} if isinstance(out, dict) else set()
-    return [i for i in range(1, len(hints or []) + 1) if i not in got]
+    got = {s.get("hint"): s for s in (out or {}).get("hint_status") or [] if isinstance(s, dict)} if isinstance(out, dict) else {}
+    empty = lambda s: (not str(s.get("why") or "").strip() if s.get("kind") == "못 함"      # noqa: E731 — 이유 빈 못 함 · 낸 것 0 (B218 ③)
+                       else not (s.get("edits") or s.get("rules") or s.get("upper")))
+    return [i for i in range(1, len(hints or []) + 1) if i not in got or empty(got[i])]
 
 
 def _direct(hint, kind):
     """「직접」 제안 — 힌트 글의 행 번호(`R<n>`)를 코드가 아는 만큼 명령 꼴로."""
     import re
-    rs = re.findall(r"[Rr](\d+)", hint)
+    rs = [a or b for a, b in re.findall(r"[Rr]\s*(\d+)|(\d+)\s*행", hint)]
+    if rs and re.search("머리|주제|대제목", hint):            # 사람 말(B218 ③) — 「3행이 주제 · 위는 양식」 → 머리 · 무시
+        h = int(rs[0])
+        return f"R{h} 머리" + (f" · R1~R{h - 1} 무시" if h > 1 and re.search("무시|양식|위", hint) else "")
+    if len(rs) >= 2 and re.search("무시|양식", hint):
+        return f"R{min(map(int, rs))}~R{max(map(int, rs))} 무시"
     if kind != "행" and len(rs) >= 2:
         return f"R{rs[0]} 같은 단 R{rs[1]} · R{rs[0]} 꼴 부모 R{rs[1]}"
     if rs:
@@ -547,9 +638,11 @@ def hint_lines(hints, out, conv, took, bad, mine, rbad):
         head = f"힌트 {i} 「{h if len(h) <= 30 else h[:30] + '…'}」 — "
         es = [eds[j - 1] for j in s.get("edits") or [] if isinstance(j, int) and 0 < j <= len(eds)]
         rs = [(j, conv[j - 1]) for j in s.get("rules") or [] if isinstance(j, int) and 0 < j <= len(conv)]
-        ok = [command_of(e) for e in es if e in took] + [command_of(out["rules"][j - 1]) for j, (y, _w) in rs if y in mine]
+        ok = [command_of(e) for e in es if e in took] + [command_of(out["rules"][j - 1]) for j, (y, _w) in rs if y in mine] \
+            + [command_of(e) for e in took if e.get("src") in (s.get("upper") or [])]
         no = [x["버림"] for x in bad if plain(x) in es] + [w or next((x["버림"] for x in rbad if plain(x) == y), "검사")
                                                        for _j, (y, w) in rs if y not in mine]
+        no += [x["버림"] for x in bad if x.get("src") in (s.get("upper") or [])]
         if s["kind"] == "답 없음":
             line = head + f"답 없음 → 직접: {_direct(h, '규칙')}"
         elif s["kind"] == "못 함":

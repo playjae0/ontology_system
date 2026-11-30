@@ -660,12 +660,14 @@ def _status_registered(doc_type, st, reg):
                            doc_type=doc_type, roles_map=roles)
     print(f"■ 등록됨 — {doc_type} · 지금 코드로 관문 {'PASS' if ok else 'FAIL'} "
           f"(운영 어댑터 {paths.show(ad)} · 표본 {len(samples)}부)")
-    # **변형마다 관문**(B190 ③ · §6.5-1 — 스키마는 전 변형이 함께 쓴다) — 표본은 그 변형 검수 자리의 것
+    # **변형마다 관문**(B190 ③ · §6.5-1 — 스키마는 전 변형이 함께 쓴다) — 표본은 그 변형 검수 자리의 것 · 한 화면(B219 ②)
     from cli.register import variant as variant_mod
-    for _n, _ok, _k, _o in variant_mod.gate_all(doc_type, sc, skip=(registry.BASE_VARIANT,)):
-        print(f"   변형 '{_n}' — 관문 {'PASS' if _ok else 'FAIL'} (표본 {_k}부)")
+    _gs = [(registry.BASE_VARIANT, ok, len(samples), out)] + list(variant_mod.gate_all(doc_type, sc, skip=(registry.BASE_VARIANT,)))
+    for _n, _ok, _k, _o in _gs[1:]:
         ok = ok and _ok
         out += "\n" + _o
+    for _ln in variant_mod.status_lines(doc_type, sc, _gs):
+        print(_ln)
     print(f"   렌즈 — {registry.lenses_of(doc_type)}"            # prose 추출이 보는 층 (B91 ①)
           + ("" if (reg or {}).get("lenses") else " (기본 — 등록 층 하나)"))
     if ok:

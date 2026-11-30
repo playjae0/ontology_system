@@ -151,23 +151,23 @@ show("ⓒ 사다리 답(`9. › 가.(대상) › 9) › A.`)으로 목차가 맞
      and FOLDED not in _lin and LONG not in _lin and "stats" in _lad[0],
      f"목차 {_tree(_r, S1)} · 사다리 호출 {len(_lad)} · 2행 {(_h1[2].get('role'), _h1[2].get('name'))}")
 _need = {n["row"]: n["kind"] for n in _f1["needs"] if n.get("tag") != "연속"}     # 연속(B195 ①)은 시트 확인 뒤에 단다 — 22행
-_t1 = {e.get("row"): e for e in _chk.get(S1, {}).get("toc") or []}
+_t1 = {int(ln.split()[0][1:]): ln for ln in _chk.get(S1, {}).get("view") or [] if ln.startswith("R")}   # 보기 — 줄마다 (B218 ①)
 _toc0 = {h["row"] for h in _f1["toc0"]}
-show("ⓓ 판단 필요 넷이 하나씩(ⓑ 8 · ⓐ 10 · ⓒ 17 · ⓓ 20) · 시트 확인 입력에 이유와 앞뒤 두 줄 · 답으로 바뀐다(20행 제목 · 10행 본문) · "
+show("ⓓ 판단 필요 넷이 하나씩(ⓑ 8 · ⓐ 10 · ⓒ 17 · ⓓ 20) · 시트 확인 입력의 보기에 판단 필요 표지 · 본문 줄도 · 답으로 바뀐다(20행 제목 · 10행 본문) · "
      "코드가 혼자 정한 애매한 줄 0(ⓐ · ⓓ 줄은 코드 목차에 없다 · 답 빠짐 0)",
      _need == {8: "ⓑ", 10: "ⓐ", 17: "ⓒ", 20: "ⓓ"} and [n["row"] for n in _f1["needs"] if n.get("tag") == "연속"] == [22]
-     and all(_t1.get(r, {}).get("kind") == "판단 필요" and _t1[r].get("why") for r in _need)
-     and _t1.get(9, {}).get("kind") == "앞뒤" and _t1.get(11, {}).get("kind") == "앞뒤" and _t1.get(19) is None
+     # 기대 변경(B218 ① — 입력은 골격 보기가 아니라 보기: 줄마다 R<n> · 판단 필요는 「?ⓐ」 표지 · 이유는 needs)
+     and all(f"?{k}" in _t1.get(r, "") for r, k in _need.items()) and FOLDED in _t1.get(4, "") and 19 not in _t1
      and 20 in _h1 and _h1[20]["role"] == "주제" and 10 not in _h1 and not ({10, 20} & _toc0)
      and not _f1["missing"] and not _f2["missing"],
-     f"판단 필요 {_need} · 입력 {[(r, _t1.get(r, {}).get('kind')) for r in (8, 9, 10, 11, 17, 20)]} · 빠짐 {_f1['missing']}")
+     f"판단 필요 {_need} · 입력 {[_t1.get(r) for r in (4, 8, 10, 17, 20)]} · 빠짐 {_f1['missing']}")
 _cin = json.dumps(_chk.get(S1) or {}, ensure_ascii=False)
 _prompt = (ROOT / "prompts" / "2.4_ladder.md").read_text(encoding="utf-8")
-show("ⓔ 시트 확인 — 시트당 1 · 입력은 골격 보기(본문 접음 · 줄 전문 0 · 긴 제목은 앞 40자 + 「…총 n자」) · 시트 확인 지시문에 「대개 맞다」 0 · "
+show("ⓔ 시트 확인 — 시트당 1 · 입력은 보기(시트의 줄 전부 R<n> · 앞 60자) · 시트 확인 지시문에 「대개 맞다」 0 · "
      "사다리 고침(9) → 묶음)이 둘째 시트에도",
      sorted(_chk) == sorted([S1, S2]) and sum(1 for p, b in CALLS if b.get("task") == "check") == 2
-     and any(e.get("kind") == "본문" for e in _chk[S1]["toc"]) and FOLDED not in _cin and LONG not in _cin
-     and f"…총 {len(LONG)}자" in _cin and "대개 맞다" not in _prompt
+     # 기대 변경(B218 ① — 「줄 전문 0」을 바꿨다: 본문 줄도 앞 60자 · 사다리 입력(골격)은 그대로 ⓒ)
+     and "toc" not in _chk[S1] and len(_t1) == len(ROWS[S1]) - 1 and FOLDED in _cin and "대개 맞다" not in _prompt
      and [h.get("role") for h in _f2["headings"] if h["row"] == 3] == ["묶음"] and _h1[3]["role"] == "묶음",
      f"확인 호출 {sorted(_chk)} · 둘째 시트 3행 역할 {[h.get('role') for h in _f2['headings'] if h['row'] == 3]}")
 
