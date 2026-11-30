@@ -255,9 +255,10 @@ def sheet_block(frame, fr, chunks, md=False):
     heads = fr.get("headings") or []
     needs = fr.get("needs") or []
     head = (f"시트 '{frame}' · 방식 {fr.get('mode') or '-'} · 사다리 {fr.get('ladder_source') or '-'}"
-            + (" · 확정 기록 재생" if fr.get("confirmed") else "")
+            + (" · 확정 기록 재생" if fr.get("confirmed") else "") + (f" · 옛 판 {fr.get('prompt_version')}" if old_ver(fr) else "")
             + f" · 판단 필요 {len(needs)} · 답 빠짐 {len(fr.get('missing') or [])} · 고침 {len(fr.get('edits') or [])}"
-            + f" · 버림 {len(fr.get('edits_dropped') or [])} · 붙임 {len(fr.get('joins') or [])} · 힌트 {len(fr.get('hints') or [])}"
+            + f" · 버림 {len(fr.get('edits_dropped') or [])} · 붙임 {len([j for j in fr.get('joins') or [] if not j.get('what')])}"
+            + f" · 힌트 {len(fr.get('hints') or [])}"
             + f" · 청크 {len(chunks)}")
     out = [head, ladder_line(fr.get("ladder"))]
     if fr.get("shape_dropped"):                                       # 답 꼴이 어긋나 버린 칸 (B134 ②)
@@ -273,12 +274,25 @@ def sheet_block(frame, fr, chunks, md=False):
                    f"{x.get('전체', 0)}줄")
     out.append(f"목차 — 제목 {len([h for h in heads if h['row'] != FRAME_ROW])}줄 · 판단 필요 {len(needs)}({NEED_MARK})")
     out += [f"  {ln}" for ln, _n in toc_lines(frame, fr, chunks)]
+    from cli import _screen
+    from core.build import ladder as LA
+    fold = not md and not _screen.VERBOSE                             # 보기 — 시트 확인 입력과 같은 함수 (B218 ①)
+    skip = {x["row"] for x in fr.get("labels") or [] for j in fr.get("joins") or []
+            if j.get("what") == "무시" and j["from_row"] <= x["row"] <= j["to_row"]}
+    out.append("보기 — 줄마다 R<n> 앞 글" + (" (본문 접음 · -v 펼침)" if fold else ""))
+    out += ["  " + ln for ln in LA.view(fr.get("labels") or [], heads, needs, {a for a, _b, _i, _p in _spans(frame, chunks)}, fold, skip)]
     out.append(f"청크 {len(chunks)}" + ("" if md else " — 경계는 목차의 ✂ · 첫 줄 · 끝 줄은 md에"))
     for i, c in enumerate(chunks if md else [], start=1):
         body = [ln for ln in str(c.get("text") or "").splitlines() if ln.strip()] or [""]
         out.append(f"  {i}. {c.get('source_locator')} · 첫 줄 '{body[0].strip()}' · 끝 줄 '{body[-1].strip()}' · 경로 "
                    + path_of(frame, c))
     return out
+
+
+def old_ver(fr):
+    """확정 기록 재생인데 지시문 판이 지금과 다르다(B218 ⑤ — 그대로 재생하고 「옛 판」만 단다)."""
+    from core.build.extract import prompt_version
+    return bool(fr.get("confirmed") and fr.get("prompt_version") and fr["prompt_version"] != prompt_version("ladder"))
 
 
 def detail_lines(frame, fr):

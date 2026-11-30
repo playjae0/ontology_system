@@ -176,9 +176,12 @@ def structurer():
             asked, built = built["needs"], PL.apply(labs, ladder, d["counts"])
             now = {n["row"] for n in built["needs"]}
             built["needs"] += [n for n in asked if n.get("rows") and n["row"] not in now]   # 물은 같은 꼴 묶음은 답과 함께 남는다
-        edits, missing, stray = LA.answers_to_edits(doc_id, frame, built["headings"], built["needs"], out.get("answers"))
+        edits, missing, stray = LA.answers_to_edits(doc_id, frame, built["headings"], [] if out.get("as_draft") else built["needs"],
+                                                    out.get("answers"))      # 「초안 그대로」 — 판단 필요는 코드 자리 그대로 (B218 ②)
+        up, ubad = LA.upper_edits(labs, built["headings"], out)              # 머리 · 무시 · 상위 절 · 나눔 (B218 ②)
         heads, joins, took, bad = SE.apply_edits(doc_id, frame, labs, built["headings"],
-                                                 {"edits": edits + list(out.get("edits") or []), "headings": []})
+                                                 {"edits": up + edits + list(out.get("edits") or []), "headings": []})
+        bad = ubad + bad
         if hints:                                           # 힌트마다 처리 줄 — 적용 결과로 (B216 ②)
             out = {**out, "hint_status": LA.hint_lines(hints, out, conv, took, bad, mine, rbad)}
         _LOG.info("시트 확인 %s · %s — 판단 필요 %d · 답 빠짐 %d · 고침 %d · 버림 %d", doc_id, frame, len(built["needs"]),
@@ -367,7 +370,7 @@ def merge_fix(old, cmd):
         fx = {"what": ["제목 뺌"]} if fx.get("role") == BODY else {
             "what": ["제목 더함", "대상" if fx.get("name") else "역할"], "role": fx.get("role"), "name": fx.get("name")}
     w = cmd["what"]
-    gone = {"제목 뺌": set(WHATS) - {"붙임"}, "제목 더함": {"제목 뺌"}, "역할": {"대상"}, "대상": {"역할"}}.get(w, set())
+    gone = {"제목 뺌": set(WHATS) - {"붙임", "무시", "나눔"}, "제목 더함": {"제목 뺌"}, "역할": {"대상"}, "대상": {"역할"}}.get(w, set())
     fx.update({k: cmd[k] for k in ("parent", "to_row", "role", "name") if k in cmd})
     return {**fx, "what": [v for v in fx.get("what") or [] if v != w and v not in gone] + [w]}
 
@@ -428,6 +431,10 @@ def weak(report, pieces=(), coord_in=True):
             got.append("시트 확인 호출 실패 — 사다리 목차 그대로")
         if fr.get("shape_dropped"):
             got.append(f"시트 확인 답 꼴 어긋남({' · '.join(fr['shape_dropped'])}) — 사다리 목차 그대로")
+        size = {x["row"]: len(str(x.get("text") or "")) for x in fr.get("labels") or [] if x["row"] != FRAME_ROW}
+        off = sum(n for r, n in size.items() for j in fr.get("joins") or [] if j.get("what") == "무시" and j["from_row"] <= r <= j["to_row"])
+        if off * 2 > sum(size.values()) > 0:                  # 무시가 시트 글의 절반을 넘는다 — 멈추지 않는다 (B218 ②)
+            got.append(f"무시가 시트 글의 절반을 넘는다({off}/{sum(size.values())}자)")
         if got:
             out[frame] = got
     return out

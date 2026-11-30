@@ -16,12 +16,14 @@ from core.state import log, store
 
 _LOG = log.get(__name__)
 
-#: 고침의 닫힌 꼴 — 제목 더함 · 제목 뺌 · 부모 바꿈 · 역할 · 대상 · 붙임
-WHATS = ("제목 더함", "제목 뺌", "부모 바꿈", "역할", "대상", "붙임")
+#: 고침의 닫힌 꼴 — 제목 더함 · 제목 뺌 · 부모 바꿈 · 역할 · 대상 · 붙임 + 상위 구조 셋(B218 ② — 머리 · 무시 · 나눔 — 구간은 붙임과 같은
+#: 목록에 `what`을 달고 간다 · 청크 자르기가 읽는다)
+WHATS = ("제목 더함", "제목 뺌", "부모 바꿈", "역할", "대상", "붙임", "머리", "무시", "나눔")
+SPANS = ("무시", "나눔")
 #: 사다리 고침이 거는 범위(닫힌 둘 — B137 ⑤) — 없으면 「꼴 전부」(옛 답 · 힌트)
 SCOPES = ("꼴 전부", "첫 서수 목록")
 #: 고침의 적용 차례(동사로 고정 — 답 · 고침 · 사람 명령이 어느 차례로 와도 같은 나무)
-PHASE = {"제목 더함": 0, "제목 뺌": 1, "부모 바꿈": 2, "역할": 3, "대상": 3, "붙임": 4}
+PHASE = {"머리": -1, "제목 더함": 0, "제목 뺌": 1, "부모 바꿈": 2, "역할": 3, "대상": 3, "붙임": 4, "무시": 4, "나눔": 4}
 _N = lambda t: {"type": [t, "null"]}
 
 EDIT_SCHEMA = {
@@ -78,12 +80,13 @@ def apply_edits(doc_id, frame, labs, draft, out, joins=None):
     """규칙 나무 + 고침 → `(제목 [{row, parent, role, name, why?}], 붙임 [{from_row, to_row}], 받은 고침, 버린 고침)` ·
     어긋난 고침만 버린다(결함 로그 · 셈) — 시트 전체를 버리지 않는다 · `joins`는 이미 선 붙임(새 붙임이 겹치면 버린다)."""
     from core.build.outline import _span
+    from parser.ladder import TITLE
     from parser.struct_rule import FRAME_ROW, ROLES, TARGET_ROLES
     order = {x["row"]: i for i, x in enumerate(labs)}
     text = {x["row"]: x.get("text") for x in labs}
     lab = {x["row"]: x for x in labs}
     heads = {h["row"]: dict(h) for h in draft}
-    joins, took, bad = list(joins or []), [], []
+    joins, took, bad, top = list(joins or []), [], [], None
 
     def drop(e, why):
         store.append_defect(f"{doc_id}: 문서 구조 고침 버림 — {why} (시트 '{frame}' {e.get('row')}행 {e.get('what')})")
@@ -143,13 +146,22 @@ def apply_edits(doc_id, frame, labs, draft, out, joins=None):
                 continue
             heads.setdefault(r, {"row": r, "parent": None, "role": TARGET_ROLES[0]}).update(
                 role=TARGET_ROLES[0], **tg)
-        elif w == "붙임":
+        elif w == "머리":                                        # 시트 머리(B218 ②) — 위 줄은 무시 · 맨 윗단은 그 밑(끝에서)
+            top = r
+            heads[r] = {**heads.get(r, {"role": None, "name": None}), "row": r, "parent": None, "sig": TITLE}
+            above = [x["row"] for x in labs if x["row"] != FRAME_ROW and order[x["row"]] < order[r]]
+            if above and (above[0], above[-1], "무시") not in {(j["from_row"], j["to_row"], j.get("what")) for j in joins}:
+                joins.append({"from_row": above[0], "to_row": above[-1], "what": "무시"})
+        elif w in ("붙임",) + SPANS:
             t = e.get("to_row")
-            if t not in order or order[t] < order[r] or any(not (order[t] < order[j["from_row"]] or order[r] > order[j["to_row"]])
-                                                             for j in joins):
-                drop(e, "붙임 구간이 시트 밖 · 거꾸로 · 겹침")
+            if w in SPANS and (r, t, w) in {(j["from_row"], j["to_row"], j.get("what")) for j in joins}:
+                took.append(e)                                       # 같은 구간이 이미 있다(머리가 건 무시)
                 continue
-            joins.append({"from_row": r, "to_row": t})
+            if t not in order or order[t] < order[r] or any(not (order[t] < order[j["from_row"]] or order[r] > order[j["to_row"]])
+                                                             for j in joins if j.get("what") == (None if w == "붙임" else w)):
+                drop(e, f"{w} 구간이 시트 밖 · 거꾸로 · 겹침")
+                continue
+            joins.append({"from_row": r, "to_row": t, **({"what": w} if w in SPANS else {})})
         took.append(e)
     for h in (out or {}).get("headings") or []:                  # 제목마다 역할 · 대상 · 이유
         r = h.get("row")
@@ -164,6 +176,16 @@ def apply_edits(doc_id, frame, labs, draft, out, joins=None):
             heads[r].update(tg)
         if h.get("why"):
             heads[r]["why"] = str(h["why"])[:200]
+    skip = {x["row"] for x in labs for j in joins if j.get("what") == "무시" and x["row"] != FRAME_ROW
+            and order[j["from_row"]] <= order[x["row"]] <= order[j["to_row"]]}
+    for r in [r for r in heads if r in skip]:                     # 무시 구간의 제목은 목차 밖(자식은 위로)
+        up = heads.pop(r).get("parent")
+        for h in heads.values():
+            if h.get("parent") == r:
+                h["parent"] = up
+    for h in heads.values() if top in heads else ():
+        if h["row"] not in (top, FRAME_ROW) and h.get("parent") in (None, FRAME_ROW) and order[h["row"]] > order[top]:
+            h["parent"] = top
     out_heads = [heads[x["row"]] for x in labs if x["row"] in heads]
     return out_heads, joins, took, bad
 
@@ -177,12 +199,16 @@ def verb_edits(row, fx):
 
 def _due(e, heads, joins):
     """그 고침이 아직 나무에 없는가 — 확정 재생 · 다시 파싱 위에 같은 고침을 거듭 걸지 않는다(버림 0)."""
+    from parser.ladder import TITLE
     from parser.struct_rule import FRAME_ROW, TARGET_ROLES
+    if e["what"] in ("붙임",) + SPANS:
+        return not any((j["from_row"], j["to_row"], j.get("what")) == (e["row"], e.get("to_row"), e["what"] if e["what"] in SPANS else None)
+                       for j in joins)
     h, p = heads.get(e["row"]), None if e.get("parent") == FRAME_ROW else e.get("parent")
     return {"제목 더함": h is None, "제목 뺌": h is not None, "부모 바꿈": h is None or h.get("parent") != p,
             "역할": h is None or h.get("role") != e.get("role"),
             "대상": h is None or h.get("role") != TARGET_ROLES[0] or bool(e.get("name")) and h.get("name") != e.get("name"),
-            "붙임": not any((j["from_row"], j["to_row"]) == (e["row"], e.get("to_row")) for j in joins)}.get(e["what"], True)
+            "머리": h is None or h.get("sig") != TITLE}.get(e["what"], True)
 
 
 def replay(doc_id, frame, labs, heads, joins, verbs):

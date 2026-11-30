@@ -43,11 +43,15 @@ def frame_chunks(name, lines, rows, locator, sep, base_meta, *, structure_fn=Non
     if structure_fn is not None:
         st = structure_fn(name, labs if labs is not None else labels(name, lines, rows, marks_fn() if marks_fn else {}, sheet, mats))
         if st is not None:
+            spans = [j for j in st.get("joins") or [] if j.get("what") == "무시"]      # 무시 구간 — 목차 · 청크 밖 (B218 ②)
+            kept = [ln for ln in lines if not any(j["from_row"] <= ln[0] <= j["to_row"] for j in spans)]
+            lines = kept or lines
             rows, info = structure_rows(lines, st)
             path = PATH_STRUCT
             if st.get("failed"):
                 why = f"구조 호출 실패 — 초안 {st['failed'][:120]}"
-    joins = (st or {}).get("joins") or []
+    joins = [j for j in (st or {}).get("joins") or [] if not j.get("what")]
+    parts = [j for j in (st or {}).get("joins") or [] if j.get("what") == "나눔"]
     rows0 = rows
     if joins and info:
         rows = _demote_joins(rows, joins)            # 붙임 구간 안쪽 제목은 자르는 자리가 아니다 (B126 ②)
@@ -77,6 +81,8 @@ def frame_chunks(name, lines, rows, locator, sep, base_meta, *, structure_fn=Non
     keep = {n for j in joins for n, _t in lines if j["from_row"] <= n <= j["to_row"]} if joins else None
     # 사람 붙임(구조 확인의 명령 — B216 ①)은 그 범위가 한 청크 — 범위 첫 줄과 끝 다음 줄에서 자른다
     cuts = {r for j in joins if j.get("by") for r in (j["from_row"], next((n for n, _t in lines if n > j["to_row"]), None))}
+    cuts |= {r for j in parts for r in [j["from_row"], next((n for n, _t in lines if n > j["to_row"]), None)]
+             + [x["row"] for x in rows if x.get("heading") and j["from_row"] < x["row"] <= j["to_row"]]}   # 나눔 — 제목 줄 앞에서 따로
     for c in struct_map.split(smap, lines, locator, sep, heads=bool(info), keep_rows=keep, cuts=cuts,
                               keep_cap=struct_map.CHUNK_MAX_CHARS * CHUNK_OVER if keep else None,
                               keep_split=lambda body: _sibling_parts(body, rows0)):

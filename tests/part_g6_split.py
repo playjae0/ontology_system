@@ -94,7 +94,8 @@ def _body_answers(body):
 
 def _hs(body, kind="행", rules=()):
     """힌트 처리 칸(B216 ② — 힌트마다 한 번)."""
-    return [{"hint": i, "kind": kind, "edits": [], "rules": list(rules), "why": None} for i in range(1, len(body.get("hints") or []) + 1)]
+    return [{"hint": i, "kind": kind, "edits": [1] if kind == "행" else [], "rules": list(rules), "why": None}   # 낸 것 0이면 다시 묻는다 (B218 ③)
+            for i in range(1, len(body.get("hints") or []) + 1)]
 
 
 def _structure(body):
@@ -462,10 +463,7 @@ def _llm216(body):
     if body.get("task") == "ladder":
         return _ladder(body)
     rules = {A3: [_RR(row=5, same_as_row=3)], B3: [_RR(row=7, parent_row=1)]}.get(body["frame"], [])
-    t = {e.get("row"): e for e in body.get("toc") or []}                  # 판단 필요는 초안 그대로
-    ans = [{"row": n["row"], "heading": "toc" in t.get(n["row"], {}), "parent": t.get(n["row"], {}).get("parent"), "role": None,
-            "name": None, "why": "초안 그대로"} for n in body.get("needs") or []]
-    return {"answers": ans, "edits": [], "rules": rules, "hint_status": _hs(body)}
+    return {"answers": [], "edits": [], "rules": rules, "hint_status": _hs(body), "as_draft": True}   # 판단 필요는 초안 그대로 (B218 ②)
 
 
 def _parse3(did=DID3, confirmed=None):
@@ -538,6 +536,130 @@ show("B216 ⓒ 힌트마다 처리 줄 — 반영(명령 꼴) · 서명을 틀�
      and any(ln.startswith("힌트 2 ") and "버림: 문서에 없는 서명 '가)' → 직접: R10 같은 단 R5" in ln for ln in _hl)
      and any(ln.startswith("힌트 3 ") and "답 없음" in ln for ln in _hl) and _n216.count(A3) == 5,
      f"확인 {_n216.count(A3)} · " + " / ".join(_hl[-3:]))
+ST.confirmed_path().unlink(missing_ok=True)
+ST.fixes_path().unlink(missing_ok=True)
+
+# ────────────────────────────────────────────────────────────── B218 보기 · 상위 구조(머리 · 무시 · 절 · 나눔) · 힌트 · 명령 · 옛 판 재생
+print("\n■ B218 구조 확인 — 보기 한 벌 · 머리 · 무시 · 상위 절 · 나눔 · 힌트의 사람 말 · 명령 · 확정 재생")
+from core.build import ladder as LA                         # noqa: E402
+DID5, F5 = "B218A", "사양"
+_R5 = ["QF-12 견적 요청서 양식", "작성일 2026-11-01", "RFQ 장비 구매 사양서", "일반 사항", "납기는 계약 뒤 90일이다.", "설치는 공급사가 한다.",
+       "기술 요구", "전원과 통신을 갖춘다.", "1. 전원", "전원은 380V다.", "2. 통신", "통신은 이더넷이다.", "납품 조건", "운송은 공급사 부담이다."]
+_p5 = TMP / f"{DID5}.xlsx"
+_wb = Workbook()
+_ws = _wb.active
+_ws.title = F5
+for _i, _v in enumerate(_R5, 1):
+    _ws.cell(row=_i, column=1, value=_v)
+_wb.save(_p5)
+_parse5 = lambda **k: pipeline.parse(BX, DID5, str(_p5), closed_list=[], sheet_roles={F5: "prose"}, structure=ST.structurer(),
+                                     structure_fixes=ST.fixes_of(DID5), **k)
+_paths = lambda r: [split_report.path_of(F5, c) for c in split_report.chunks_of(r.envelope, F5)]
+_texts = lambda r: "\n".join(c["text"] for c in split_report.chunks_of(r.envelope, F5))
+_none = lambda b: _ladder(b) if b.get("task") == "ladder" else {"answers": [], "edits": [], "rules": [], "hint_status": _hs(b)}
+_seen, _view0 = [], LA.view
+LA.view = lambda *a, **k: (_seen.append(k.get("fold", a[4] if len(a) > 4 else False)), _view0(*a, **k))[1]
+struct_map.invalidate(DID5)
+with Live(by={"structure": _none}):
+    _r50 = _parse5()
+_in5 = next(b for p_, b in CALLS if p_ == "structure" and b.get("task") == "check" and b.get("frame") == F5)
+_fr50 = _r50.report["structure"]["프레임"][F5]
+_md5 = split_report.sheet_block(F5, _fr50, split_report.chunks_of(_r50.envelope, F5), md=True)
+_screen.VERBOSE = True
+_v5 = split_report.sheet_block(F5, _fr50, split_report.chunks_of(_r50.envelope, F5))
+_screen.VERBOSE = False
+_scr5 = split_report.sheet_block(F5, _fr50, split_report.chunks_of(_r50.envelope, F5))
+LA.view = _view0
+_labs = [{"row": 0, "text": "큰 시트"}] + [{"row": r, "text": f"{r // 100}. 절" if r % 100 == 1 else f"본문 {r}줄"} for r in range(1, 701)]
+_big = LA.view(_labs, [{"row": r, "parent": None} for r in range(1, 701, 100)], [])
+_rows5 = [ln for ln in _in5["view"] if ln.startswith("R")]
+show("B218 ⓐ 보기 — LLM 입력 · md · 사람 -v · 사람 기본(접음)이 같은 함수 · 줄마다 R<n> 앞 60자(본문 줄 포함) · 600줄 넘는 시트는 "
+     "청크 경계 앞뒤 3줄만 남기고 「…n줄 접음」",
+     _seen == [False, False, False, True] and len(_rows5) == len(_R5) and all(f"R{i} " in "\n".join(_rows5) for i in range(1, 15))
+     and sum(1 for ln in _md5 if ln.startswith("  R")) == len(_R5) == sum(1 for ln in _v5 if ln.startswith("  R"))
+     and any("줄 접음" in ln for ln in _scr5) and any(ln.startswith("…") and "줄 접음" in ln for ln in _big)
+     and "R4 본문 4줄" in _big and "R5 본문 5줄" not in _big and len(_big) < 70,
+     f"보기 부름 {_seen} · 시트 확인 입력 {len(chr(10).join(_in5['view']))}자 · 큰 시트 {len(_labs) - 1}줄 → {len(_big)}줄")
+(HINTS / f"{DID5}@structure.json").write_text(json.dumps({F5: {
+    "answers": [], "edits": [], "rules": [], "head": {"row": 3, "why": "진짜 머리"}, "ignore": [{"from": 1, "to": 2, "why": "양식 · 작성일"}],
+    "sections": [{"row": 4, "level": 1, "why": "절"}, {"row": 7, "level": 1, "why": "절"}, {"row": 13, "level": 1, "why": "절"},
+                 {"row": 9, "level": 3, "why": "단 밖"}]}}, ensure_ascii=False), encoding="utf-8")
+struct_map.invalidate(DID5)
+_r51 = _parse5()
+(HINTS / f"{DID5}@structure.json").unlink()
+_h51 = {h["row"]: h.get("parent") for h in _r51.report["structure"]["프레임"][F5]["headings"]}
+_u51 = (_r51.envelope.get("structure") or {}).get("units") or [{}]
+show("B218 ⓑ 머리 R3 · 무시 R1~R2 · 절 셋 → 청크 경로가 「사양 › RFQ 장비 구매 사양서 › …」 · R1 · R2는 목차 · 청크 밖(봉투의 이름표에는 있다) · "
+     "단 밖 절은 이유와 함께 버림 · ⓕ 아래 단 번호 제목(1. · 2.)은 초안 그대로 제목",
+     _paths(_r51) and all(p.startswith(f"{F5} › {_R5[2]}") for p in _paths(_r51)) and _R5[0] not in _texts(_r51)
+     and _R5[1] not in _texts(_r51) and _R5[0] in json.dumps(_u51[0].get("labels"), ensure_ascii=False)
+     and {_h51.get(4), _h51.get(7), _h51.get(13)} == {3} and 1 not in _h51 and 9 in _h51 and 11 in _h51
+     and any("단 3은" in (e.get("버림") or "") for e in _r51.report["structure"]["프레임"][F5]["edits_dropped"]),
+     f"경로 {_paths(_r51)} · 목차 {_h51}")
+_A3 = lambda b: _ladder(b) if b.get("task") == "ladder" else {"answers": [], "edits": [], "rules": [], "hint_status": [], "as_draft": True}
+struct_map.invalidate(DID3)
+_r52 = _parse3()                                            # mock · 힌트 없음 — 지금의 초안
+struct_map.invalidate(DID3)
+with Live(by={"structure": _A3}):
+    _r53 = _parse3()
+show("B218 ⓒ 번호 체계가 선 시트 — 답 「초안 그대로」 → 청크 · 경로가 지금과 바이트 같음 · 답 빠짐 0",
+     all(_by(_r53, f) == _by(_r52, f) and split_report.chunks_of(_r53.envelope, f) == split_report.chunks_of(_r52.envelope, f)
+         for f in (A3, B3, C3)) and not any(_r53.report["structure"]["프레임"][f]["missing"] for f in (A3, B3)),
+     f"청크 {[len(_by(_r53, f)) for f in (A3, B3, C3)]}")
+_H5 = "3행이 주제야 · 위 두 줄은 양식이야"
+_n5 = []
+
+
+def _llm5(b):
+    """가짜 ⑪ — 힌트 1은 머리 · 무시로 반영 · 힌트 2는 이유 빈 「못 함」(다시 물어도 빈 이유)."""
+    if b.get("task") == "ladder":
+        return _ladder(b)
+    _n5.append(b.get("retry"))
+    st = [{"hint": 1, "kind": "행", "edits": [], "rules": [], "upper": ["head", "ignore"], "why": None},
+          {"hint": 2, "kind": "못 함", "edits": [], "rules": [], "upper": [], "why": ""}]
+    return {"answers": [], "edits": [], "rules": [], "hint_status": st[:len(b.get("hints") or [])], "head": {"row": 3, "why": "힌트"},
+            "ignore": [{"from": 1, "to": 2, "why": "힌트"}], "sections": [], "split": [], "as_draft": False}
+
+
+with Live(by={"structure": _llm5}):
+    _st5 = ST.structurer()(DID5, F5, _fr50["labels"], hints=[_H5, "시트 이름은 무시해"])
+_hl5 = [h["line"] for h in _st5["answer"]["hint_status"]]
+show("B218 ⓓ 힌트 — 사람 말 「3행이 주제 · 위 두 줄은 양식」 → 처리 줄 반영 R3 머리 · R1~R2 무시 · 이유 빈 「못 함」은 한 번 다시 묻고 「이유 없음」 · "
+     "답 없음 → 직접: R3 머리",
+     "반영: R3 머리 · R1~R2 무시" in _hl5[0] and "못 함: 이유 없음" in _hl5[1] and len(_n5) == 2 and _n5[1]
+     and LA._direct(_H5, "규칙") == "R3 머리 · R1~R2 무시", " / ".join(_hl5) + f" · 물음 {len(_n5)}")
+_cmd5 = ["R1~R2 무시", "R3 머리", "r 9 주제", "R7~R12 나눔", "c"]
+_it = iter(_cmd5)
+_screen.ask = lambda prompt: next(_it)
+_buf = io.StringIO()
+struct_map.invalidate(DID5)
+_r54 = _parse5()
+CALLS.clear()
+with Live(by={"structure": _llm5}), contextlib.redirect_stdout(_buf):
+    _r55, _go = SS.gate(_r54, DID5, lambda: _parse5(structure_confirmed=ST.confirmed_of(DID5)), layers=["process"])
+_screen.ask = _ask0
+_o5 = _buf.getvalue().splitlines()
+_fx5 = ST.fixes_of(DID5)[F5]
+struct_map.invalidate(DID5)
+_r56 = _parse5(structure_confirmed=ST.confirmed_of(DID5))
+show("B218 ⓔ 명령 — R1~R2 무시 · R3 머리 · r 9 주제(= 역할 주제) · R7~R12 나눔 적용 · 역할만 바뀐 안내 줄 · 기록에 동사째 · LLM 0 · 재구축 재생 같음",
+     _go and all(any(ln.strip().startswith(c + " — 적용") for ln in _o5) for c in _cmd5[:4])
+     and any("역할만 바뀜" in ln and "R9 머리" in ln and "R11 부모 R9" in ln for ln in _o5)
+     and _fx5[3]["what"] == ["머리"] and _fx5[1]["what"] == ["무시"] and _fx5[7]["what"] == ["나눔"]
+     and any("!R7" in c["source_locator"] for c in split_report.chunks_of(_r55.envelope, F5))
+     and not [b for p_, b in CALLS if p_ == "structure"] and _by(_r56, F5) == _by(_r55, F5) and _R5[0] not in _texts(_r55),
+     " / ".join(ln.strip() for ln in _o5 if " — 적용" in ln or "역할만" in ln) + f" · 호출 {len(CALLS)}")
+_cr = json.loads(ST.confirmed_path().read_text(encoding="utf-8"))
+_cr[DID5][F5]["prompt_version"] = "l-2.3"                   # B217 판에서 확정한 기록(지시문 판만 옛것)
+ST.confirmed_path().write_text(json.dumps(_cr, ensure_ascii=False), encoding="utf-8")
+struct_map.invalidate(DID5)
+CALLS.clear()
+with Live(by={"structure": _llm5}):
+    _r57 = _parse5(structure_confirmed=ST.confirmed_of(DID5))
+_hd57 = split_report.sheet_block(F5, _r57.report["structure"]["프레임"][F5], split_report.chunks_of(_r57.envelope, F5))[0]
+show("B218 ⓖ 확정 재생 — 옛 지시문 판에서 확정한 시트가 이 판에서 그대로(청크 · 경로 바이트 같음 · 구조 LLM 0 · 머리 줄에 「옛 판」)",
+     split_report.chunks_of(_r57.envelope, F5) == split_report.chunks_of(_r56.envelope, F5)
+     and not [b for p_, b in CALLS if p_ == "structure"] and "옛 판 l-2.3" in _hd57, _hd57)
 ST.confirmed_path().unlink(missing_ok=True)
 ST.fixes_path().unlink(missing_ok=True)
 

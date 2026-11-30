@@ -19,18 +19,21 @@ from cli import _screen
 from core.build import structure as ST
 from core.llm import gateway
 
-PROMPT = ("   [계속 c / 멈춤 q / R<n> 제목 · 제목 아님 · 부모 R<m> · 역할 <역할> · 대상 · 붙임 R<m> · R<a>~R<b> 붙임 · 같은 단 R<m> · "
-          "꼴 부모 R<m> / 그 밖의 글은 힌트] ")
+PROMPT = ("   [계속 c / 멈춤 q / R<n> 제목 · 제목 아님 · 부모 R<m> · 역할 <역할> · 대상 · 머리 · 붙임 R<m> · R<a>~R<b> 붙임 · 무시 · 나눔 · "
+          "같은 단 R<m> · 꼴 부모 R<m> / 그 밖의 글은 힌트] ")
 DECK_PROMPT = ("   [계속 c / 멈춤 q / 고침 <번호> 공정 <a,b|없음> · <번호> 다루는 것 <글> · <번호> 제목 <글> · "
                "<번호> 이어짐 <슬라이드|없음> · 개요 <글>] ")
 DECK_HELP = ("   c(ㅊ)는 계속 · q(ㅂ)는 멈춤 · 고침은 「<번호> 공정 <표기>,<표기>」(덱에 적힌 표기 그대로 · 없음) · 「<번호> 다루는 것 <말>」 · "
              "「<번호> 제목 <그 슬라이드 글>」 · 「<번호> 이어짐 <앞 슬라이드 번호|없음>」 · 「개요 <한 단락>」 — 다시 친다")
 HELP = ("   c(ㅊ)는 이 시트 확정 · q(ㅂ)는 멈춤 · 명령(LLM 0 — 그 자리에서): 「R5 제목」 · 「R5 제목 아님」 · 「R7 부모 R5」 · 「R5 역할 묶음」 · "
-        "「R5 대상」 · 「R9 붙임 R8」 · 「R10~R60 붙임」 · 「R10 같은 단 R20」 · 「R12 꼴 부모 R3」 · 그 밖의 글은 힌트(LLM이 다시 확인) — 다시 친다")
+        "「R5 대상」 · 「R3 머리」 · 「R9 붙임 R8」 · 「R10~R60 붙임」 · 「R1~R2 무시」 · 「R10~R40 나눔」 · 「R10 같은 단 R20」 · 「R12 꼴 부모 R3」 · "
+        "그 밖의 글은 힌트(LLM이 다시 확인) — 다시 친다")
 _R = r"[Rr](\d+)"
 #: **명령 꼴**(B216 ① — LLM 0) — 행 명령은 여섯 동사(`structure_edit.WHATS`) · 규칙 명령은 행 번호 규칙(`ladder.row_rule`)
 _CMDS = (
-    (rf"{_R}\s*~\s*{_R}\s+붙임", lambda m: {"what": "붙임", "row": min(int(m[1]), int(m[2])), "to_row": max(int(m[1]), int(m[2]))}),
+    (rf"{_R}\s*~\s*{_R}\s+(붙임|무시|나눔)", lambda m: {"what": m[3], "row": min(int(m[1]), int(m[2])), "to_row": max(int(m[1]), int(m[2]))}),
+    (rf"{_R}\s+머리\s*줄?", lambda m: {"what": "머리", "row": int(m[1])}),
+    (rf"{_R}\s+(묶음|주제)", lambda m: {"what": "역할", "row": int(m[1]), "role": m[2]}),
     (rf"{_R}\s+붙임\s+{_R}", lambda m: {"what": "붙임", "row": min(int(m[1]), int(m[2])), "to_row": max(int(m[1]), int(m[2]))}),
     (rf"{_R}\s+제목\s*아님", lambda m: {"what": "제목 뺌", "row": int(m[1])}),
     (rf"{_R}\s+제목", lambda m: {"what": "제목 더함", "row": int(m[1])}),
@@ -45,11 +48,11 @@ _CMDS = (
 def parse_command(answer):
     """구조 확인 입력 줄 → 명령(`{what, row, …}` · `{rule: {row, …}}` + `said`) · 명령 꼴이 아니면 None(힌트)."""
     import re
-    a = answer.strip()
+    a = re.sub(r"\s+", " ", re.sub(r"[Rr]\s*(\d+)\s*", lambda m: f"R{m[1]} ", answer)).strip()   # 너그럽게 — `R 3` · `r3` · `R3주제` (B218 ④)
     for pat, make in _CMDS:
         m = re.fullmatch(pat, a)
         if m:
-            return {**make(m), "said": a}
+            return {**make(m), "said": answer.strip()}
     return None
 
 
@@ -86,6 +89,9 @@ def _command(res, doc_id, name, cmd, reparse, frames):
     new = reparse()
     if new.ok:
         print(f"   {cmd['said']} — 적용 · " + _delta(res, new, name, frames))
+        if cmd.get("what") == "역할":                    # 딱지만 바뀐다 — 나무를 옮기는 명령을 말한다 (B218 ④)
+            nxt = next((r for r in order if r > row and r in heads), None)
+            print(f"   역할만 바뀜 — 부모 · 청크 경로 그대로 · 아래를 이 밑으로: R{row} 머리 · R{nxt or '<k>'} 부모 R{row}")
     return new, True
 
 
