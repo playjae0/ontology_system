@@ -277,7 +277,7 @@ def _merge_hint(hint, batches):
     return base
 
 
-def memory(doc_type, samples):
+def memory(doc_type, samples, header_row=None):
     """**열 기억**(B215 ②) — 그 doc_type의 **승인된** 작업 자리(등록부의 변형 — 기본 · 변형)의 열 판정 대장 행 + 확정 문답
     (stale · 버린 문답 제외) · 같은 헤더가 둘에서 다르면 충돌 · 표본 헤더는 기본 어댑터의 `header_row`로 읽는다(헤더 이름 한 함수).
     등록되지 않은 doc_type(첫 등록)이면 None — 다른 doc_type의 기억은 쓰지 않는다."""
@@ -299,10 +299,18 @@ def memory(doc_type, samples):
                 conf[r["label"]].append(w)
     near = V.nearest(dt, samples[0]) if samples else None            # 표본 헤더는 가장 가까운 변형의 header_row로(헤더 이름 한 함수)
     exp = (scan_mod._load(near[1]).ADAPTER.get("expects") or {}) if near else {}
+    exp = {**exp, "header_row": header_row} if header_row else exp            # 문답에서 정한 헤더 행 (B221 ④)
     raw = reader.read(str(samples[0])) if samples else None
     heads = preflight.header_labels(raw, exp.get("header_row"), exp) if samples else []
+    fields = {}                                                                   # 살린 필드 → 옛 헤더들(읽지 않음 열은 빠진다 · B221 ①②)
+    for h, m in cols.items():
+        if m.get("field"):
+            fields.setdefault(m["field"], []).append(h)
+    sc = registry.schema_path(dt)
+    sf = sorted(json.loads(sc.read_text(encoding="utf-8")).get("fields") or {}) if sc and sc.exists() else []
     return {"cols": cols, "conflicts": {h: ws for h, ws in conf.items() if len(ws) > 1}, "decisions": V._decisions(dt),
-            "headers": heads, **_observe(dt, near, exp, raw, cols)}
+            "headers": heads, "fields": fields, "schema_fields": sf, "doc_type": dt, **_observe(dt, near, exp, raw, cols),
+            "_again": lambda hr: memory(doc_type, samples, hr)}
 
 
 def _observe(dt, near, exp, raw, cols):
@@ -314,7 +322,7 @@ def _observe(dt, near, exp, raw, cols):
     from cli.register import ledger, variant as V
     from parser import reader
     from parser.normalizer import COORD_FIELDS
-    old, base = {}, []
+    old, base, vold = {}, [], {}
     for name, v in registry.variants_of(dt):
         w = dt if name == registry.BASE_VARIANT else V.work(dt, name)
         rows = ledger.read_ledger(w)
@@ -324,6 +332,7 @@ def _observe(dt, near, exp, raw, cols):
             at, vals, rs = _table(reader.read(smp), scan_mod._load(registry.at(v["adapter"])).ADAPTER.get("expects") or {})
             for h, c in at.items():
                 old.setdefault(h, _stat(vals.get(c) or {}, rs))
+                vold.setdefault(h, set((vals.get(c) or {}).values()))        # 매칭 값 겹침의 재료 (B221 ②)
             continue
         pr = {c: x for s in ledger._profiles(w) for c, x in (s.get("열") or {}).items()}       # 표본 파일이 없다 — 저장된 프로파일
         for r in rows:
@@ -339,7 +348,8 @@ def _observe(dt, near, exp, raw, cols):
             next((name_of[x] for x in reversed(full) if (len(x), x) < (len(c), c)), None)
         seen[h] = {**_stat(xs, rs), "col": c, "scope": up,
                    "fill": _fill_kind(rs, xs, vals.get(at[up]) if up else None) if len(xs) < len(rs) else None}
-    return {"old": old, "seen": seen, "base": base, "required": list(exp.get("required") or [])}
+    return {"old": old, "seen": seen, "base": base, "required": list(exp.get("required") or []),
+            "_vold": vold, "_vnew": {h: set((vals.get(c) or {}).values()) for h, c in at.items()}}
 
 
 def _samples_of(w):

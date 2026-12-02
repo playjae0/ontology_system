@@ -88,8 +88,13 @@ INTERVIEW_SCHEMA = {
                            "importance": {"type": "string"}},
             "required": ["q", "options", "importance"],
             "additionalProperties": False}},
+        # **매칭 후보**(B221 ② — 기억이 있는 문답: 옛 양식이 살린 필드마다 이 표본의 열(열문자) · 근거 · 그 밖이면 빈 목록)
+        "match": {"type": "array", "items": {
+            "type": "object",
+            "properties": {"field": {"type": "string"}, "column": {"type": "string"}, "why": {"type": "string"}},
+            "required": ["field", "column", "why"], "additionalProperties": False}},
     },
-    "required": ["progress", "understanding", "reading", "columns", "checks", "questions"],
+    "required": ["progress", "understanding", "reading", "columns", "checks", "questions", "match"],
     "additionalProperties": False,
 }
 #: 문답 열 표의 「뺀다」 role(지시문 1.3 — 맞출 칸 없음)
@@ -106,9 +111,7 @@ def mismatches(mem):
     out, seen, old = {}, (mem or {}).get("seen") or {}, (mem or {}).get("old") or {}
     for h, m in ((mem or {}).get("cols") or {}).items():
         s, o = seen.get(h), old.get(h) or {}
-        if s is None:
-            if h in (mem.get("base") or []):
-                out[h] = "기억의 헤더가 표본에 없다"
+        if s is None:                                    # 표본에 없는 기억 헤더는 매칭이 맡는다 · 읽지 않음 열은 묻지 않는다 (B221 ①②)
             continue
         must = "anchor" if str(m.get("role") or "").lower() == "anchor" else "필수" if m.get("field") in (mem.get("required") or []) else None
         if must and s["blank"] > 0 and not o.get("blank"):
@@ -118,6 +121,90 @@ def mismatches(mem):
         elif o.get("uniq") and s["uniq"] and max(o["uniq"], s["uniq"]) >= 2 * min(o["uniq"], s["uniq"]):
             out[h] = f"고유값 수 {o['uniq']} → {s['uniq']}"
     return out
+
+
+def key(c, mem):
+    """**열 열쇠**(B221 ③) — 답의 열이 열문자든 헤더든 표본 헤더 표로 열문자 하나 · 같은 헤더가 둘 이상이면 None(추측 0)."""
+    seen, c = (mem or {}).get("seen") or {}, str(c or "").strip()
+    if c in {s["col"] for s in seen.values()}:
+        return c
+    return None if c not in seen or list((mem or {}).get("headers") or []).count(c) > 1 else seen[c]["col"]
+
+
+def matching(mem, llm=None, decided=None):
+    """**살린 열(필드) 기준 매칭**(B221 ②) — 옛 양식 어느 하나라도 읽는 필드마다 `{field, old, role, eg, col, how, why}` · `how`:
+    그대로(같은 헤더 — 코드) · ✔ / ?(LLM 후보를 코드가 값 겹침 — 옛 표본이 없으면 빈 칸 · 고유값 수 — 으로 검사) · 확정 · 없음(사람)."""
+    seen, cols, old = mem.get("seen") or {}, mem.get("cols") or {}, mem.get("old") or {}
+    head, sug, rows = {s["col"]: h for h, s in seen.items()}, {m.get("field"): key(m.get("column"), mem) for m in llm or []}, []
+    for f, hs in (mem.get("fields") or {}).items():
+        same, h0 = next((h for h in hs if h in seen), None), next((h for h in hs if h in (mem.get("base") or [])), hs[0])
+        r = {"field": f, "old": same or h0, "role": (cols.get(same or h0) or {}).get("role"), "eg": (old.get(h0) or {}).get("eg") or [],
+             "col": None, "how": "?", "why": ""}
+        if same:
+            r.update(col=seen[same]["col"], how="그대로")
+        elif f in (decided or {}):
+            r.update(col=decided[f], how="확정" if decided[f] else "없음")
+        elif sug.get(f) and sug[f] in {seen[h]["col"] for g, xs in (mem.get("fields") or {}).items() if g != f for h in xs if h in seen}:
+            r.update(col=sug[f], why="다른 필드가 그대로 읽는 열")
+        elif sug.get(f):
+            a, b, o, n = (mem.get("_vold") or {}).get(h0), (mem.get("_vnew") or {}).get(head[sug[f]]), old.get(h0) or {}, seen[head[sug[f]]]
+            ok, why = ((len(a & b) * 2 >= len(b), f"값 겹침 {len(a & b)}/{len(b)}") if a and b else
+                       (abs(o.get("blank", 0) - n["blank"]) < MEMORY_BLANK_GAP and max(o.get("uniq", 0), n["uniq"]) < 2 * max(1, min(o.get("uniq", 0), n["uniq"])),
+                        f"빈 칸 {o.get('blank', '—')} → {n['blank']} · 고유 {o.get('uniq', '—')} → {n['uniq']}"))
+            r.update(col=sug[f], how="✔" if ok else "?", why=why)
+        rows.append(r)
+    return rows
+
+
+def match_lines(rows, mem):
+    """매칭 표(B221 ② — 라운드의 열 표 · 열 확인 자리) — 머리 한 줄(코드가 센 수) · 필드마다 한 줄 · 더 살릴 열 후보 한 줄."""
+    seen = mem.get("seen") or {}
+    head, used = {s["col"]: h for h, s in seen.items()}, {r["col"] for r in rows if r["col"]}
+    n = lambda k: sum(1 for r in rows if r["how"] == k)                                          # noqa: E731
+    at = lambda r: f"{r['col']} '{head.get(r['col'], '')}'"                                      # noqa: E731
+    out = [f"   매칭 — 필드 {len(rows)} · 그대로 {n('그대로')} · 후보 ✔ {n('✔')} · 확정 {n('확정')} · 물음 {n('?')} · 없음 {n('없음')}   (코드가 센 수)"]
+    for r in rows:
+        tail = {"그대로": f"= {at(r)}  그대로", "✔": f"→ {at(r)}  ✔  {r['why']}", "확정": f"→ {at(r)}  확정",
+                "없음": "→ 없음 — 이 양식에서는 비어 들어온다"}.get(r["how"]) or (f"→ ? 후보 {at(r)} — {r['why']}" if r["col"] else "→ ? 후보 없음")
+        out.append(f"     {_screen.pad(r['field'], 14)}← 옛 '{r['old']}' ({r['role'] or '—'})   {tail}")
+    more = [f"{s['col']} {h}" for h, s in seen.items() if s["col"] not in used]
+    return out + ([f"     더 살릴 열 후보 {len(more)}: " + " · ".join(more[:8]) + (" · …" if len(more) > 8 else "") + "   (묻지 않음 · `K = <필드>`)"]
+                  if more else [])
+
+
+def match_questions(rows, mem):
+    """?와 후보 없는 필드만 묻는다(B221 ②) — 후보(제안) · 열 지정 · 이 양식엔 없음."""
+    head = {s["col"]: h for h, s in (mem.get("seen") or {}).items()}
+    return [{"q": f"[매칭] {r['field']} ← 옛 '{r['old']}' ({r['role'] or '—'}) · 옛 값 예 {', '.join(map(repr, r['eg'])) or '—'} — 이 표본의 어느 열인가",
+             "options": ([f"{r['col']} '{head.get(r['col'], '')}' (제안)"] if r["col"] else []) + ["열 지정(열문자)", "이 양식엔 없음(비어 들어온다)"],
+             "importance": "높음 — 매칭(코드 판정)", "field": r["field"]} for r in rows if r["how"] == "?"]
+
+
+def match_commands(text, mem, decided):
+    """**매칭 명령**(B221 ② — 교정 줄 · LLM 0) — `E = <필드>` · `<필드> 없음` · `E 설명 <글>`(다음 라운드 제안 · 확정 문답에 남는다) ·
+    스키마에 없는 필드 · `K 살림`은 멈춤 줄(새 필드는 스키마 개정) — 적용한 줄 · 멈춤 줄 목록."""
+    out, fs = [], set(mem.get("schema_fields") or []) | set(mem.get("fields") or {})
+    for t in (x.strip() for x in re.split(r"[·;]", text or "") if x.strip()):
+        m = re.fullmatch(r"([A-Za-z]{1,2})\s*=\s*(\S+)", t) or re.fullmatch(r"(\S+)\s+(없음)", t) or re.fullmatch(r"([A-Za-z]{1,2})\s+(살림)", t)
+        if not m or re.fullmatch(r"[A-Za-z]{1,2}\s+설명\s+.+", t):
+            continue
+        a, b = m[1], m[2]
+        if b == "살림" or (b != "없음" and b not in fs):
+            out.append(f"   {t} — 멈춤: 새 필드는 스키마 개정이다 — 모든 양식에 걸린다\n   ▶ python -m cli.register generate {mem.get('doc_type') or '<dt>'} "
+                       f"<층> <표본> --schema-only")
+        elif b == "없음" and a in fs:
+            decided[a] = None
+            out.append(f"   {t} — 적용: {a}는 이 양식에 없음")
+        elif key(a.upper(), mem):
+            decided[b] = key(a.upper(), mem)
+            out.append(f"   {t} — 적용: {b}는 {decided[b]}열")
+    return out
+
+
+def match_decisions(decided, n=None):
+    """확정 매칭 → 결정(B221 ② — `<필드>는 <열문자>열` · 생성 초안에 코드가 지키고(`variant.enforce`) 잠금을 푼다)."""
+    return [{"topic": f"매칭 {f}", "decision": f"{f}는 {c}열" if c else f"{f}는 이 양식에 없음", "reason": "매칭 확정(사람 · 코드 검사)",
+             "round": n} for f, c in (decided or {}).items()]
 
 
 def mismatch_questions(mem, bad):
@@ -132,22 +219,6 @@ def mismatch_questions(mem, bad):
             opts, q = ["기억 그대로", "다르게 읽는다(교정에 적는다)", "읽지 않음"], f"'{h}' — 기억과 어긋남: {why} · 이 표본에서 어떻게 읽나"
         qs.append({"q": q, "options": opts, "importance": "높음 — 기억과 어긋남(코드 판정)"})
     return qs
-
-
-def check_lines(mem, bad, checks):
-    """**열마다 한 줄**(B217 ①) — ✔ 기억 그대로 · ✎ 제안(LLM 수정 · 기억에 없는 열) · ⚠ 어긋남 + 기억 · 관찰 · LLM 확인(없으면 「확인 없음」)."""
-    by = {c.get("column"): c for c in checks or []}
-    cols, seen, old = mem.get("cols") or {}, mem.get("seen") or {}, mem.get("old") or {}
-    out = ["   열 확인 — 기억 · 이번 표본 관찰(빈 칸 비율 · 고유값 수 · 값 예) · LLM 확인"]
-    for h in mem.get("headers") or []:
-        m, s, o, c = cols.get(h) or {}, seen.get(h) or {}, old.get(h), by.get(h)
-        mark = "⚠" if h in bad else "✎" if not m or (c or {}).get("verdict") == "수정" else "✔"
-        out.append(f"   {mark} {_screen.pad(_screen.cut(h, 17), 18)}기억 {m.get('role') or '—'}/{m.get('field') or '—'}"
-                   + (f"(빈 {o['blank']} · 고유 {o['uniq']})" if o else "")
-                   + f" | 관찰 빈 {s.get('blank', '—')} · 고유 {s.get('uniq', '—')} · 예 {', '.join(repr(v) for v in s.get('eg') or [])}"
-                   + (f" — 어긋남: {bad[h]}" if h in bad else "")
-                   + (f" · LLM {c['verdict']}{': ' + c['proposal'] if c.get('proposal') else ''} — {c.get('why') or ''}" if c else " · 확인 없음"))
-    return out
 
 
 def _mem_of(c, mem):
@@ -310,7 +381,7 @@ def finalize(pkg, history, context=None):
     if not history:
         return []
     return confirm(_summarize(pkg, history, context), history[-1].get("columns"),
-                   retry=lambda: _summarize(pkg, history, context))
+                   retry=lambda: _summarize(pkg, history, context)) + match_decisions(history[-1].get("match"), len(history))
 
 
 def _interview_round(pkg, history, context=None, memory=None, retry=None):
@@ -343,7 +414,7 @@ def _interview_round(pkg, history, context=None, memory=None, retry=None):
              {"role": "user", "content": json.dumps(
                  {"입력_패키지": pkg, "지난_문답": fresh + history,
                   **({"기계_관문_실패": context} if context else {}),
-                  **({"열_기억": memory} if memory else {}),          # 승인된 양식의 열 판정 · 확정 문답 (B215 ② — 메시지에만)
+                  **({"열_기억": {k: v for k, v in memory.items() if not k.startswith("_")}} if memory else {}),   # 승인된 양식의 열 판정 · 확정 문답 (B215 ② — 메시지에만)
                   **({"다시_묻는_까닭": retry} if retry else {})},
                  ensure_ascii=False)}]
     _sent_size(convo, f"문답 라운드 {len(history) + 1}")              # mock도 같은 크기 줄(B210 ② — 보낼 것을 잰다)
@@ -379,12 +450,34 @@ def _interview_round(pkg, history, context=None, memory=None, retry=None):
                 **({"checks": [{"column": _col(i), "verdict": "확인", "proposal": None,
                                 "why": "기억 그대로" if c in (memory.get("cols") or {}) else "새 헤더 — 관찰로 읽는다"}
                                for i, c in enumerate(cols, 1)]} if memory else {}),
+                "match": _mock_match(cols, memory),
                 "progress": {"columns": len(cols), "decided": len(fixes),
                              "undecided": max(0, len(cols) - len(fixes)),
                              "by_role": "(mock — 규칙 요약이라 role 배정이 없다)"},
                 "questions": qs}
 
     return gateway.chat(convo, json_schema=INTERVIEW_SCHEMA, point="interview")
+
+
+def _hr_of(text):
+    """헤더 행 꼴(`header_row [a, b]` · `a~b행` — `variant.enforce`와 같은 꼴) → 값 또는 None."""
+    from cli.register.variant import _HR
+    m = _HR.search(text or "")
+    return None if not m else [int(m[1]), int(m[2])] if m[1] and m[2] else int(m[1]) if m[1] else [int(m[3]), int(m[4])]
+
+
+def _mock_match(cols, memory):
+    """mock 매칭 후보(창작 규칙) — 표본에 없는 옛 헤더의 필드마다 글자가 가장 가까운 남은 헤더(비율 0.5 이상)를 열문자로."""
+    import difflib
+    if not memory:
+        return []
+    free, out, got = [c for c in cols if c not in (memory.get("cols") or {})], [], set()
+    for r, f, c in sorted(((difflib.SequenceMatcher(None, h, c).ratio(), f, c) for f, hs in (memory.get("fields") or {}).items()
+                           if not any(h in cols for h in hs) for h in hs for c in free), reverse=True):
+        if r >= 0.5 and f not in {x["field"] for x in out} and c not in got:      # 글자가 가장 가까운 짝부터 · 열 하나에 필드 하나
+            got.add(c)
+            out.append({"field": f, "column": _col(cols.index(c) + 1), "why": f"이름이 가깝다(mock {r:.2f})"})
+    return out
 
 
 def _prior_rounds(pkg):
@@ -458,7 +551,7 @@ def _interview(pkg, on_round=None, context=None, memory=None):
     돌려주는 것은 라운드 이력이다: 매 라운드의 요약·질문·답이 전부 남는다.
     기록이 없으면 **같은 등록을 재현할 수 없다.**
     """
-    history, blanks = [], 0
+    history, blanks, decided = [], 0, {}
     print(f"\n■ {'기계 관문 실패 뒤 문답' if context else '생성 전 문답'} — "
           f"이해 요약을 보고 교정한다. 끝내려면 «{INTERVIEW_STOP[0]}» (상한 없음)")
     if context:
@@ -467,7 +560,8 @@ def _interview(pkg, on_round=None, context=None, memory=None):
             print(f"     · {c}")
     while True:
         out = _interview_round(pkg, history, context, memory)
-        gap = [h for h in (memory or {}).get("headers") or [] if h not in {c.get("column") for c in out.get("checks") or []}]
+        got = {key(c.get("column"), memory) for c in out.get("checks") or []} if memory else set()
+        gap = [h for h in (memory or {}).get("headers") or [] if key(h, memory) not in got]       # 열쇠는 열문자로 (B221 ③)
         if gap:                                                       # 열 확인이 빠졌다 — 한 번 다시 묻는다 (B217 ①)
             out = _interview_round(pkg, history, context, memory, retry=f"checks에 열 {gap}이 없다 — 모든 열에 한 번씩") or out
         n = len(history) + 1
@@ -475,19 +569,23 @@ def _interview(pkg, on_round=None, context=None, memory=None):
         if n == 1:
             out["columns"] = prefill(out.get("columns"), memory)      # 첫 라운드 — 기억 열은 코드가 채운다 (B215 ②)
             out["questions"] = mismatch_questions(memory, bad) + list(out.get("questions") or [])   # 어긋남 질문은 코드가 (B217 ①)
+        rows = matching(memory, out.get("match"), decided) if memory else None   # 살린 열 기준 매칭 (B221 ②)
+        if rows is not None:                  # 질문은 어긋남 · ?와 후보 없는 필드만 · 진행 줄은 코드가 센다(매칭 머리 줄)
+            out["questions"] = mismatch_questions(memory, bad) + match_questions(rows, memory)
         pg = out.get("progress") or {}
         # **진행 1줄**(B43 ⑥) — 「이제 진행해도 되나」의 판단 근거다.
-        if pg:
+        if rows is not None:
+            print(f"\n[라운드 {n}] 이번 질문 {len(out['questions'])}")
+        elif pg:
             print(f"\n[라운드 {n}] 열 {pg.get('columns', '?')}개 · "
                   f"판정 {pg.get('decided', '?')} ({pg.get('by_role', '')}) · "
                   f"미정 {pg.get('undecided', '?')} · "
                   f"이번 질문 {len(out.get('questions') or [])}")
         else:
             print(f"\n[라운드 {n}]")
-        for ln in cols_lines(out.get("columns"), (history[-1].get("columns") or []) if history else None, memory):
-            print(ln)                         # 살아남은 열 표 · 제외 한 줄(B206 ④) · 기억 표시(B215 ②)
-        for ln in check_lines(memory, bad, out.get("checks")) if memory and n == 1 else []:
-            print(ln)                         # 열마다 기억 · 관찰 · LLM 확인 (B217 ①)
+        for ln in (match_lines(rows, memory) if rows is not None else
+                   cols_lines(out.get("columns"), (history[-1].get("columns") or []) if history else None, memory)):
+            print(ln)                         # 매칭 표(B221 ②) · 첫 등록은 살아남은 열 표 · 제외 한 줄(B206 ④)
         print("이해 요약")
         for x in out.get("reading") or []:    # 열마다 한 줄 (B215 ③)
             print(f"   {x['column']} {_screen.paint(x['header'], 'head')}: {x['how']}")
@@ -512,6 +610,11 @@ def _interview(pkg, on_round=None, context=None, memory=None):
             chosen = _pick_option(raw, opts)
             if chosen:
                 print(f"       → {chosen}")
+            if q.get("field"):                # 매칭 답 — 제안 · 열문자 · 없음 (B221 ②)
+                pick = chosen or raw
+                c = None if "없음" in pick else key((pick.split() or [""])[0], memory)
+                if c or "없음" in pick:
+                    decided[q["field"]] = c
             answers.append({"q": q["q"], "answer": raw, "chosen": chosen})
             if raw.lower() in INTERVIEW_STOP:
                 stop = True
@@ -533,9 +636,18 @@ def _interview(pkg, on_round=None, context=None, memory=None):
                         not in INTERVIEW_STOP)
         if extra and extra.lower() not in INTERVIEW_STOP:
             ans = (ans + "; " if ans else "") + f"교정: {extra}"
+        if rows is not None:
+            for ln in match_commands(extra, memory, decided):
+                print(ln)
+            if not extra or stop:             # 엔터 · 진행이면 ✔ 줄은 확정
+                decided.update({r["field"]: r["col"] for r in rows if r["how"] == "✔" and r["field"] not in decided})
+            hr = _hr_of(ans)
+            if hr and callable(memory.get("_again")):   # 문답에서 헤더 행을 정하면 기억 · 매칭도 그 행으로 (B221 ④)
+                memory = memory["_again"](hr)
+                print(f"   헤더 행 {hr} — 다음 라운드의 기억 · 매칭을 그 행으로 다시 만든다")
         history.append({"round": n, "understanding": out["understanding"], "reading": out.get("reading") or [],
                         "questions": qs, "answers": answers, "answer": ans,
-                        "progress": pg, "columns": out.get("columns") or []})
+                        "progress": pg, "columns": out.get("columns") or [], **({"match": dict(decided)} if memory else {})})
         if on_round:
             on_round(history)                 # **라운드마다 즉시 저장**(B43 ⑤)
         if stop:

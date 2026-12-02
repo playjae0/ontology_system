@@ -397,7 +397,7 @@ show("④ 이해 요약이 사람의 교정을 반영해 바뀐다",
 # [B43 ⑥] 진행 재료가 더해져 셋이다 — strict 요건상 required는 properties 전량이다.
 show("④ 스키마가 이해 요약·질문·진행 · 열마다 판정(고침 B206 ④)을 요구한다",
      set(_R.INTERVIEW_SCHEMA["required"])
-     == {"understanding", "reading", "questions", "progress", "columns", "checks"},     # 고침(B217 ① — 열마다 확인)
+     == {"understanding", "reading", "questions", "progress", "columns", "checks", "match"},     # 고침(B221 ② — 매칭 후보 칸)
      str(sorted(_R.INTERVIEW_SCHEMA["required"])))
 show("④ 종료어에 «진행»이 있다 (끝내는 것은 사람이다)", "진행" in _R.INTERVIEW_STOP)
 
@@ -763,24 +763,26 @@ _r1, _r2 = _o215.split("[라운드 2]")[0], _o215.split("[라운드 2]")[-1]
 show("B215 ⓔ 기억 — 첫 라운드 열 표에 승인 작업 자리의 기억 열이 미리 차 있다 · 질문은 기억에 없는 헤더만 · 사람이 고친 열은 ✎ · 기억 표시를 뗀다 · "
      "승인 안 된 작업 자리는 기억 밖",
      # 고침(B217 ① — 질문은 기억에 없는 헤더 + 코드가 판정한 어긋남)
-     re.search(r"설비\s.*기억 b190cp@", _r1) and all("새 헤더" in q["q"] or "기억과 어긋남" in q["q"] for q in _hist215[0]["questions"])
-     and all(not q["q"].startswith("새 헤더 '설비'") for q in _hist215[0]["questions"])
-     and re.search(r"설비\s.*✎", _r2) and not re.search(r"설비\s.*기억", _r2)
+     # 고침(B221 ② — 열 표 · 열 확인 자리는 매칭 표: 기억 열은 「그대로」 · 질문은 코드의 어긋남 · 매칭만)
+     re.search(r"설비\s+← 옛 '설비' \(entity\)\s+= C '설비'  그대로", _r1) and all("기억과 어긋남" in q["q"] or q["q"].startswith("[매칭]")
+                                                                           for q in _hist215[0]["questions"])
      and not any(m["from"].endswith(("CPE213", "CPD190", "P213")) for m in _mem215["cols"].values()), _r1[-700:])
 show("B215 ⓕ 화면 — 이해 요약 열마다 한 줄 · [근거]는 주요 열을 `A 공정번호` 꼴로 · 옛 라운드(문자열)도 확정 요약에 읽힌다",
      re.search(r"\n   A 공정번호: ", _r1) and "[근거] 열 프로파일 — 주요 열" in _r1 and re.search(r"\n     B 공정명: 고유", _r1)
      and _IV215._summarize(_pkg215, [{"round": 1, "understanding": "옛 문자열 이해"}])[0]["decision"].endswith("옛 문자열 이해"), "")
-# ── B221 ⓪ 다른 양식 문답 — 기억은 헤더 글자 하나로만 잇는다(창작 MH221 = MH215에서 '공정명' → '공정 명' · '관리항목 › 측정방법' →
-#    '관리항목 › 검사방법' · 읽지 않던 '대응 › 담당' 없음 · mock은 열문자로 답한다)
-print("\n■ B221 ⓪ 다른 양식 문답 — 이름 바뀐 헤더 둘 · 읽지 않음 열 하나 빠짐 · mock 열문자 답")
+# ── B221 다른 양식 문답 — 살린 열(필드) 기준 매칭(창작 MH221 = MH215에서 '공정명' → '공정 명' · '관리항목 › 측정방법' → '관리항목 › 검사방법'(값도
+#    다름) · 읽지 않던 '대응 › 담당' 없음 · 더 살릴 열 '메모' · mock은 열문자로 답한다 — 고치기 전 화면은 커밋 9459ce3의 ⓪ 재현)
+print("\n■ B221 다른 양식 문답 — 살린 열 기준 매칭 · 읽지 않음 열 제외 · 열 열쇠는 열문자 · 헤더 행 다시")
 _wb221 = _ox.load_workbook(_m215)
 (_ws221 := _wb221.active)["B2"] = "공정 명"
 _ws221["F3"] = "검사방법"
 _ws221.unmerge_cells("G2:H2")
 _ws221.delete_cols(8)
+_ws221["F4"], _ws221["F5"], _ws221["H2"], _ws221["H4"] = "광학 현미경", "비전 검사", "메모", "창작 메모"   # 다른 말 헤더의 값도 다른 판 · 더 살릴 열
 _wb221.save(_d190 / "MH221.xlsx")
 _mem221 = _RIV215.memory(DT190, [str(_d190 / "MH221.xlsx")])
-_IV215._ask, _ask0 = (lambda p="", *_a: "" if p.strip().startswith("Q") else "진행"), _IV215._ask
+_said221 = iter(["H = 비고 · context 없음 · F 설명 검사 방법 열 · X = 새필드", "진행"])
+_IV215._ask = (lambda p="", *_a: "1" if p.strip().startswith("Q") else next(_said221))
 with contextlib.redirect_stdout(io.StringIO()) as _buf221:
     try:
         _hist221 = _IV215._interview({"human": {"doc_type": f"{DT190}@MH221", "samples": [str(_d190 / "MH221.xlsx")], "hint": ""},
@@ -788,22 +790,58 @@ with contextlib.redirect_stdout(io.StringIO()) as _buf221:
     finally:
         _IV215._ask = _ask0
 _o221 = _buf221.getvalue()
-_q221 = [q["q"] for q in _hist221[0]["questions"]]
+_rows221 = {r["field"]: r for r in _IV215.matching(_mem221, _IV215._mock_match(_mem221["headers"], _mem221))}
+_dec221 = [d["decision"] for d in _IV215.match_decisions(_hist221[-1]["match"])]
+_q221 = [q for q in _hist221[0]["questions"] if q["q"].startswith("[매칭]")]
+show("B221 ⓑ ⓒ 매칭 — 읽지 않음 열(대응 › 담당) 질문 · 줄 0 · 같은 헤더 그대로 · 띄어쓰기만 다른 헤더 ✔ · 값이 다른 다른 말 헤더 ? · 질문 = ? 줄 · "
+     "명령(H = 비고 · context 없음 · F 설명) 적용 · 새 필드는 멈춤 줄 · 확정이 「<필드>는 <열문자>열」 결정",
+     "대응 › 담당" not in _o221 and _rows221["설비"]["how"] == "그대로" and _rows221["process_ref"]["how"] == "✔"
+     and _rows221["측정방법"]["how"] == "?" and len(_q221) == sum(1 for r in _rows221.values() if r["how"] == "?")
+     and "X = 새필드 — 멈춤: 새 필드는 스키마 개정이다" in _o221 and "--schema-only" in _o221
+     and {"process_ref는 B열", "측정방법는 F열", "비고는 H열", "context는 이 양식에 없음"} <= set(_dec221),
+     " / ".join(ln.strip() for ln in _o221.splitlines() if "매칭 —" in ln or "←" in ln or "적용" in ln or "멈춤" in ln)[:1500] + f" · 결정 {_dec221}")
+show("B221 ⓓ 열쇠 — LLM 후보가 헤더로 와도 열문자로 와도 같은 매칭 표 · 열 확인을 다시 묻는 일 0(열문자 답이 맞춰진다)",
+     _IV215.matching(_mem221, [{"field": "측정방법", "column": "관리항목 › 검사방법"}]) == _IV215.matching(_mem221, [{"field": "측정방법", "column": "F"}])
+     and _IV215.key("공정 명", _mem221) == "B" and _o221.count("[전송] 문답 라운드 1") == 1, "")
 _ws221.insert_rows(1)                                                            # 헤더 행이 기준 양식과 다른 표본(3~4행)
 _wb221.save(_d190 / "MH221R.xlsx")
-_IV215._ask = (lambda p="", *_a: "" if p.strip().startswith("Q") else "진행")
+_said221r = iter(["헤더는 3~4행", "진행"])
+_IV215._ask = (lambda p="", *_a: "" if p.strip().startswith("Q") else next(_said221r))
 with contextlib.redirect_stdout(io.StringIO()) as _buf221r:
     try:
         _IV215._interview({"human": {"doc_type": f"{DT190}@MH221R", "samples": [str(_d190 / "MH221R.xlsx")], "hint": ""},
                            "system": {"reader_head": []}}, memory=_RIV215.memory(DT190, [str(_d190 / "MH221R.xlsx")]))
     finally:
         _IV215._ask = _ask0
-_o221r = _buf221r.getvalue()
-show("B221 ⓪ 재현(고치기 전) — 읽지 않음 열 「표본에 없다」 Q · 열 확인 끝 전부 「확인 없음」 · 열문자로 답한 열 표 행의 기억 0 · 헤더 행이 "
-     "다른 표본은 기억을 엉뚱한 행으로 읽는다",
-     any(q.startswith("'대응 › 담당'") and "표본에 없다" in q for q in _q221) and _o221.count("· 확인 없음") == 7
-     and not re.search(r"\n   [A-G] .*기억 ", _o221) and re.search(r"\n   공정번호 .*기억 b190cp", _o221) and "열 2개" in _o221r,
-     f"기억 role {[(h, m.get('role'), m.get('field')) for h, m in _mem221['cols'].items()]} · 질문 {_q221}")
+_hd221 = [int(re.search(r"그대로 (\d+)", x).group(1)) for x in _buf221r.getvalue().split("[라운드 ")[1:3]]
+show("B221 ⓔ 헤더 행 — 교정 「3~4행」 뒤 다음 라운드의 기억 · 매칭이 그 행으로(그대로 줄이 는다)",
+     len(_hd221) == 2 and _hd221[1] > _hd221[0] and "헤더 행 [3, 4]" in _buf221r.getvalue(), str(_hd221))
+
+_P.ensure(_FX.FIXTURE_ADAPTERS / f"{DT190}@MH221.py").write_text(_src215.replace("[1, 3]", "[2, 3]"), encoding="utf-8")   # 옛 헤더로 읽는 초안
+_said221g = iter(["", "'설비'는 설비로 읽는다", "진행"])
+_SC221, _scs = __import__("cli._screen", fromlist=["x"]), None
+_scs = (_SC221.ask, _SC221.interactive)
+_SC221.ask = lambda p: "1" if p.strip().startswith("Q") else "y" if "[Y" in p else next(_said221g, "진행")
+_SC221.interactive = lambda: True
+with contextlib.redirect_stdout(io.StringIO()) as _buf221g:
+    try:
+        Rmain.main(["generate", DT190, "process", str(_d190 / "MH221.xlsx"), "--interview", "--no-basic", "--allow-mock"])
+    except SystemExit:
+        pass
+    finally:
+        _SC221.ask, _SC221.interactive = _scs
+(_FX.FIXTURE_ADAPTERS / f"{DT190}@MH221.py").unlink()
+_cf221 = run("confirm", f"{DT190}@MH221", "--by", "시험")
+_ws221.delete_rows(1)
+_ws221["D5"] = "적층 정렬도 2"
+_wb221.save(_d190 / "MH221B.xlsx")
+_in221 = _ing213(_d190 / "MH221B.xlsx", "--doc-type", DT190)
+_g221 = _buf221g.getvalue()
+show("B221 ⓒ 확정 매칭 → 생성 초안에 코드가 씀(process_ref B · 측정방법 F) → 관문 PASS → confirm → 같은 양식 다른 문서 인입 PASS",
+     "columns.process_ref '공정명' → 'B'" in _g221 and "columns.측정방법 '관리항목 › 측정방법' → 'F'" in _g221
+     and _cf221.returncode == 0 and "[성공]" in _in221.stdout,
+     " / ".join(ln.strip() for ln in _g221.splitlines() if "문답에서 정한" in ln or "기계 관문(하네스)" in ln) + f" · confirm {_cf221.returncode} "
+     + (_cf221.stdout + _cf221.stderr)[-300:] + f" · 인입 {_in221.stdout[-300:]}")
 
 # ── B217 기억은 제안 · 검증은 전 열 · 좌표 빈 칸은 같은 상위 안에서 이어받기(창작 화성형 — 열 위치 다름 · 2 · 3행 병합 헤더)
 from kit import run_adapter as _KR217                       # noqa: E402
@@ -855,7 +893,7 @@ _calls217, _round0 = [], _IV215._interview_round
 def _drop217(pkg, history, context=None, memory=None, retry=None):       # 열 확인에서 '설비'를 늘 빠뜨리는 판
     _calls217.append(retry)
     out = _round0(pkg, history, context, memory, retry)
-    return {**out, "checks": [c for c in out.get("checks") or [] if c["column"] != "설비"]}
+    return {**out, "checks": [c for c in out.get("checks") or [] if c["column"] not in ("설비", "B")]}   # 고침(B221 ③ — 열문자 답)
 
 
 _ans217 = iter(["1", "진행"])
@@ -871,8 +909,8 @@ _o217 = _buf217.getvalue()
 _q217 = next((q for q in _hist217[0]["questions"] if q["q"].startswith("'공정명'")), {"q": "", "options": [""]})
 show("B217 ⓐ 문답 — 첫 라운드 열마다 기억 · 관찰 · 공정명에 ⚠(빈 칸 비율 수) · 코드가 만든 질문(이어받기 제안) · 열 확인이 빠지면 한 번 다시 묻고 "
      "「확인 없음」",
-     re.search(r"⚠ 공정명\s.*관찰 빈 0\.5 · 고유 2 · 예 '노칭 타발', '적층' — 어긋남: anchor 열에 빈 칸이 생겼다", _o217)
-     and len(re.findall(r"\n   [✔✎⚠] ", _o217)) == len(_mem217["headers"]) == 5 and re.search(r"설비\s.*확인 없음", _o217) and "기억과 어긋남" in _q217["q"] and _q217["options"][0] == "이어받기 (제안)"
+     # 고침(B221 ② — 열 확인 줄은 매칭 표로: 어긋남은 코드의 질문 · 다시 묻기는 열문자 열쇠로)
+     "매칭 — 필드" in _o217 and "anchor 열에 빈 칸이 생겼다" in _q217["q"] and _q217["options"][0] == "이어받기 (제안)"
      and "'공정구분' 안" in _q217["q"] and _calls217[:2] == [None, _calls217[1]] and _calls217[1] and "설비" in _calls217[1],
      _o217[:1500])
 
