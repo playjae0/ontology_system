@@ -770,6 +770,41 @@ show("B215 ⓔ 기억 — 첫 라운드 열 표에 승인 작업 자리의 기�
 show("B215 ⓕ 화면 — 이해 요약 열마다 한 줄 · [근거]는 주요 열을 `A 공정번호` 꼴로 · 옛 라운드(문자열)도 확정 요약에 읽힌다",
      re.search(r"\n   A 공정번호: ", _r1) and "[근거] 열 프로파일 — 주요 열" in _r1 and re.search(r"\n     B 공정명: 고유", _r1)
      and _IV215._summarize(_pkg215, [{"round": 1, "understanding": "옛 문자열 이해"}])[0]["decision"].endswith("옛 문자열 이해"), "")
+# ── B221 ⓪ 다른 양식 문답 — 기억은 헤더 글자 하나로만 잇는다(창작 MH221 = MH215에서 '공정명' → '공정 명' · '관리항목 › 측정방법' →
+#    '관리항목 › 검사방법' · 읽지 않던 '대응 › 담당' 없음 · mock은 열문자로 답한다)
+print("\n■ B221 ⓪ 다른 양식 문답 — 이름 바뀐 헤더 둘 · 읽지 않음 열 하나 빠짐 · mock 열문자 답")
+_wb221 = _ox.load_workbook(_m215)
+(_ws221 := _wb221.active)["B2"] = "공정 명"
+_ws221["F3"] = "검사방법"
+_ws221.unmerge_cells("G2:H2")
+_ws221.delete_cols(8)
+_wb221.save(_d190 / "MH221.xlsx")
+_mem221 = _RIV215.memory(DT190, [str(_d190 / "MH221.xlsx")])
+_IV215._ask, _ask0 = (lambda p="", *_a: "" if p.strip().startswith("Q") else "진행"), _IV215._ask
+with contextlib.redirect_stdout(io.StringIO()) as _buf221:
+    try:
+        _hist221 = _IV215._interview({"human": {"doc_type": f"{DT190}@MH221", "samples": [str(_d190 / "MH221.xlsx")], "hint": ""},
+                                      "system": {"reader_head": []}}, memory=_mem221)
+    finally:
+        _IV215._ask = _ask0
+_o221 = _buf221.getvalue()
+_q221 = [q["q"] for q in _hist221[0]["questions"]]
+_ws221.insert_rows(1)                                                            # 헤더 행이 기준 양식과 다른 표본(3~4행)
+_wb221.save(_d190 / "MH221R.xlsx")
+_IV215._ask = (lambda p="", *_a: "" if p.strip().startswith("Q") else "진행")
+with contextlib.redirect_stdout(io.StringIO()) as _buf221r:
+    try:
+        _IV215._interview({"human": {"doc_type": f"{DT190}@MH221R", "samples": [str(_d190 / "MH221R.xlsx")], "hint": ""},
+                           "system": {"reader_head": []}}, memory=_RIV215.memory(DT190, [str(_d190 / "MH221R.xlsx")]))
+    finally:
+        _IV215._ask = _ask0
+_o221r = _buf221r.getvalue()
+show("B221 ⓪ 재현(고치기 전) — 읽지 않음 열 「표본에 없다」 Q · 열 확인 끝 전부 「확인 없음」 · 열문자로 답한 열 표 행의 기억 0 · 헤더 행이 "
+     "다른 표본은 기억을 엉뚱한 행으로 읽는다",
+     any(q.startswith("'대응 › 담당'") and "표본에 없다" in q for q in _q221) and _o221.count("· 확인 없음") == 7
+     and not re.search(r"\n   [A-G] .*기억 ", _o221) and re.search(r"\n   공정번호 .*기억 b190cp", _o221) and "열 2개" in _o221r,
+     f"기억 role {[(h, m.get('role'), m.get('field')) for h, m in _mem221['cols'].items()]} · 질문 {_q221}")
+
 # ── B217 기억은 제안 · 검증은 전 열 · 좌표 빈 칸은 같은 상위 안에서 이어받기(창작 화성형 — 열 위치 다름 · 2 · 3행 병합 헤더)
 from kit import run_adapter as _KR217                       # noqa: E402
 

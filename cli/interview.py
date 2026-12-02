@@ -372,12 +372,13 @@ def _interview_round(pkg, history, context=None, memory=None, retry=None):
         return {"understanding": base + ("" if not fixes else
                                          " · 교정 반영: " + " / ".join(fixes)),
                 "reading": [{"column": _col(i), "header": c, "how": r} for i, (c, r) in enumerate(zip(cols, roles), 1)],
-                "columns": [{"column": c, "role": r, "attach": None if r == UNMAPPABLE else cols[0],
+                # 기억이 있는 문답(변형 · 개정)의 열 열쇠는 열문자 — 실제 LLM과 같은 꼴(B221 ⓪ · 첫 등록 mock은 헤더 그대로)
+                "columns": [{"column": _col(i) if memory else c, "role": r, "attach": None if r == UNMAPPABLE else cols[0],
                              "store_as": None if r == UNMAPPABLE else c, "context_type": "행" if r == "context" else None}
-                            for c, r in zip(cols, roles)],
-                **({"checks": [{"column": c, "verdict": "확인", "proposal": None,
+                            for i, (c, r) in enumerate(zip(cols, roles), 1)],
+                **({"checks": [{"column": _col(i), "verdict": "확인", "proposal": None,
                                 "why": "기억 그대로" if c in (memory.get("cols") or {}) else "새 헤더 — 관찰로 읽는다"}
-                               for c in cols]} if memory else {}),
+                               for i, c in enumerate(cols, 1)]} if memory else {}),
                 "progress": {"columns": len(cols), "decided": len(fixes),
                              "undecided": max(0, len(cols) - len(fixes)),
                              "by_role": "(mock — 규칙 요약이라 role 배정이 없다)"},
