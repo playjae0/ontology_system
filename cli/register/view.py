@@ -495,13 +495,14 @@ def _ingested_lines(doc_type, samples):
               + (f' --sheets "{spec}"' if spec else ""))
 
 
-def _review_parse(mod, samples, rows, roles, llm_coord):
+def _review_parse(mod, samples, rows, roles, llm_coord, extract=None):
     """표본 파싱(리허설) — 무LLM 1차 → 좌표 미스를 세고 사람이 켜면 LLM 보조로 다시. `cmd_review`에서 떼어냈다(B116 · 함수 상한)."""
     from cli import doc_coord as DC
     from cli.ingest import doc_id_of            # 리허설도 운영 doc_id다 (B51-2 · B55 ⑤)
     from core.state import registry
-    # 기본 어댑터 등록의 리허설은 분할 · 경로만 — 그림 요약 · 덱 · 산문 구조 · 구조 지도 주입을 끈다(LLM 0 · B224 ③ · 판독은 늘 끔)
-    basic = registry.basic_of(getattr(mod, "__file__", None))
+    # 기본 어댑터 등록의 리허설은 분할 · 경로만 — 그림 요약 · 덱 · 산문 구조 · 구조 지도 주입을 끈다(LLM 0 · B224 ③ · 판독은 늘 끔) ·
+    # 추출 리허설을 끈 검수(생성의 뷰)만 — 추출 리허설은 운영과 같은 분할 위에서 재사용된다(B116 ⓑ)
+    basic = registry.basic_of(getattr(mod, "__file__", None)) if extract is False else None
     off = {"summarize": None, "deck": None, "structure": None, "map_structure": None} if basic else {}
     if basic:
         print("   기본 어댑터 — 리허설은 분할 · 경로만(LLM 0)")
@@ -590,7 +591,7 @@ def cmd_review(doc_type, instruct=None, rows=REHEARSAL_ROWS, llm_coord=None,
     from cli.register import rehearsal as rehearsal_mod
     with rehearsal_mod.Session(doc_type, samples) as rs:
         _ingested_lines(doc_type, samples)
-        results = _review_parse(mod, samples, rows, _roles, llm_coord)
+        results = _review_parse(mod, samples, rows, _roles, llm_coord, extract)
         rs.truncated = any((r.report.get("rehearsal") or {}).get("truncated") for r in results)
         _parse_lines(results)
         # **prose ②구획 — 추출 리허설**(B51). 비용 관문은 좌표 보조와 동형이다.

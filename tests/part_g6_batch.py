@@ -330,9 +330,9 @@ _GEN_AD = _d224 / "llm_pdf.py"                                    # LLM이 만�
 _GEN_AD.write_text('from parser.adapters import basic_pdf as _b\n\nADAPTER = {**_b.ADAPTER, "doc_type": "b224gen"}\n\n\n'
                    'def extract(raw):\n    return _b.extract(raw)\n', encoding="utf-8")
 with _ctx.redirect_stdout(_io.StringIO()) as _rv:
-    _V224._review_parse(_basic_mod, [str(_RAW / "PPT_basic.pptx"), str(_pimg)], 200, {}, False)
+    _V224._review_parse(_basic_mod, [str(_RAW / "PPT_basic.pptx"), str(_pimg)], 200, {}, False, False)   # 생성의 뷰(추출 리허설 끔)
     _basic_calls = dict(_calls224)
-    _V224._review_parse(_load224(str(_GEN_AD)), [str(_pimg)], 200, {}, False)
+    _V224._review_parse(_load224(str(_GEN_AD)), [str(_pimg)], 200, {}, False, False)
 _V224.injections = _inj0
 show("B224 ⓒ 등록 리허설 — 기본 어댑터면 그림 요약 · 덱 · 구조 · 구조 지도 부름 0 · 「리허설은 분할 · 경로만(LLM 0)」 · LLM이 만든 어댑터는 "
      "지금 그대로(주입이 불린다) · 기본 어댑터 등록 명령의 LLM 사용량 0회",
