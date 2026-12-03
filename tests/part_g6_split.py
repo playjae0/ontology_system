@@ -7,7 +7,7 @@
   ⓒ 확인 고리 — 힌트 → 둘째 시트 확인 입력에 앞 출력 + 힌트 → 다시 찍기 → `c` → 확정 기록 → 보존분 없이 다시 파싱해도 구조 LLM 0 · 같은 나무
   ⓕ `--split-only` — 추출 0 · 그래프 쓰기 0 · `export/split_<doc_id>.md`
   B127 ⓓ 확정한 시트에 힌트 → 확정을 비켜 두고 기록된 힌트 + 새 힌트로 다시 → `c`면 새 나무 · 쌓인 힌트 · ⓔ `q`면 기록 그대로
-  B130 힌트는 사다리 고침(문서 규칙 — 둘째 시트에도) · 확정 → 재생 · 옛 목차 판의 확정도 재생(표지만 — B222 ⓔ)
+  B130 힌트는 사다리 고침(문서 규칙 — 둘째 시트에도) · 확정 → 재생 · 옛 목차 판의 확정은 다시 판단(B225 ⓕ)
   B148 ⓔ 카테고리가 든 옛 확정 기록 — 나무 · 이름은 확정 그대로 · 봉투 · 화면 · md에 카테고리 칸 0 · ⓖ `show structure --diff` — 바뀐 시트 1
 네 벌(ⓖ)은 마감 한 줄의 네 벌 단계가 잰다. (B132 — `edit` · `llm` 방식 · 형태 단서를 지워 그 어서션 ⓐ · ⓓ · ⓔ를 지웠고 나무 화면 문면(B130 ⓓ)은
 사다리 조각 ⓖ가 잰다)
@@ -197,7 +197,7 @@ show("B130 ⓕ 확정한 시트를 다시 연 입력의 앞 출력 = 앞 판단 
      and "rules" in (_c7[0].get("previous") or {}), f"앞 고침 {[(e.get('row'), e.get('what')) for e in (_c7[0].get('previous') or {}).get('edits') or []] if _c7 else None}")
 
 # ────────────────────────────────────────────────────────────── B130 ③④⑤ 나무 · 문서 규칙 · 옛 확정
-print("\n■ B130 힌트는 문서 규칙 · 옛 목차 판의 확정도 재생")
+print("\n■ B130 힌트는 문서 규칙 · 옛 목차 판의 확정은 다시 판단")
 DID2, S1, S2 = "B130R", "설비 사양", "이송"
 RULE_HINT = "'가.'는 유닛 단이다"
 _p2 = TMP / f"{DID2}.xlsx"
@@ -222,9 +222,9 @@ def _rule_llm(body):
             "hint_status": _hs(body, "규칙", [1] if hit else [])}
 
 
-def _parse2(confirmed=None):
+def _parse2(confirmed=None, fixes=None):
     return pipeline.parse(BX, DID2, str(_p2), closed_list=[], sheet_roles={S1: "prose", S2: "prose"},
-                          structure=ST.structurer(), structure_confirmed=confirmed)
+                          structure=ST.structurer(), structure_confirmed=confirmed, structure_fixes=fixes)
 
 
 struct_map.invalidate(DID2)
@@ -289,24 +289,23 @@ show("ⓔ 카테고리가 든 옛 확정 기록 — 나무 · 이름은 확정 �
 ST.confirmed_path().write_text(json.dumps(_raw148, ensure_ascii=False), encoding="utf-8")
 _raw = json.loads(ST.confirmed_path().read_text(encoding="utf-8"))
 for _v in _raw[DID2].values():
-    _v["toc"] = "toc-5"                                 # 옛 목차 판의 확정 (B222 ④ — 기대 변경: 옛 판도 그대로 재생)
+    _v["toc"] = "toc-5"                                 # 옛 목차 판의 확정 (B225 ⑤ — 기대 변경: 재생하지 않고 다시 판단)
 ST.confirmed_path().write_text(json.dumps(_raw, ensure_ascii=False), encoding="utf-8")
-_r11 = []
-for _i in range(2):                                     # 둘째는 재구축 재생 — 보존분 없이 기록만으로
-    ST.DOC.pop(DID2, None)
-    struct_map.invalidate(DID2)
-    CALLS.clear()
-    with Live(by={"structure": _rule_llm}), contextlib.redirect_stdout(io.StringIO()):
-        _r11.append(_parse2(confirmed=ST.confirmed_of(DID2)))
-_f11 = _r11[0].report["structure"]["프레임"]
-show("B222 ⓔ 옛 목차 판(toc-5)으로 확정한 시트도 그대로 재생 — 같은 나무 · 구조 LLM 0 · 「옛 목차 판」 표지(구조 셈 · 시트 머리) · "
-     "재구축 재생 같음",
-     sorted(_r11[0].report["structure"].get("옛 목차 판") or []) == sorted([S1, S2])
-     and all(_f11[f].get("confirmed") and _f11[f].get("old_toc") and _f11[f]["headings"] == _fr9[f]["headings"] for f in (S1, S2))
-     and not [1 for p_, _b in CALLS if p_ == "structure"] and ST.counts(_r11[0].report["structure"])["옛 목차 판"] == 2
-     and "옛 목차 판" in split_report.sheet_block(S1, _f11[S1], [])[0]
-     and all(_r11[1].report["structure"]["프레임"][f]["headings"] == _f11[f]["headings"] for f in (S1, S2)),
-     f"옛 목차 판 {_r11[0].report['structure'].get('옛 목차 판')} · 재생 호출 {len(CALLS)}")
+ST.DOC.pop(DID2, None)
+struct_map.invalidate(DID2)
+CALLS.clear()
+_fx = _fr9[S1]["headings"][-1]["row"]                   # 사람 명령 — 그 시트의 마지막 제목을 본문으로
+with Live(by={"structure": _rule_llm}), contextlib.redirect_stdout(io.StringIO()):
+    _r11 = _parse2(confirmed=ST.confirmed_of(DID2), fixes={S1: {_fx: {"role": "본문"}}})
+_f11 = _r11.report["structure"]["프레임"]
+show("B225 ⓕ 옛 목차 판(toc-5)으로 확정한 시트는 다시 판단 — 구조 LLM 다시 · 확정 아님 · 「옛 확정 — 다시 판단」(구조 셈 · 시트 머리) · "
+     "사람 명령이 위에 얹힘",
+     sorted(_r11.report["structure"].get("옛 목차 판") or []) == sorted([S1, S2])
+     and all(not _f11[f].get("confirmed") and _f11[f].get("old_toc") for f in (S1, S2))
+     and [1 for p_, _b in CALLS if p_ == "structure"] and ST.counts(_r11.report["structure"])["옛 목차 판"] == 2
+     and "옛 확정 — 다시 판단" in split_report.sheet_block(S1, _f11[S1], [])[0]
+     and _fx not in {h["row"] for h in _f11[S1]["headings"]},
+     f"옛 목차 판 {_r11.report['structure'].get('옛 목차 판')} · 호출 {len(CALLS)}")
 _raw.pop(DID2, None)
 ST.confirmed_path().write_text(json.dumps(_raw, ensure_ascii=False), encoding="utf-8")
 

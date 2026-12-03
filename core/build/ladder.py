@@ -97,11 +97,11 @@ def check_schema():
                     "type": "object", "properties": {"row": {"type": "integer"}, "level": {"type": "integer"}, "why": {"type": "string"}},
                     "required": ["row", "level", "why"], "additionalProperties": False}},
                 "as_draft": {"type": "boolean"},
-                # 행 나무(B222 ③ — 고칠 제목 줄마다 부모 · 깊이 제한 없음 · 같은 단 · 같은 목록도 이 칸)
+                # 행 나무(B225 ① — 그 시트의 제목 줄 전부 · 빠진 줄은 본문 · `cut`이면 그 제목 앞에서 절(청크)을 자른다)
                 "tree": {"type": "array", "items": {
                     "type": "object", "properties": {"row": {"type": "integer"}, "parent": {"type": ["integer", "null"]},
-                                                     "why": {"type": "string"}},
-                    "required": ["row", "parent", "why"], "additionalProperties": False}}},
+                                                     "cut": {"type": "boolean"}, "why": {"type": "string"}},
+                    "required": ["row", "parent", "cut", "why"], "additionalProperties": False}}},
             "required": ["answers", "edits", "rules", "hint_status", "head", "ignore", "split", "sections", "as_draft", "tree"],
             "additionalProperties": False}
 
@@ -396,18 +396,59 @@ def fix_ladder(ladder, rules):
 
 
 # ---------------------------------------------------------------- 시트 확인 — 호출 · mock · 답을 고침으로
-def ask_check(frame, labs, built, ladder, ctx=None, hints=None, prev=None, retry=None):
-    """시트 확인 실호출 — 공통 지시문 그대로(층 힌트 0 · B148 ①) · 입력에 층 카테고리 0 · `retry`는 한 번 다시 묻는 까닭(B216 ②)."""
+def ask_check(frame, labs, built, ladder, ctx=None, hints=None, prev=None, retry=None, span=None):
+    """시트 확인 실호출 — 공통 지시문 그대로(층 힌트 0 · B148 ①) · 입력에 층 카테고리 0 · `retry`는 한 번 다시 묻는 까닭(B216 ②) ·
+    `span`(힌트의 행 구간)이면 보기는 그 구간 ± `ladder_near_lines` 줄만(B225 ④)."""
     out = gateway.chat(
         [{"role": "system", "content": gateway.prompt(PROMPT)},
          {"role": "user", "content": json.dumps(
              {"task": "check", "frame": frame, "context": ctx or {}, "ladder": ladder,
-              "view": view(labs, built["headings"], built["needs"]), "depth": _knob("structure_depth"),
+              "view": span_view(labs, built, span), "depth": _knob("structure_depth"), **({"span": list(span)} if span else {}),
               "needs": [{"row": n["row"], "need": n["kind"], "why": n["why"], **({"rows": n["rows"]} if n.get("rows") else {})}
                         for n in built["needs"]],
               "hints": list(hints or []), "previous": prev, **({"retry": retry} if retry else {})}, ensure_ascii=False)}],
         json_schema=check_schema(), point="structure")
     return out                                              # 꼴 검사는 부르는 쪽이 `shape`로(mock 힌트와 같은 함수 — B134 ②)
+
+
+def span_view(labs, built, span=None):
+    """시트 확인 입력의 보기 — 구간이 있으면 그 구간 ± `ladder_near_lines` 줄만(B225 ④ — 구간 밖 0 · 행 번호는 시트 그대로)."""
+    if not span:
+        return view(labs, built["headings"], built["needs"])
+    k, rows = _knob("ladder_near_lines"), [x["row"] for x in labs if x["row"] != FRAME_ROW]
+    at = [i for i, r in enumerate(rows) if span[0] <= r <= span[1]]
+    if not at:
+        return view(labs, built["headings"], built["needs"])
+    i, j = at[0], at[-1]
+    keep = set(rows[max(0, i - k):j + k + 1])
+    return view([x for x in labs if x["row"] == FRAME_ROW or x["row"] in keep], [h for h in built["headings"] if h["row"] in keep],
+                [n for n in built["needs"] if n["row"] in keep])
+
+
+def tree_heads(labs, heads, tree, span=None):
+    """**LLM 나무 → 제목**(B225 ① — 답을 나무로 바꾸는 한 함수) — 든 줄은 제목(부모 · `cut`) · 빠진 줄은 본문 · `span`이면 그 구간의
+    제목 줄만 바꾸고 구간 밖은 `heads` 그대로 · 검사(시트에 있는 줄 · 부모가 앞의 제목 — 고리 0)에 걸린 줄은 `heads`의 자리 그대로 ·
+    역할 · 이름은 그 줄의 앞 제목 것 · `(제목, 버림 [{row, 버림}])`."""
+    order = {x["row"]: i for i, x in enumerate(labs) if x["row"] != FRAME_ROW}
+    inside = (lambda r: span[0] <= r <= span[1]) if span else (lambda r: True)      # noqa: E731
+    base = {h["row"]: h for h in heads}
+    out = {r: dict(h) for r, h in base.items() if r == FRAME_ROW or r not in order or not inside(r)}
+    bad = []
+    for x in sorted((x for x in tree if isinstance(x, dict) and inside(x.get("row") if isinstance(x.get("row"), int) else -1)),
+                    key=lambda x: order.get(x.get("row"), -1)):
+        r, p = x.get("row"), (None if x.get("parent") == FRAME_ROW else x.get("parent"))
+        why = ("시트에 없는 줄" if r not in order else None if p is None or p in out and order.get(p, 1 << 30) < order[r]
+               else f"부모 R{p}가 앞의 제목이 아니다")
+        if why:
+            bad.append({"row": r, "what": "행 나무", "src": "tree", "버림": why})
+            out.update({r: dict(base[r])} if r in base else {})
+            continue
+        out[r] = {**{k: v for k, v in (base.get(r) or {"role": None, "name": None}).items() if k not in ("cut", "cause")},
+                  "row": r, "parent": p, **({"cut": True} if x.get("cut") else {})}
+    for h in out.values():                       # 본문이 된 줄을 부모로 받던 구간 밖 줄 — 그 위 제목으로
+        while h.get("parent") not in (None, FRAME_ROW) and h["parent"] not in out:
+            h["parent"] = (base.get(h["parent"]) or {}).get("parent")
+    return sorted(out.values(), key=lambda h: order.get(h["row"], -1)), bad
 
 
 def hint_check(doc_id, frame, labs, heads, needs=()):
@@ -527,26 +568,6 @@ def upper_edits(labs, heads, out):
             continue
         eds.append(_e(r, "부모 바꿈" if r in have else "제목 더함", parent=up[lv - 1], why=x.get("why") or "상위 절", src="sections"))
         up = {**{d: v for d, v in up.items() if d < lv}, lv: r}
-    return eds, bad
-
-
-def row_tree_edits(labs, heads, out):
-    """**행 나무 → 고침**(B222 ③ — 결정적 · 검사만): 줄마다 부모가 지금과 다르면 `부모 바꿈`(목록 머리면 목록째 — `apply_edits`) ·
-    제목이 아니면 `제목 더함` — 부모는 앞에 있는 제목(지금 제목이거나 나무가 세우는 줄 · 맨 위는 None)이어야 한다(뒤를 가리키지 않으니
-    고리 0) · `(고침, 버림)` · 걸린 줄만 버린다."""
-    order = {x["row"]: i for i, x in enumerate(labs) if x["row"] != FRAME_ROW}
-    have = {h["row"]: h for h in heads}
-    rows = {x.get("row") for x in (out or {}).get("tree") or []}
-    eds, bad = [], []
-    for x in (out or {}).get("tree") or []:
-        r, p = x.get("row"), x.get("parent")
-        p = None if p == FRAME_ROW else p
-        why = ("시트에 없는 줄" if r not in order else None if p is None or p in order and order[p] < order[r] and (p in have or p in rows)
-               else f"부모 R{p}가 앞의 제목이 아니다")
-        if why:
-            bad.append({"row": r, "what": "행 나무", "src": "tree", "버림": why})
-        elif r not in have or have[r].get("parent") != p:
-            eds.append(_e(r, "부모 바꿈" if r in have else "제목 더함", parent=p, why=x.get("why") or "행 나무", src="tree"))
     return eds, bad
 
 
