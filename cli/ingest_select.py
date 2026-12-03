@@ -68,8 +68,15 @@ def select(doc, doc_type=None, adapter_paths=None):
                               f"`parse run <어댑터> …`로 직접 넣거나 register로 어댑터를 등록한다"}
         basis = {"by": "human", "doc_type": doc_type, "form": form_of(p)}
         if len(mine) == 1:                       # 변형이 하나면 지금처럼 그것 (지문 대조는 preflight 몫)
+            # 기본 어댑터 doc_type은 넣는 파일의 형식으로 기본 어댑터를 고른다(B224 ① — 바꾸는 자리는 파싱 `_read_doc` · 여기는 근거 줄)
+            kind = {"basic_pdf": "PDF", "basic_ppt": "PPT", "basic_docx": "Word", "basic_prose_xlsx": "엑셀 산문"}
+            own = registry.basic_of(mine[0])
+            fit = {".pdf": "basic_pdf", ".pptx": "basic_ppt", ".docx": "basic_docx"}.get(
+                p.suffix.lower(), "basic_prose_xlsx" if p.suffix.lower() in GRID_EXT else None)
             return {**out, "status": "chosen", "doc_type": doc_type, "adapter": Path(mine[0]),
-                    "basis": {**basis, **_variant_of(mine[0])}}
+                    "basis": {**basis, **_variant_of(mine[0])},
+                    **({"basic": f"형식 {kind[fit]} — 기본 어댑터 {fit} (등록 표본은 {kind[own]} · 같은 doc_type)"}
+                       if own and fit and fit != own else {})}
         return _pick_variant(p, doc_type, adapter_paths, out, basis)
     res = scan_mod.scan(p, adapter_paths)
     cands = res["candidates"]

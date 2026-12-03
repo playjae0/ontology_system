@@ -173,6 +173,17 @@ def variants_of(doc_type):
     return _variants(lookup(doc_type))
 
 
+def basic_of(adapter):
+    """그 어댑터 실물이 **기본 어댑터 위임 래퍼**(`generate --use-basic`이 쓴 꼴 — `from parser.adapters import basic_*` 한 줄)면 그
+    기본 어댑터 이름 · 아니면 None(LLM이 만든 어댑터 · 못 읽음) — 읽기만(B224 ①)."""
+    import re
+    try:
+        m = re.search(r"^from parser\.adapters import (basic_\w+)$", Path(adapter).read_text(encoding="utf-8"), re.M)
+    except (OSError, TypeError):
+        return None
+    return m.group(1) if m else None
+
+
 def adapter_variants():
     """등록된 어댑터 전부 `[(doc_type, 변형, 실물 자리)]` — 지문 스캔이 어댑터(변형) 단위로 대조한다(B190 ②)."""
     return [(dt, name, _abs(e, v["adapter"])) for dt, e in all_doc_types().items()

@@ -499,6 +499,12 @@ def _review_parse(mod, samples, rows, roles, llm_coord):
     """표본 파싱(리허설) — 무LLM 1차 → 좌표 미스를 세고 사람이 켜면 LLM 보조로 다시. `cmd_review`에서 떼어냈다(B116 · 함수 상한)."""
     from cli import doc_coord as DC
     from cli.ingest import doc_id_of            # 리허설도 운영 doc_id다 (B51-2 · B55 ⑤)
+    from core.state import registry
+    # 기본 어댑터 등록의 리허설은 분할 · 경로만 — 그림 요약 · 덱 · 산문 구조 · 구조 지도 주입을 끈다(LLM 0 · B224 ③ · 판독은 늘 끔)
+    basic = registry.basic_of(getattr(mod, "__file__", None))
+    off = {"summarize": None, "deck": None, "structure": None, "map_structure": None} if basic else {}
+    if basic:
+        print("   기본 어댑터 — 리허설은 분할 · 경로만(LLM 0)")
     # **문서 좌표도 인입과 같게**(B116 ① — 같은 조건): 기록이 있으면 그것 · 없으면 파일명 제안(비대화형 인입과 같다 · 쓰기 0)
     coords = {s: DC.decide(s, doc_id_of(s), ask=False, write=False)[0] for s in samples}
 
@@ -518,7 +524,7 @@ def _review_parse(mod, samples, rows, roles, llm_coord):
                 # 제 층의 닫힌 목록(빈 목록)을 읽으면 좌표가 전부 목록 밖이 된다.
                 mod, doc_id_of(s), s, layer=coord_layer(),
                 # 문서 · 덱 구조는 층을 모른다 — 운영 인입과 같은 판단(B148 ① · B151 ① — 리허설 산출의 판이 같아야 운영이 재사용한다)
-                **{**injections(), "pick_coord": pick, "reading": None},   # 쪽 판독은 운영 인입에서(사람이 보는 메타 · B156)
+                **{**injections(), "pick_coord": pick, "reading": None, **off},   # 쪽 판독은 운영 인입에서(사람이 보는 메타 · B156)
                 max_rows=rows, sheet_roles=roles.get(str(Path(s).resolve())), doc_coord=coords[s],
                 event=_screen.events(label=lbl),        # 진행 사건 — 그림 요약 · 구조 · 덱(인입과 같은 렌더러 · B223 ②)
                 progress=lambda a, b, c, _l=lbl: _progress(a, b, c, label=_l)))
