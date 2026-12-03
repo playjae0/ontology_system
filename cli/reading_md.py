@@ -72,6 +72,7 @@ def block(env, e, capture=True):
     if e.get("skipped"):
         return [f"- **판독**: 건너뜀 — {e['skipped']}", ""]
     out = [f"- **판독**: 출처 {e.get('source') or '—'}" + (" · 재사용" if e.get("reused") else "")
+           + (f" · 옛 판 {e['old']} — 언급 대상 없음" if e.get("old") else "")
            + (f" · 사람 힌트 「{e['hint']}」" if e.get("hint") else "") + (f" · 실패 {e['failed']}" if e.get("failed") else "")]
     if capture and e.get("capture"):
         out.append(f"- 캡처 [쪽 {e.get('page')}]({_UP}{e['capture']})")
@@ -82,6 +83,10 @@ def block(env, e, capture=True):
     if e.get("summary"):
         out.append("- **쪽 요약**: " + " ".join(f"{s['text']} (근거 {' · '.join(s.get('boxes') or [])})"
                                              for s in e["summary"]))
+    if e.get("objects"):                               # 언급 대상(B226 ②)
+        out.append("- **언급 대상**: " + " · ".join(
+            f"{o['text']}({o.get('what') or '—'}" + (f" — 나눔: {' · '.join(o['parts'])}" if o.get("parts") else "")
+            + f" · 근거 {' · '.join(o.get('boxes') or [])})" for o in e["objects"]))
     if e.get("dropped"):
         out.append("- 버림 — " + " · ".join(f"{k} {v}" for k, v in e["dropped"].items()))
     return out + [""]

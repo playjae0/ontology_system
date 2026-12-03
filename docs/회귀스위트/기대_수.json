@@ -3,11 +3,11 @@
  "suites": {
   "test_g1_g2": {
    "n": 86,
-   "secs": 5
+   "secs": 7
   },
   "test_places": {
    "n": 32,
-   "secs": 10
+   "secs": 11
   },
   "test_g3": {
    "n": 77,
@@ -19,59 +19,59 @@
   },
   "test_ops": {
    "n": 85,
-   "secs": 6
+   "secs": 7
   },
   "test_intake": {
    "n": 104,
-   "secs": 23
+   "secs": 25
   },
   "test_ingest_view": {
    "n": 80,
-   "secs": 43
+   "secs": 48
   },
   "test_coord": {
    "n": 98,
-   "secs": 16
+   "secs": 19
   },
   "test_catalog": {
    "n": 104,
-   "secs": 40
+   "secs": 42
   },
   "test_safety": {
    "n": 36,
-   "secs": 72
+   "secs": 78
   },
   "test_judge": {
    "n": 112,
-   "secs": 31
+   "secs": 32
   },
   "test_build": {
    "n": 84,
-   "secs": 30
+   "secs": 31
   },
   "test_rebuild": {
    "n": 52,
-   "secs": 27
+   "secs": 31
   },
   "test_g6_rehearsal": {
    "n": 18,
-   "secs": 10
+   "secs": 8
   },
   "test_structure": {
-   "n": 157,
-   "secs": 32
+   "n": 160,
+   "secs": 34
   },
   "test_g6_capture": {
    "n": 12,
-   "secs": 28
+   "secs": 29
   },
   "test_g6_close": {
    "n": 41,
-   "secs": 50
+   "secs": 53
   },
   "test_contract": {
    "n": 76,
-   "secs": 17
+   "secs": 19
   },
   "test_p1_core6": {
    "n": 44,
@@ -87,19 +87,19 @@
   },
   "test_p1_form": {
    "n": 35,
-   "secs": 2
+   "secs": 3
   },
   "test_p1_media": {
    "n": 23,
-   "secs": 6
+   "secs": 8
   },
   "test_p2": {
    "n": 69,
-   "secs": 4
+   "secs": 8
   },
   "test_p3_register": {
    "n": 113,
-   "secs": 37
+   "secs": 40
   },
   "test_p3_prompt": {
    "n": 60,
@@ -107,7 +107,7 @@
   },
   "test_p3_gate": {
    "n": 79,
-   "secs": 6
+   "secs": 4
   },
   "test_p3_view": {
    "n": 32,
@@ -119,19 +119,19 @@
   },
   "test_p3_screen": {
    "n": 52,
-   "secs": 10
+   "secs": 7
   },
   "test_p3_ledger": {
    "n": 46,
-   "secs": 3
+   "secs": 4
   },
   "test_p3_flow": {
    "n": 69,
-   "secs": 12
+   "secs": 13
   },
   "test_2a_gateway": {
    "n": 78,
-   "secs": 11
+   "secs": 12
   },
   "test_viewer": {
    "n": 62,
@@ -143,7 +143,7 @@
   },
   "test_site": {
    "n": 56,
-   "secs": 25
+   "secs": 26
   }
  },
  "log": [
@@ -1409,6 +1409,14 @@
    "suite": "test_structure",
    "from": 153,
    "to": 157,
+   "why": ""
+  },
+  {
+   "at": "2026-12-03",
+   "head": "6668c8a",
+   "suite": "test_structure",
+   "from": 157,
+   "to": 160,
    "why": ""
   }
  ]

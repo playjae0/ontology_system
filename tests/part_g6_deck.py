@@ -746,6 +746,50 @@ show("B156 ⓒ 판독 고침 — 「4 다시 <힌트>」는 그 장만 다시(�
      f"다시 {(_kx6['부름'], _kx6['재사용'])} · 지움 {(_ky6['부름'], _ky6['지움'])} · 기록 {sorted(_fx6)} · pty 끝 "
      f"{[ln.strip()[:50] for ln in _o6.splitlines() if '고침 —' in ln or '구조까지' in ln][:3]}")
 ST.fixes_path().unlink(missing_ok=True)
+
+# ────────────────────────────────────────────────────────────── B226 언급 대상
+print("\n■ B226 — 쪽 판독의 언급 대상(objects — 표기 · 무엇 · 나눔 · 근거) · 보임 · 옛 판 재사용")
+from cli import reading_md as RM226, reading_screen as RS226   # noqa: E402
+_bx226 = lambda *ids: {"page": 1, "boxes": [{"id": i} for i in ids]}      # noqa: E731
+_o226 = [RD156.check("B226", _bx226("T1", "T3"), {"objects": [
+             {"text": "A/B 유닛", "what": "설비", "parts": ["A 유닛", "B 유닛"], "boxes": ["T3"]},
+             {"text": "인스펙션", "what": "공정", "parts": [], "boxes": ["T1"]},
+             {"text": "C 유닛", "what": "설비", "parts": [], "boxes": ["T1"]}]},           # 원문 밖 표기 — 그 항목만 버림
+                         "A/B 유닛은 양쪽 공급부를 각각 맡는다. 인스펙션 공정에서 본다."),
+         RD156.check("B226", _bx226("T1"), {"objects": [{"text": "A/B 유닛", "what": "설비", "parts": [], "boxes": ["T1"]}]},
+                     "A/B 유닛이라는 이름의 설비 한 대"),
+         RD156.check("B226", _bx226("T1", "P1"), {"figures": [{"box": "P1", "kind": "사진", "labels": ["씰링 지그"], "seen": []}],
+                                                  "objects": [{"text": "씰링 지그", "what": "부품", "parts": [], "boxes": ["P1"]}]}, "사진 한 장")]
+show("B226 ⓐ objects — 합친 표기는 나눔 제안 · 한 이름은 그대로 · 그림 속 글자에만 있는 대상도 · 원문 밖 표기는 그 항목만 버림(버림 셈) · "
+     "objects 칸 없는 답은 결과에도 칸 0",
+     [(o["text"], o["parts"]) for o in _o226[0]["objects"]] == [("A/B 유닛", ["A 유닛", "B 유닛"]), ("인스펙션", [])]
+     and _o226[0]["dropped"] == {"대상": 1} and _o226[1]["objects"][0]["parts"] == [] and _o226[2]["objects"][0]["text"] == "씰링 지그"
+     and "objects" not in RD156.check("B226", _bx226("T1"), {"summary": []}, "글"),
+     f"{[[o['text'] for o in x.get('objects') or []] for x in _o226]} · 버림 {_o226[0]['dropped']}")
+_e226 = {"page": 1, "source": "mock", **_o226[0]}
+_t226 = io.StringIO()
+with contextlib.redirect_stdout(_t226):
+    RS226.print_table({"reading": {"pages": [_e226]}})
+show("B226 ⓑ 보임 — md 판독 블록에 언급 대상 줄(표기 · 무엇 · 나눔 · 근거) · 판독 표에 대상 칸",
+     "- **언급 대상**: A/B 유닛(설비 — 나눔: A 유닛 · B 유닛 · 근거 T3) · 인스펙션(공정 · 근거 T1)" in RM226.block({}, _e226)
+     and "대상" in _t226.getvalue().splitlines()[0], f"{[ln for ln in RM226.block({}, _e226) if '언급' in ln]}")
+_st226, _k226 = RD156.gateway.prompt_stamp, RD156.key                    # 옛 판(r-0 — 지금 판과 다른 판)으로 읽은 보존분
+RD156.gateway.prompt_stamp = lambda n: {**_st226(n), **({"prompt_version": "r-0"} if n == RD156.PROMPT else {})}
+RD156.key = lambda: {**_k226(), "prompt_version": "r-0"}
+struct_map.invalidate(DID)
+_p156()
+RD156.gateway.prompt_stamp, RD156.key = _st226, _k226
+_ro226, _eo226 = _p156()                                 # 지금 판 — 옛 판 보존분을 그대로
+RD156.record_fix(DID, 2, {"action": "다시", "hint": "언급 대상을 읽어라"})
+_ra226, _ea226 = _p156()
+ST.fixes_path().unlink(missing_ok=True)
+_old226 = [e for e in _eo226["reading"]["pages"] if "source" in e]
+show("B226 ⓒ 옛 판 재사용 — 지시문 판만 다른 보존분은 판독 호출 0 · 「옛 판 — 언급 대상 없음」(md · 판독 표) · 「2 다시」면 그 쪽만 새 판",
+     _ro226.report["reading"]["수"]["부름"] == 0 and _old226 and all(e.get("old") == "r-0" for e in _old226)
+     and "옛 판 r-0 — 언급 대상 없음" in "\n".join(RM226.block(_eo226, _old226[0])) and "옛 판 — 언급 대상 없음" in RS226._state(_old226[0])
+     and _ra226.report["reading"]["수"]["부름"] == 1
+     and [e["page"] for e in _ea226["reading"]["pages"] if e.get("old")] == [e["page"] for e in _old226 if e["page"] != 2],
+     f"재사용 {_ro226.report['reading']['수']} · 다시 {_ra226.report['reading']['수']}")
 _hint.unlink(missing_ok=True)
 _rh156.unlink(missing_ok=True)
 
@@ -902,8 +946,8 @@ _lw169 = subprocess.run([sys.executable, str(ROOT / "tools" / "layer_words.py")]
                         stdin=subprocess.DEVNULL)
 _ah169 = subprocess.run([sys.executable, str(ROOT / "tests" / "asset_hashes.py")], capture_output=True, text=True, cwd=str(ROOT),
                         stdin=subprocess.DEVNULL)
-show("B169 ⓑ 지시문 r-1.1 · 첫 줄 · 확신 · 근거 · 제조 문서를 읽는 일반 지식 절 · 층 어휘 정적 점검 위반 0 · 자산 해시 일치",
-     "\nversion: r-1.1\n" in _pr169 and "## 제조 문서를 읽는 일반 지식" in _pr169 and "`certainty`" in _pr169
+show("B169 ⓑ 지시문 · 첫 줄 · 확신 · 근거 · 제조 문서를 읽는 일반 지식 절 · 층 어휘 정적 점검 위반 0 · 자산 해시 일치",
+     "## 제조 문서를 읽는 일반 지식" in _pr169 and "`certainty`" in _pr169
      and "위반 0건" in _lw169.stdout and _ah169.returncode == 0, f"층 어휘 {_lw169.stdout.strip()[-40:]} · 해시 rc {_ah169.returncode}")
 from core.build.ingest import prose_chunk_ids as _pci169    # noqa: E402
 _ch169 = dict((cid, c) for c, cid in _pci169(_ea6))
