@@ -203,6 +203,51 @@ def usage_pair(since=None, what="이 단계"):
     return (f"{what} {_io(u, since)} / " if since is not None else "") + f"누계 {_io(u)}"
 
 
+#: **진행 사건**(B223 ①)의 단계마다 세는 단위 — 사건 `{단계, 때(예고 · 진행 · 끝), i, n, 호출, 재사용, 새?, 실패?, 덧?, 라벨?}`
+UNIT = {"판독": "쪽", "그림 요약": "장", "캡처": "쪽", "구조": "시트", "덱": "슬라이드", "추출": "청크", "판정": "값", "좌표 태깅": "표기"}
+
+
+
+
+def event_line(ev, t0=None, u0=None):
+    """**진행 사건 한 줄**(B223 ① — 판독 · 그림 요약 · 캡처 · 구조 · 덱 · 추출 · 판정 · 좌표 태깅이 이 함수 하나) — 예고는 머리 줄 ·
+    진행은 `i/n단위 · 호출 · 재사용 · 누계 토큰 · 걸린 시간` · 끝은 `n단위 · 호출 · 실패 · 토큰 +(단계) · 걸린 시간`."""
+    import time
+    from core.llm import gateway
+    s, w, n, unit = ev["단계"], ev["때"], ev.get("n"), UNIT.get(ev["단계"], "")
+    lab = f" {ev['라벨']}" if ev.get("라벨") else ""
+    size = f"{n:,}{unit}" if isinstance(n, int) else "?"
+    cnt = [f"{k} {ev[k]:,}" for k in ("새", "호출", "재사용", "실패") if isinstance(ev.get(k), int)] + list(ev.get("덧") or [])
+    secs = int(time.monotonic() - t0) if t0 is not None else None
+    took = ([f"{secs // 60}분 {secs % 60}초" if secs >= 60 else f"{secs}초"] if secs is not None else [])
+    if w == "예고":
+        return f"■ {s} 예고{lab} — " + " · ".join([size] + cnt)
+    u = gateway.usage_total()
+    if w == "끝":
+        return f"   {s} 끝{lab} — " + " · ".join([size] + cnt + [tokens(u, u0).replace("토큰 ", "토큰 +", 1)] + took)
+    return f"   {s}{lab} {ev.get('i', 0):,}/{size} · " + " · ".join(cnt + [f"누계 {tokens(u)}"] + took)
+
+
+def events(stride=None, label=None):
+    """**진행 사건의 렌더러**(B223 ① — 내는 쪽은 이 함수가 돌려준 콜백만 부른다) — 예고 · 끝은 늘 · 진행은 처음 · 보폭(`progress_every`) ·
+    끝 · 단계마다 시작 시각 · 토큰을 들고 끝 줄의 차이를 낸다 · 줄은 늘 새 줄(파이프 · 로그에 남는다)."""
+    import time
+    from core.llm import gateway
+    step = max(1, int(stride or gateway.config().get("progress_every") or 25))
+    start = {}
+
+    def sink(ev):
+        ev = {**({"라벨": label} if label and not ev.get("라벨") else {}), **ev}
+        if ev["때"] == "예고" or ev["단계"] not in start:
+            start[ev["단계"]] = (time.monotonic(), gateway.usage_total())
+        i, n = ev.get("i") or 0, ev.get("n")
+        if ev["때"] == "진행" and not (i == 1 or i == n or i % step == 0 or isinstance(n, int) and n <= 10):
+            return
+        text = event_line(ev, *start[ev["단계"]])
+        say(text, "head") if ev["때"] == "예고" else inline(text, "prog")
+    return sink
+
+
 def usage_line(since=None, what="이 단계"):
     """**LLM 사용량 한 줄** — LLM을 부를 수 있는 사용자 명령의 끝 줄 문구는 이 함수 하나다(B96 ③ · B139 ⑤ — 이 단계 · 누계).
 

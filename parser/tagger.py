@@ -686,7 +686,7 @@ def _mark(m, blob, mime, page):
     m["slide_render"] = "page" if page else "none"
 
 
-def complete_images(pieces, summarize=None, *, kept=None, images=None, pages=None, keys=None):
+def complete_images(pieces, summarize=None, *, kept=None, images=None, pages=None, keys=None, event=None):
     """이미지 placeholder의 요약 완성 — **코어가 호출한다**(어댑터 아님, §6 규약 3).
 
     **갈림길은 함수 유무 하나다**(B48 · 문서 7 §7.6-B-1): `summarize`가 오면 실호출,
@@ -719,7 +719,17 @@ def complete_images(pieces, summarize=None, *, kept=None, images=None, pages=Non
     pages = pages or {}
     keys = keys or {}
     out = []
+    todo = [p for p in pieces if p.get("image_ref") and not p.get("text")]
+    old = sum(1 for p in todo if kept is not None and keys.get(p["image_ref"], p["image_ref"]) in kept)
+    if event and todo:                                   # 진행 사건(B223 ②) — 예고 · 그림마다 진행 · 끝(mock도 같은 수)
+        event({"단계": "그림 요약", "때": "예고", "n": len(todo), "새": len(todo) - old, "재사용": old,
+               **({"덧": [f"LLM ≤ {len(todo) - old}회"]} if summarize is not None else {})})
+    done = {"i": 0, "호출": 0}
     for p in pieces:
+        if event and p.get("image_ref") and not p.get("text"):
+            if done["i"]:                                # 앞 그림까지의 진행
+                event({"단계": "그림 요약", "때": "진행", "i": done["i"], "n": len(todo), "호출": done["호출"]})
+            done["i"] += 1
         r = dict(p)
         ref = r.get("image_ref")
         key = keys.get(ref, ref)                  # 보존 열쇠 — 그림 · 묶음 · 지시문 판(B195 ④ · 없으면 ref)
@@ -743,6 +753,7 @@ def complete_images(pieces, summarize=None, *, kept=None, images=None, pages=Non
                 r["text"] = summarize(ref, image=blob, mime=mime,
                                       context=r.get("context") or "", page=page)
                 src = "live"
+                done["호출"] += 1
                 if kept is not None:
                     kept[key] = r["text"]        # **보존** — 재인입에 재사용(§6.3)
             else:
@@ -753,6 +764,9 @@ def complete_images(pieces, summarize=None, *, kept=None, images=None, pages=Non
             m["image_summary_source"] = src
             _mark(m, blob, mime, page)
         out.append(r)
+    if event and todo:
+        event({"단계": "그림 요약", "때": "진행", "i": len(todo), "n": len(todo), "호출": done["호출"]})
+        event({"단계": "그림 요약", "때": "끝", "n": len(todo), "호출": done["호출"], "재사용": old})
     return out
 
 

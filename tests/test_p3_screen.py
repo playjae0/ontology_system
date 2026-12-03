@@ -2,6 +2,7 @@
 """P3 ⑥ 화면 — 관문 전 구간 · 막는 이유와 다음 줄 · status·confirm 재실행 · 확정 요약."""
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -202,7 +203,7 @@ show("⑤ⓐ 생성의 뷰 산출에 비용 스위치가 꺼져 있다 (좌표 �
      "추출 리허설 끔" in _g5.stdout
      and "cmd_review(doc_type, llm_coord=False, extract=False)" in
      _reg_src()
-     and "[좌표 태깅]" not in _g5.stdout)
+     and not re.search(r"좌표 태깅 .*\d+/\d+표기", _g5.stdout))
 # **review는 남는다** — 없애면 재생성 지시·좌표 보조·추출 리허설의 자리가 사라진다.
 # 같은 review 명령(같은 플래그)을 ②ⓐ에서 이미 돌렸다 — 그 실행을 잰다(B121 ②ⓓ).
 show("⑤ review는 선택 명령으로 남는다 (고칠 때 들어가는 자리)", _r2ok)

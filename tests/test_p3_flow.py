@@ -444,7 +444,7 @@ show("③ 상한 초과 화면이 원인과 **그대로 칠 수 있는 다음 �
      and "orphan_anchor" in _scr69,
      [l.strip() for l in _scr69.splitlines() if "다음:" in l][:1])
 show("② 진행 줄은 표기 단위이고 끝 줄이 채택·목록 밖을 센다",
-     "표기 10/100" in _scr69 and "좌표 태깅 끝" in _scr69
+     "좌표 태깅 10/100표기" in _scr69 and "좌표 태깅 끝" in _scr69      # 진행 사건 꼴(B223 ①)
      and "채택 21" in _scr69)
 _POOL.shutdown()                               # 곁 흐름은 여기까지 전부 판정됐다 — 곁 루트는 끝에서 통째로 지운다
 

@@ -136,14 +136,6 @@ def print_read_warnings(report):
               + ") — 이미지 요약에서 빠진다")
 
 
-def image_screen():
-    """그림 요약의 **예고** 줄 — 부르기 전에(B88 ①). 보존된 요약은 호출 0이다."""
-    def notice(info):
-        print(f"   그림 요약 — 새 {info['새']}장 → LLM ≤ {info['새']}회"
-              f"(보존 재사용 {info['재사용']})")
-    return notice
-
-
 def picture_part(info):
     """판독 입력의 그림 원본 셈 한 토막(B168 ② — `parser/reading_pick`) · 그림 · 표시가 없으면 빈 글."""
     g = (info or {}).get("그림") or {}
@@ -154,17 +146,19 @@ def picture_part(info):
             + (" · 바이트 비교만" if g.get("바이트만") and (g.get("원본") or g.get("캡처로 봄")) else ""))
 
 
-def reading_notice(info):
-    """쪽 판독의 **예고** 줄 — 부르기 전에(B156 ②) · 보존분 재사용은 LLM 0 · 읽기 지식이 바뀌어 다시 부르는 수를 따로."""
+def reading_notice(info, sink=None):
+    """쪽 판독의 **예고** 줄 — 부르기 전에(B156 ②) · 보존분 재사용은 LLM 0 · 읽기 지식이 바뀌어 다시 부르는 수를 따로 · 진행 사건의
+    예고(B223 ① — `sink`가 오면 그 렌더러 · 진행 · 끝 줄과 한 꼴)."""
     from core.build.reading import KNOWLEDGE
     if not (info.get("부름") or info.get("재사용")):
         return
-    _screen.say(f"   쪽 판독 — 쪽 {info['쪽']} · 부름 ≤ {info['부름']} · 재사용 {info['재사용']} · 건너뜀 {info['건너뜀']}"
-                + (f" · 지움 {info['지움']}" if info.get("지움") else "")
-                + (f" · 읽기 지식이 바뀌어 다시 {info['지식바뀜']}" if info.get("지식바뀜") else "")
-                + picture_part(info)
-                + f" · 읽기 지식 {'있음' if info.get('읽기지식') else '없음'}({paths.show(paths.registry(KNOWLEDGE))})"
-                + (f" · 캡처 없음({info['캡처사유']})" if info.get("캡처사유") else ""), "head")
+    more = ([f"건너뜀 {info['건너뜀']}"] + ([f"지움 {info['지움']}"] if info.get("지움") else [])
+            + ([f"읽기 지식이 바뀌어 다시 {info['지식바뀜']}"] if info.get("지식바뀜") else [])
+            + ([picture_part(info)[3:]] if picture_part(info) else [])
+            + [f"읽기 지식 {'있음' if info.get('읽기지식') else '없음'}({paths.show(paths.registry(KNOWLEDGE))})",
+               f"캡처 {info.get('캡처', 0)}" + (f" 없음({info['캡처사유']})" if info.get("캡처사유") else "")])
+    ev = {"단계": "판독", "때": "예고", "n": info["쪽"], "새": info["부름"], "재사용": info["재사용"], "덧": more}
+    sink(ev) if sink else _screen.say(_screen.event_line(ev), "head")
 
 
 def print_split_notes(report):
@@ -328,9 +322,9 @@ def coord_screen(doc_id=None):
     def progress(done, total, adopted):
         # 보폭 진행 줄 — 표가 이어지는 중이면 그 표의 구분 행이다(B69 ② · B98 ⑥)
         stride = max(1, total // 10)
-        if done == 1 or done == total or done % stride == 0:
-            _screen.inline(f"[좌표 태깅] 표기 {done:,}/{total:,} · 채택 {adopted:,} · "
-                           f"목록 밖 {done - adopted:,}", "prog")
+        if done == 1 or done == total or done % stride == 0:       # 진행 사건 꼴 · 토큰 누계(B223 ①)
+            _screen.inline(_screen.event_line({"단계": "좌표 태깅", "때": "진행", "i": done, "n": total,
+                                               "덧": [f"채택 {adopted:,}", f"목록 밖 {done - adopted:,}"]}), "prog")
         if done == total and box["t"] is not None:
             box["t"].end()
             box["t"] = None
@@ -360,15 +354,16 @@ def run_parse(adapter_path, doc_id, doc, out=None, coord_cap=CAP_DEFAULT,
     with _screen.ticker("파싱(구조·그림 요약·좌표)"):
         inj = injections()
         inj["capture"] = inj["capture"] and not no_capture       # `--no-capture` — 캡처 없이(사람이 명시 · 기록) (B128 ②)
-        inj["reading"].notice = reading_notice                  # 판독 예고 — 부르기 전에 (B156 ②)
+        ev = _screen.events()                                   # 진행 사건 한 렌더러 — 판독 · 캡처 · 그림 · 구조 · 덱 (B223 ①)
+        inj["reading"].notice = lambda info: reading_notice(info, ev)    # 판독 예고 — 부르기 전에 (B156 ②)
+        inj["reading"].event = ev
         res = pipeline.parse(load_adapter(adapter_path), doc_id, doc, **inj,
                              structure_fixes=structure_mod.fixes_of(doc_id),     # 사람의 구조 고침 (B119 ③)
                              structure_confirmed=structure_mod.confirmed_of(doc_id),   # 구조 확인의 확정 시트 (B126 ③)
                              layer=coord_layer(),
                              coord_notice=_notice, coord_cap=coord_cap,
                              progress=_progress, sheet_roles=sheet_roles,
-                             no_images=no_images,
-                             image_notice=image_screen(), doc_coord=doc_coord)
+                             no_images=no_images, event=ev, doc_coord=doc_coord)
     print_read_warnings(res.report)
     print_split_notes(res.report)
     if res.ok:

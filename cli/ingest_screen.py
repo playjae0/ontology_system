@@ -731,9 +731,10 @@ def judge_progress(total, stage=None, every=0, stride=None):
         # **누적에 대장 집계를 더한다**(B81 ④) — 사람이 알고 싶은 것은 토큰만이
         # 아니라 「몇이 붙고 몇이 새로 생겼나」다. 수는 대장에서 센 것 그대로다.
         # 값 = **처리한 값**(대장 행 — 사전 히트 포함) / 판정 예고의 값 수 · 호출 = 판정 호출 수(B102 ⑦)
-        return (f"[판정] 값 {max(TALLY['값'], 1):,}/{total_now():,} · 판정 호출 {n:,} · 누적 {_screen.tokens(u)}"
-                f" · 사전 {TALLY['사전']:,} · NEW {TALLY['NEW']:,}"
-                f" · 불확실 {TALLY['불확실']:,} · 큐 {TALLY['큐']:,}")
+        # 진행 사건 꼴(B223 ① — 렌더러 한 자리 · 누계 토큰 · 걸린 시간)
+        return _screen.event_line({"단계": JUDGE, "때": "진행", "i": max(TALLY["값"], 1), "n": total_now(), "호출": n,
+                                   "덧": [f"사전 {TALLY['사전']:,}", f"NEW {TALLY['NEW']:,}", f"불확실 {TALLY['불확실']:,}",
+                                          f"큐 {TALLY['큐']:,}"]}, (stage or {}).get("t0"))
 
     step_n = max(1, int(stride or gateway.config().get("progress_every") or 25))
 

@@ -171,13 +171,16 @@ def _keep(doc_id, path, got):
     return jp
 
 
-def pages(doc_id, path, want=None):
+def pages(doc_id, path, want=None, event=None):
     """그 문서의 캡처 `({쪽 번호: 바이트}, 사유 또는 None)` — 문서마다 한 번(이 실행의 캐시) · 보관분 → 렌더(`parser.render` 판정 한 자리) ·
-    보이는 쪽 수(`want`)와 렌더 수가 다르면 붙이지 않는다(틀린 쪽을 보내느니 없는 편이 낫다)."""
+    보이는 쪽 수(`want`)와 렌더 수가 다르면 붙이지 않는다(틀린 쪽을 보내느니 없는 편이 낫다) · `event`가 오면 예고 · 끝(진행 사건 B223 ② —
+    렌더는 문서 통째라 쪽 진행은 없다)."""
     if doc_id in _PAGES:
         return _PAGES[doc_id]
     keep = keep_on()
     got, why = (_kept(doc_id, path, want) if keep else None), None
+    if event:
+        event({"단계": "캡처", "때": "예고", "n": want, "재사용": len(got or {}), "덧": ["보관분"] if got else ["렌더"]})
     if got is None:
         from parser import render
         ok, _route, why = render.capture_path(path)          # 캡처 가능 판정 한 자리 (B128 ①)
@@ -192,6 +195,8 @@ def pages(doc_id, path, want=None):
         if got and keep:
             got = _keep(doc_id, path, got)
     _PAGES[doc_id] = (dict(got) if got else {}), (None if got else (why or "렌더 없음"))
+    if event:
+        event({"단계": "캡처", "때": "끝", "n": len(_PAGES[doc_id][0]), **({"덧": [_PAGES[doc_id][1]]} if _PAGES[doc_id][1] else {})})
     return _PAGES[doc_id]
 
 

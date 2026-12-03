@@ -343,7 +343,7 @@ show("B212 ① -v — [5/7] 판정 머리(행 n · 값 m)가 첫 판정 묶음�
      and _h208 < min(
          i for i, l in enumerate(_v208) if "판정 묶음 —" in l), _v208[_h208][:120] if _h208 < 99999 else "")
 # ④ 보폭 — 작게 주면 진행 줄이 늘고, 줄의 값 n이 보폭 규칙을 지킨다.
-_prog = lambda s: [l for l in s.splitlines() if "[판정] 값" in l]
+_prog = lambda s: [l for l in s.splitlines() if re.match(r"\s*판정 [\d,]+/[\d,]+값 · 호출", l)]   # 진행 사건 꼴(B223 ①)
 _scr5 = _ing81("--progress-every", "5")
 # 기대 변경 [B102 ⑦]: 값 칸은 처리한 값(사전 히트 포함)이고 보폭은 판정 **호출** 수에 걸린다
 _ns5 = [int(l.split("호출")[1].split("·")[0].strip().replace(",", "")) for l in _prog(_scr5)]
@@ -351,7 +351,7 @@ show("④ 보폭이 작으면 진행 줄이 늘고, 호출 번호가 보폭 규�
      len(_prog(_scr5)) > len(_prog(_scr81))
      and all(n == 1 or n % 5 == 0 for n in _ns5), f"보폭5 {_ns5} · 보폭10 {len(_prog(_scr81))}줄")
 show("④ 진행 줄이 누적과 대장 집계를 함께 낸다",
-     all(x in _prog(_scr5)[-1] for x in ("누적 토큰", "사전", "NEW", "불확실", "큐")),
+     all(x in _prog(_scr5)[-1] for x in ("누계 토큰", "사전", "NEW", "불확실", "큐")),
      _prog(_scr5)[-1].strip())
 show("④ 보폭 손잡이는 잘못된 값을 거부한다 (사용법 거부)",
      "--progress-every" in _ing81("--progress-every", "0"))
