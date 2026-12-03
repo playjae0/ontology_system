@@ -703,9 +703,7 @@ def _use_basic(doc_type, layer, samples, hint, proposal, revise=False):
     print(f"   ▶ {proposal['reason']}")
     print(f"     {proposal['note']}")
     print(f"   어댑터(위임 래퍼) · 스키마: {paths.show(ad)} · {paths.show(sc)}")
-    u = gateway.usage_total()
-    print(f"   LLM 사용량 — 이 명령에서 호출 {u['calls'] - u0:,}회 "
-          f"(기본 어댑터 — 생성 세션 없음 · 프로세스 누계 {u['calls']:,}회)")
+    print(f"   어댑터 단계 — 호출 {gateway.usage_total()['calls'] - u0:,}(기본 어댑터 — 생성 세션 없음)")
     print(f"   다음: python -m cli.register review {doc_type}  (뷰 확인·승인 1회는 그대로다 — M4)")
     st = {"doc_type": doc_type, "layer": layer,
           "samples": [str(s) for s in samples],
@@ -721,4 +719,7 @@ def _use_basic(doc_type, layer, samples, hint, proposal, revise=False):
     if _prev_form:
         st["form"] = _prev_form
     _save_state(doc_type, st)
-    return gate._finish_generate(doc_type, st, samples, pkg)
+    rc = gate._finish_generate(doc_type, st, samples, pkg)
+    u = gateway.usage_total()                    # 명령 끝(리허설 · 뷰까지) 기준 (B223 ②)
+    print(f"   LLM 사용량 — 이 명령에서 호출 {u['calls'] - u0:,}회(리허설 · 뷰까지) · 프로세스 누계 {u['calls']:,}회")
+    return rc

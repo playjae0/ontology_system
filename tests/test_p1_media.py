@@ -249,4 +249,55 @@ _dts = store.read(store.DOC_TYPES, {})
 _dts.pop("b88docx", None)
 store.write(store.DOC_TYPES, _dts)
 
+# ────────────────────────────────────────────────────────────── B223 진행 사건 — 판독 · 캡처 · 그림 · 구조 · 덱 · 렌더러 · generate
+print("\n■ B223 진행 사건 — 예고 · 진행 · 끝(한 꼴 · 한 렌더러 · 토큰 누계)")
+from cli import _screen                                                # noqa: E402
+from core.build import deck as _DK, reading as _RD, structure as _ST  # noqa: E402
+from core.state import captures as _CAPS                               # noqa: E402
+from parser.adapters import basic_pdf as _BP, basic_ppt as _BPPT       # noqa: E402
+_PDF223, _PPT223 = RAW / "PDF_basic.pdf", RAW / "PPT_basic.pptx"
+_ev = []
+_rd = _RD.reader()
+_rd.event = _ev.append
+_r223 = [_parse(_PDF223, _BP, "B223PDF", reading=_rd, event=_ev.append),
+         _parse(_PPT223, _BPPT, "B223PPT", deck=_DK.decker(), event=_ev.append),
+         _parse(IMG, BX, "B223IMG", sheet_roles=ROLES, structure=_ST.structurer(), event=_ev.append)]
+_seen = {(e["단계"], e["때"]) for e in _ev}
+_last = {e["단계"]: e for e in _ev if e["때"] == "진행"}
+_CAPS._PAGES.pop("B223CAP", None)
+_cev = []
+_cap = _CAPS.pages("B223CAP", str(_PDF223), 3, event=_cev.append)      # 실경로 렌더(PyMuPDF — 대역 없음)
+show("B223 ⓐ 사건 — 판독 · 그림 요약 · 구조는 예고(판독은 판독 예고 자리) · 진행 · 끝 · 덱은 예고 · 끝 · 마지막 진행은 i = n(mock도 같은 수) · "
+     "캡처는 렌더 앞 예고 · 끝(실경로 3쪽) · 파싱 성공",
+     all(r.ok for r in _r223)
+     and {("판독", "진행"), ("판독", "끝"), ("그림 요약", "예고"), ("그림 요약", "진행"), ("그림 요약", "끝"),
+          ("구조", "예고"), ("구조", "진행"), ("구조", "끝"), ("덱", "예고"), ("덱", "끝")} <= _seen
+     and all(e["i"] == e["n"] for e in _last.values())
+     and [(e["단계"], e["때"]) for e in _cev] == [("캡처", "예고"), ("캡처", "끝")] and _cev[1]["n"] == len(_cap[0]) == 3,
+     f"사건 {sorted(_seen)} · 캡처 {_cev}")
+_buf = io.StringIO()
+with contextlib.redirect_stdout(_buf):
+    _sink = _screen.events(stride=5)
+    for _e in ([{"단계": "판독", "때": "예고", "n": 12, "새": 11, "재사용": 1}]
+               + [{"단계": "판독", "때": "진행", "i": i, "n": 12, "호출": i, "재사용": 0} for i in range(1, 13)]
+               + [{"단계": "판독", "때": "끝", "n": 12, "호출": 12, "실패": 0}]):
+        _sink(_e)
+_ln = [x for x in _buf.getvalue().split("\n") if x.strip()]
+show("B223 ⓐ 렌더러 — 예고 · 끝은 늘 · 진행은 처음 · 보폭 · 끝(1 · 5 · 10 · 12) · 파이프면 줄마다(덮어쓰기 0) · 누계 토큰 · 끝은 토큰 + · 걸린 시간",
+     len(_ln) == 6 and _ln[0].startswith("■ 판독 예고 — 12쪽") and [x.split("/")[0].split()[-1] for x in _ln[1:5]] == ["1", "5", "10", "12"]
+     and all("누계 토큰" in x for x in _ln[1:5]) and "토큰 +" in _ln[5] and "\r" not in _buf.getvalue(),
+     " | ".join(x.strip() for x in _ln))
+_rc, _o = _run("-m", "cli.register", "generate", "b223pdf", "process", str(_PDF223), "--use-basic", "--allow-mock")
+_at = lambda s: next((i for i, x in enumerate(_o.splitlines()) if s in x), -1)    # noqa: E731
+show("B223 ⓑ generate --use-basic — 리허설의 그림 요약 예고 · 진행 · 끝 줄(표본 라벨) · 어댑터 단계 호출 0 · 「LLM 사용량」은 명령 끝(뷰 뒤)",
+     _rc == 0 and -1 < _at("어댑터 단계 — 호출 0") < _at("기계 관문 PASS") < _at("■ 그림 요약 예고 1/1 (PDF_basic.pdf)")
+     < _at("그림 요약 끝") < _at("LLM 사용량 — 이 명령에서 호출"),
+     f"rc {_rc} · " + " / ".join(x.strip() for x in _o.splitlines() if "그림 요약" in x or "LLM 사용량" in x or "어댑터 단계" in x)[:400])
+shutil.rmtree(_P.review("b223pdf"), ignore_errors=True)
+for _f in (_P.registry("schemas", "b223pdf.json"), _P.registry("adapters", "b223pdf.py")):
+    Path(_f).unlink(missing_ok=True)
+_dts = store.read(store.DOC_TYPES, {})
+_dts.pop("b223pdf", None)
+store.write(store.DOC_TYPES, _dts)
+
 done()

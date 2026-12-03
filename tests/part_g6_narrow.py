@@ -495,7 +495,7 @@ with _ctx.redirect_stdout(_pb75):
     _SCR75.judge_progress(20, stride=1)({"판정": 1})
     _SCR75.judge_progress(20, stride=1)({"판정": 2})
 show("③ 진행 줄은 덮어쓰지 않는다 (스크롤·로그에 남는다)",
-     "\r" not in _pb75.getvalue() and _pb75.getvalue().count("[판정]") == 2,
+     "\r" not in _pb75.getvalue() and _pb75.getvalue().count("판정 ") == 2,     # 진행 사건 꼴(B223 ①)
      repr(_pb75.getvalue()[:40]))
 _ni75 = _io.StringIO()
 with _ctx.redirect_stdout(_ni75):

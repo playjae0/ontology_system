@@ -153,15 +153,16 @@ def hook(ask, doc_id, path, raw, deck_tally=None, *, kept=None, made=None, tally
     """쪽 판독 — 봉투의 판독 블록(`reading`) 또는 None(판독 함수 없음 · 쪽 없음 · 어느 쪽도 판독이 없다 — mock 힌트 없음은 지금 그대로).
 
     `ask(doc_id, 입력, capture=, images=, hint=, text=)`가 검사가 끝난 답(또는 None — 판정 없음) · `ask.key()`가 판(지시문 판 · 읽기 지식
-    해시) · `ask.pages(doc_id, path, 쪽 수)`가 캡처(`capture`가 참일 때만) · `ask.notice(셈)`이 부르기 전 예고(있으면)."""
+    해시) · `ask.pages(doc_id, path, 쪽 수)`가 캡처(`capture`가 참일 때만) · `ask.notice(셈)`이 부르기 전 예고(있으면) · `ask.event(사건)`이
+    쪽마다 진행 · 끝(있으면 — 진행 사건 B223 ① · 캡처에도 넘긴다)."""
     bx = boxes(raw) if ask is not None else None
     if not bx or not bx["pages"]:
         return None
     dec = (deck_tally or {}).get("결정") or {}
     fixes = {int(k): v for k, v in (fixes or {}).items()}
-    live = bool(getattr(ask, "live", False))
-    caps, cap_why = (ask.pages(doc_id, path, len(bx["pages"])) if capture and callable(getattr(ask, "pages", None))
-                     else ({}, None))
+    live, ev = bool(getattr(ask, "live", False)), getattr(ask, "event", None)
+    caps, cap_why = (ask.pages(doc_id, path, len(bx["pages"]), **({"event": ev} if callable(ev) else {}))
+                     if capture and callable(getattr(ask, "pages", None)) else ({}, None))
     base = dict(ask.key()) if callable(getattr(ask, "key", None)) else {}
     bare = {k: v for k, v in base.items() if k != "knowledge"}
     kept, images = dict(kept or {}), raw.get("_images") or {}
@@ -176,7 +177,9 @@ def hook(ask, doc_id, path, raw, deck_tally=None, *, kept=None, made=None, tally
     n = {**plan, "부름": 0, "재사용": 0, "버림": 0, "호출": 0, "실패": 0,
          "고침": sum(1 for r in rows if r["fix"].get("action") in (AGAIN, DELETE) or r["fix"].get(DETAIL) or r["fix"].get(DROP))}
     out, summ = [], {}
-    for r in rows:
+    for i, r in enumerate(rows, 1):
+        if callable(ev) and i > 1:                                 # 앞 쪽까지의 진행(B223 ②)
+            ev({"단계": "판독", "때": "진행", "i": i - 1, "n": len(rows), "호출": n["호출"], "재사용": n["재사용"]})
         pg = r["pg"]
         e = {"page": pg["page"], "slide": pg["slide"]}
         if r["skip"]:
@@ -208,6 +211,9 @@ def hook(ask, doc_id, path, raw, deck_tally=None, *, kept=None, made=None, tally
                     "dropped": dict(ans.get("dropped") or {}),
                     **({"failed": ans["failed"]} if ans.get("failed") else {}),
                     **({"hint": hint, "fixed": AGAIN} if hint else {})})
+    if callable(ev) and rows:
+        ev({"단계": "판독", "때": "진행", "i": len(rows), "n": len(rows), "호출": n["호출"], "재사용": n["재사용"]})
+        ev({"단계": "판독", "때": "끝", "n": len(rows), "호출": n["호출"], "실패": n["실패"]})
     if not any("source" in x or x.get("deleted") for x in out):
         return None
     if tally is not None:
