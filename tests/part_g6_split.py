@@ -7,7 +7,7 @@
   ⓒ 확인 고리 — 힌트 → 둘째 시트 확인 입력에 앞 출력 + 힌트 → 다시 찍기 → `c` → 확정 기록 → 보존분 없이 다시 파싱해도 구조 LLM 0 · 같은 나무
   ⓕ `--split-only` — 추출 0 · 그래프 쓰기 0 · `export/split_<doc_id>.md`
   B127 ⓓ 확정한 시트에 힌트 → 확정을 비켜 두고 기록된 힌트 + 새 힌트로 다시 → `c`면 새 나무 · 쌓인 힌트 · ⓔ `q`면 기록 그대로
-  B130 힌트는 사다리 고침(문서 규칙 — 둘째 시트에도) · 확정 → 재생 · 옛 확정은 다시
+  B130 힌트는 사다리 고침(문서 규칙 — 둘째 시트에도) · 확정 → 재생 · 옛 목차 판의 확정도 재생(표지만 — B222 ⓔ)
   B148 ⓔ 카테고리가 든 옛 확정 기록 — 나무 · 이름은 확정 그대로 · 봉투 · 화면 · md에 카테고리 칸 0 · ⓖ `show structure --diff` — 바뀐 시트 1
 네 벌(ⓖ)은 마감 한 줄의 네 벌 단계가 잰다. (B132 — `edit` · `llm` 방식 · 형태 단서를 지워 그 어서션 ⓐ · ⓓ · ⓔ를 지웠고 나무 화면 문면(B130 ⓓ)은
 사다리 조각 ⓖ가 잰다)
@@ -197,7 +197,7 @@ show("B130 ⓕ 확정한 시트를 다시 연 입력의 앞 출력 = 앞 판단 
      and "rules" in (_c7[0].get("previous") or {}), f"앞 고침 {[(e.get('row'), e.get('what')) for e in (_c7[0].get('previous') or {}).get('edits') or []] if _c7 else None}")
 
 # ────────────────────────────────────────────────────────────── B130 ③④⑤ 나무 · 문서 규칙 · 옛 확정
-print("\n■ B130 힌트는 문서 규칙 · 옛 확정은 다시")
+print("\n■ B130 힌트는 문서 규칙 · 옛 목차 판의 확정도 재생")
 DID2, S1, S2 = "B130R", "설비 사양", "이송"
 RULE_HINT = "'가.'는 유닛 단이다"
 _p2 = TMP / f"{DID2}.xlsx"
@@ -289,18 +289,24 @@ show("ⓔ 카테고리가 든 옛 확정 기록 — 나무 · 이름은 확정 �
 ST.confirmed_path().write_text(json.dumps(_raw148, ensure_ascii=False), encoding="utf-8")
 _raw = json.loads(ST.confirmed_path().read_text(encoding="utf-8"))
 for _v in _raw[DID2].values():
-    _v.pop("toc", None)                                 # B130 전의 확정 — 판이 없다
+    _v["toc"] = "toc-5"                                 # 옛 목차 판의 확정 (B222 ④ — 기대 변경: 옛 판도 그대로 재생)
 ST.confirmed_path().write_text(json.dumps(_raw, ensure_ascii=False), encoding="utf-8")
-ST.DOC.pop(DID2, None)
-struct_map.invalidate(DID2)
-CALLS.clear()
-with Live(by={"structure": _rule_llm}), contextlib.redirect_stdout(io.StringIO()):
-    _r11 = _parse2(confirmed=ST.confirmed_of(DID2))
-show("ⓕ 판이 없는 옛 확정은 재생하지 않고 다시 보인다(구조를 다시 묻는다 · 「옛 확정 n시트 — 다시 확인 필요」의 수)",
-     sorted(_r11.report["structure"].get("옛 확정") or []) == sorted([S1, S2])
-     and not any(f.get("confirmed") for f in _r11.report["structure"]["프레임"].values())
-     and [1 for p_, _b in CALLS if p_ == "structure"] and ST.counts(_r11.report["structure"])["옛 확정"] == 2,
-     f"옛 확정 {_r11.report['structure'].get('옛 확정')} · 다시 묻기 {len(CALLS)}")
+_r11 = []
+for _i in range(2):                                     # 둘째는 재구축 재생 — 보존분 없이 기록만으로
+    ST.DOC.pop(DID2, None)
+    struct_map.invalidate(DID2)
+    CALLS.clear()
+    with Live(by={"structure": _rule_llm}), contextlib.redirect_stdout(io.StringIO()):
+        _r11.append(_parse2(confirmed=ST.confirmed_of(DID2)))
+_f11 = _r11[0].report["structure"]["프레임"]
+show("B222 ⓔ 옛 목차 판(toc-5)으로 확정한 시트도 그대로 재생 — 같은 나무 · 구조 LLM 0 · 「옛 목차 판」 표지(구조 셈 · 시트 머리) · "
+     "재구축 재생 같음",
+     sorted(_r11[0].report["structure"].get("옛 목차 판") or []) == sorted([S1, S2])
+     and all(_f11[f].get("confirmed") and _f11[f].get("old_toc") and _f11[f]["headings"] == _fr9[f]["headings"] for f in (S1, S2))
+     and not [1 for p_, _b in CALLS if p_ == "structure"] and ST.counts(_r11[0].report["structure"])["옛 목차 판"] == 2
+     and "옛 목차 판" in split_report.sheet_block(S1, _f11[S1], [])[0]
+     and all(_r11[1].report["structure"]["프레임"][f]["headings"] == _f11[f]["headings"] for f in (S1, S2)),
+     f"옛 목차 판 {_r11[0].report['structure'].get('옛 목차 판')} · 재생 호출 {len(CALLS)}")
 _raw.pop(DID2, None)
 ST.confirmed_path().write_text(json.dumps(_raw, ensure_ascii=False), encoding="utf-8")
 
@@ -515,6 +521,7 @@ show("B216 ⓐ 재구축 재생 — 보존분 없이 확정 + 고침 기록만�
      and all(_by(_r32, f) == _by(_r31, f) for f in (A3, C3)) and not [b for p_, b in CALLS if p_ == "structure"], f"재생 호출 {len(CALLS)}")
 
 DID4 = "B216H"
+_r40 = _parse3(DID4)                                     # 첫 판은 힌트 파일 전 — 힌트 회차가 나무를 바꾼다(B222 ③ 바뀐 것 없음과 가른다)
 (HINTS / f"{DID4}@structure.json").write_text(json.dumps({A3: {
     "answers": [], "edits": [{"row": 8, "what": "제목 더함", "parent": 7, "to_row": None, "role": None, "name": None, "why": "힌트"}],
     "rules": [{"shape": "가)", "role": None, "parent_shape": None, "scope": "꼴 전부", "said": "틀린 서명"}],
@@ -527,7 +534,7 @@ _it = iter(["R8을 나. 아래 제목으로", "R10과 R5는 같은 단이다", "
 _screen.ask = lambda prompt: next(_it)
 _buf = io.StringIO()
 with contextlib.redirect_stdout(_buf):
-    SS.gate(_parse3(DID4), DID4, lambda: _parse3(DID4), layers=["process"])
+    SS.gate(_r40, DID4, lambda: _parse3(DID4), layers=["process"])
 _screen.ask, _LA216.hint_check = _ask0, _hc
 (HINTS / f"{DID4}@structure.json").unlink(missing_ok=True)
 _hl = [ln.strip() for ln in _buf.getvalue().splitlines() if ln.strip().startswith("힌트 ") and " — " in ln]

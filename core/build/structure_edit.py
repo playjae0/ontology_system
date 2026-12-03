@@ -129,8 +129,9 @@ def apply_edits(doc_id, frame, labs, draft, out, joins=None):
                 continue
             old = heads[r].get("parent")
             heads[r]["parent"] = None if e.get("parent") == FRAME_ROW else e.get("parent")
-            for f in _list_tail(r, old, heads, lab, order):
+            for f in [r] + _list_tail(r, old, heads, lab, order):
                 heads[f]["parent"] = heads[r]["parent"]          # 목록 단위 — 이어지는 형제도 같은 부모로 (B139 ①)
+                heads[f].pop("cause", None)                      # 초안의 선 까닭은 고친 자리에 맞지 않는다(B222 ②)
         elif w == "역할":
             if e.get("role") not in ROLES or (r not in heads and r != FRAME_ROW):
                 drop(e, f"역할 밖 '{e.get('role')}'" if e.get("role") not in ROLES else "제목이 아니다")

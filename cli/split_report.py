@@ -256,6 +256,7 @@ def sheet_block(frame, fr, chunks, md=False):
     needs = fr.get("needs") or []
     head = (f"시트 '{frame}' · 방식 {fr.get('mode') or '-'} · 사다리 {fr.get('ladder_source') or '-'}"
             + (" · 확정 기록 재생" if fr.get("confirmed") else "") + (f" · 옛 판 {fr.get('prompt_version')}" if old_ver(fr) else "")
+            + (" · 옛 목차 판" if fr.get("old_toc") else "")
             + f" · 판단 필요 {len(needs)} · 답 빠짐 {len(fr.get('missing') or [])} · 고침 {len(fr.get('edits') or [])}"
             + f" · 버림 {len(fr.get('edits_dropped') or [])} · 붙임 {len([j for j in fr.get('joins') or [] if not j.get('what')])}"
             + f" · 힌트 {len(fr.get('hints') or [])}"

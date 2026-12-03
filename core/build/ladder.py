@@ -51,7 +51,7 @@ _SPAN = {"type": "array", "items": {"type": "object", "properties": {"from": {"t
                                                                      "why": {"type": "string"}},
                                     "required": ["from", "to", "why"], "additionalProperties": False}}
 #: 답의 상위 구조 칸(힌트 처리의 `upper`가 가리킨다)
-UPPER = ("head", "ignore", "sections", "split")
+UPPER = ("head", "ignore", "sections", "split", "tree")
 LADDER_SCHEMA = {
     "type": "object",
     "properties": {
@@ -96,8 +96,13 @@ def check_schema():
                 "sections": {"type": "array", "items": {
                     "type": "object", "properties": {"row": {"type": "integer"}, "level": {"type": "integer"}, "why": {"type": "string"}},
                     "required": ["row", "level", "why"], "additionalProperties": False}},
-                "as_draft": {"type": "boolean"}},
-            "required": ["answers", "edits", "rules", "hint_status", "head", "ignore", "split", "sections", "as_draft"],
+                "as_draft": {"type": "boolean"},
+                # 행 나무(B222 ③ — 고칠 제목 줄마다 부모 · 깊이 제한 없음 · 같은 단 · 같은 목록도 이 칸)
+                "tree": {"type": "array", "items": {
+                    "type": "object", "properties": {"row": {"type": "integer"}, "parent": {"type": ["integer", "null"]},
+                                                     "why": {"type": "string"}},
+                    "required": ["row", "parent", "why"], "additionalProperties": False}}},
+            "required": ["answers", "edits", "rules", "hint_status", "head", "ignore", "split", "sections", "as_draft", "tree"],
             "additionalProperties": False}
 
 
@@ -157,7 +162,8 @@ def skeleton(labs, heads, needs, lo=None, hi=None):
 def view(labs, heads, needs, starts=None, fold=False, skip=()):
     """**보기**(B218 ① — 시트 확인 입력 · 사람 `--step` 화면 · md가 이 함수 하나) — 시트 머리 한 줄 + **줄마다** `R<n> <표지> <앞 N자>`
     (본문 줄 포함 · 표 줄은 ` | `로 이은 글 · 끝에 들여쓰기 깊이 · 서식) · 표지: `✂` 청크 경계(`starts` — 없으면 초안의 상위 n단 제목) ·
-    `#d` 목차 깊이(역할) · `?ⓐ` 판단 필요 · `무시`(`skip` 행). `fold`(사람 화면 기본) 또는 줄 상한을 넘으면 본문을 접는다(상한은 청크 경계
+    `#d` 목차 깊이(역할) · `?ⓐ` 판단 필요 · `무시`(`skip` 행) · `↳<선 까닭>`(초안이 그 자리에 세운 까닭 · 사다리 밖 긴 번호 줄은
+    `↳긴 줄(본문)` — B222 ②). `fold`(사람 화면 기본) 또는 줄 상한을 넘으면 본문을 접는다(상한은 청크 경계
     앞뒤 3줄을 남긴다) — 「…n줄 접음」."""
     n, rows = _knob("structure_view_chars"), [x for x in labs if x["row"] != FRAME_ROW]
     head, need, toc = {h["row"]: h for h in heads}, {x["row"]: x for x in needs}, _depth_of(heads)
@@ -179,7 +185,8 @@ def view(labs, heads, needs, starts=None, fold=False, skip=()):
             out.append(f"…{gap}줄 접음")
         gap, h = 0, head.get(r)
         mk = (["✂"] if r in starts else []) + ([f"#{toc[r]}" + (f"({h['role']})" if h.get("role") else "")] if h else []) \
-            + ([f"?{need[r]['kind']}"] if r in need else []) + (["무시"] if r in skip else [])
+            + ([f"?{need[r]['kind']}"] if r in need else []) + (["무시"] if r in skip else []) \
+            + ([f"↳{h['cause']}"] if h and h.get("cause") else ["↳긴 줄(본문)"] if not h and x.get("sig") and not PL._short(x) else [])
         tail = ([f"깊이 {x['depth']}"] if x.get("depth") else []) + ([PL.fmt_text(x)] if PL.fmt_text(x) else [])
         out.append(" ".join([f"R{r}"] + mk + [t[:n] + ("…" if len(t) > n else "")]) + (f"  [{' · '.join(tail)}]" if tail else ""))
     return out + ([f"…{gap}줄 접음"] if gap else [])
@@ -211,7 +218,7 @@ def front(frames, built):
 
 # ---------------------------------------------------------------- 답 꼴 검사 (B134 ② — 실호출 답 · mock 힌트가 같은 함수)
 #: 답 종류마다 **목록이어야 하는 칸** · 칸 항목의 조건(dict 밖은 늘 뺀다)
-SHAPE = {"사다리": ("levels", "unnumbered"), "시트 확인": ("answers", "edits", "rules", "ignore", "split", "sections")}
+SHAPE = {"사다리": ("levels", "unnumbered"), "시트 확인": ("answers", "edits", "rules", "ignore", "split", "sections", "tree")}
 _ITEM_OK = {"rules": lambda x: isinstance(x.get("shape"), str) or isinstance(x.get("row"), int)}
 #: 힌트 처리의 갈래(B216 ② — 시트 확인 답의 `hint_status`)
 HINT_KINDS = ("행", "규칙", "못 함")
@@ -523,6 +530,59 @@ def upper_edits(labs, heads, out):
     return eds, bad
 
 
+def row_tree_edits(labs, heads, out):
+    """**행 나무 → 고침**(B222 ③ — 결정적 · 검사만): 줄마다 부모가 지금과 다르면 `부모 바꿈`(목록 머리면 목록째 — `apply_edits`) ·
+    제목이 아니면 `제목 더함` — 부모는 앞에 있는 제목(지금 제목이거나 나무가 세우는 줄 · 맨 위는 None)이어야 한다(뒤를 가리키지 않으니
+    고리 0) · `(고침, 버림)` · 걸린 줄만 버린다."""
+    order = {x["row"]: i for i, x in enumerate(labs) if x["row"] != FRAME_ROW}
+    have = {h["row"]: h for h in heads}
+    rows = {x.get("row") for x in (out or {}).get("tree") or []}
+    eds, bad = [], []
+    for x in (out or {}).get("tree") or []:
+        r, p = x.get("row"), x.get("parent")
+        p = None if p == FRAME_ROW else p
+        why = ("시트에 없는 줄" if r not in order else None if p is None or p in order and order[p] < order[r] and (p in have or p in rows)
+               else f"부모 R{p}가 앞의 제목이 아니다")
+        if why:
+            bad.append({"row": r, "what": "행 나무", "src": "tree", "버림": why})
+        elif r not in have or have[r].get("parent") != p:
+            eds.append(_e(r, "부모 바꿈" if r in have else "제목 더함", parent=p, why=x.get("why") or "행 나무", src="tree"))
+    return eds, bad
+
+
+def same_fix(x, labs, heads):
+    """**같은 꼴의 「같은 단」**(B222 ③ — 명령 `R<a> 같은 단 R<b>` · 답 규칙의 `same_as_row` · `same_as`) → 행 고침 하나(R<a>의 부모 =
+    R<b>의 부모 · 목록째 — R<b>가 없으면 R<a> 앞의 같은 꼴 제목) · 두 줄의 꼴이 다르거나 R<b>가 제목이 아니면 None(규칙 그대로)."""
+    a, b = x.get("row"), x.get("same_as_row")
+    sig, have = {y["row"]: y.get("sig") for y in labs}, {h["row"]: h for h in heads}
+    if not isinstance(a, int) or not sig.get(a):
+        return None
+    if not isinstance(b, int) and x.get("same_as") == sig[a]:
+        b = next((y["row"] for y in reversed(labs[:[y["row"] for y in labs].index(a)]) if y["row"] in have and y.get("sig") == sig[a]), None)
+    if not isinstance(b, int) or sig.get(b) != sig[a] or b not in have:
+        return None
+    return _e(a, "부모 바꿈" if a in have else "제목 더함", parent=have[b].get("parent"), why=f"R{a} 같은 단 R{b}", src="같은 단")
+
+
+def same_rows(out, labs, heads):
+    """답의 규칙 가운데 같은 꼴 「같은 단」을 행 고침으로 옮긴 답(힌트 처리의 규칙 번호 · 고침 번호를 따라 고친다)."""
+    rules, eds, keep, at = list((out or {}).get("rules") or []), list((out or {}).get("edits") or []), [], {}
+    for j, x in enumerate(rules, 1):
+        e = same_fix(x, labs, heads) if isinstance(x.get("row"), int) else None
+        if e:
+            eds.append(e)
+            at[j] = ("edit", len(eds))
+        else:
+            keep.append(x)
+            at[j] = ("rule", len(keep))
+    if len(keep) == len(rules):
+        return out
+    st = [{**s, "rules": [at[j][1] for j in s.get("rules") or [] if at.get(j, ("",))[0] == "rule"],
+           "edits": list(s.get("edits") or []) + [at[j][1] for j in s.get("rules") or [] if at.get(j, ("",))[0] == "edit"]}
+          for s in out.get("hint_status") or [] if isinstance(s, dict)]
+    return {**out, "rules": keep, "edits": eds, "hint_status": st}
+
+
 def answers_to_edits(doc_id, frame, heads, needs, answers):
     """판단 필요의 답 → 고침 목록 · `(고침, 답 빠진 행, 판단 필요가 아닌 줄의 답)` — 답은 **판단 필요 행마다 빠짐없이**가 원칙이다
     (빠진 행은 코드가 세운 자리 그대로 · 결함 로그) · 같은 꼴 묶음(`rows`)의 답은 그 줄 전부에(본문이면 줄마다 제목 뺌)."""
@@ -627,9 +687,10 @@ def _direct(hint, kind):
     return "R<n> 제목 · R<n> 부모 R<m> · R<n> 같은 단 R<m>"
 
 
-def hint_lines(hints, out, conv, took, bad, mine, rbad):
+def hint_lines(hints, out, conv, took, bad, mine, rbad, same=False):
     """**힌트마다 처리 줄**(B216 ② — 코드가 적용 결과로 쓴다) → `hint_status`(답 꼴의 힌트 처리 칸 · 줄 `line`) — 반영(그 고침 · 규칙의
-    명령 꼴) · 버림(검사 이유 → 직접 명령) · 못 함(LLM 이유 → 직접) · 답 없음. `conv`는 답의 규칙마다 `(서명 규칙, 버림 이유)`."""
+    명령 꼴) · 버림(검사 이유 → 직접 명령) · 못 함(LLM 이유 → 직접) · 답 없음 · 적용한 나무가 앞과 같으면(`same`) 반영 대신 바뀐 것 없음
+    (→ 직접 · B222 ③). `conv`는 답의 규칙마다 `(서명 규칙, 버림 이유)`."""
     eds, by = list((out or {}).get("edits") or []), {s.get("hint"): s for s in (out or {}).get("hint_status") or [] if isinstance(s, dict)}
     plain = lambda x: {k: v for k, v in x.items() if k != "버림"}
     res = []
@@ -647,6 +708,9 @@ def hint_lines(hints, out, conv, took, bad, mine, rbad):
             line = head + f"답 없음 → 직접: {_direct(h, '규칙')}"
         elif s["kind"] == "못 함":
             line = head + f"못 함: {s.get('why') or '이유 없음'} → 직접: {_direct(h, '규칙')}"
+        elif same and not no:                              # 낸 것(고침 · 채운 칸)이 있으면 지금 나무와 같다 (B222 ③)
+            said = ok or any((out or {}).get(k) for k in s.get("upper") or [])
+            line = head + f"바뀐 것 없음 — {'낸 고침이 지금 나무와 같다' if said else '낸 고침 · 규칙 없음'} → 직접: {_direct(h, s['kind'])}"
         elif ok:
             line = head + "반영: " + " · ".join(ok) + (f" (버림 {len(no)} — {no[0]})" if no else "")
         else:
