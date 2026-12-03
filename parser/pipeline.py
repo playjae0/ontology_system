@@ -419,7 +419,7 @@ def _doc_ctx(a, doc_coord, raw):
 
 def _structure_hook(structure, doc_id, kept_map, fixes, sheet_roles, confirmed=None, ctx=None, event=None):
     """문서 구조 훅(B119 ①) — `(훅 또는 None, 새로 받은 구조, 셈)`. `ref` 시트는 부르지 않는다(LLM 0) · 확정 시트는 재생(B126 ③) ·
-    `event`가 오면 예고(시트 · 보존분 · 확정) · 시트마다 진행(진행 사건 B223 ② — 끝은 `parse`가)."""
+    `event`가 오면 예고(시트 · 보존분 · 확정) · 시트마다 진행 · 마지막 시트 뒤 끝(진행 사건 B223 ②)."""
     made, tally = {}, {}
     if structure is None:
         return None, made, tally
@@ -441,8 +441,10 @@ def _structure_hook(structure, doc_id, kept_map, fixes, sheet_roles, confirmed=N
         out = hook(frame, labs)
         if frame not in skip:
             box["i"] += 1
-            event({"단계": "구조", "때": "진행", "i": box["i"], "n": box["n"], "라벨": frame, "호출": tally.get("호출", 0),
-                   "재사용": sum(1 for f in (tally.get("프레임") or {}).values() if f.get("by") != struct_rule.BY_ASKED)})
+            n = {"호출": tally.get("호출", 0), "재사용": sum(1 for f in (tally.get("프레임") or {}).values() if f.get("by") != struct_rule.BY_ASKED)}
+            event({"단계": "구조", "때": "진행", "i": box["i"], "n": box["n"], "라벨": frame, **n})
+            if box["i"] == box["n"]:
+                event({"단계": "구조", "때": "끝", "n": box["n"], **n, "덧": [f"확정 {tally.get('확정', 0)}"]})
         return out
     fn.prepare = prepare
     return fn, made, tally
@@ -519,8 +521,7 @@ def parse(adapter, doc_id, path, *, layer=None, revision="R1",
     | `deck(doc_id, slides)` | ⑪ 안의 덱 구조(B125 ③ · `capture` 참이면 쪽 번호를 달아 추출이 캡처를 붙인다 — B125 ②) | PPT 덱마다 1회(mock은 힌트) | 지금 방식 |
     | `reading(doc_id, 입력, …)` | ④ 안의 쪽 판독(B156 ② — 덱 판단 다음 · `capture` 참이면 쪽 캡처를 주 입력으로) | PPT · PDF 쪽마다 1회(mock은 힌트) | 판독 없음 |
 
-    `structure_fixes`(`{프레임: {행: 고침}}`)는 사람이 구조 표에서 고친 것(등록 단 — 데이터로 받는다 · B119 ③). `event(사건)`은 오래 도는
-    반복(그림 요약 · 구조 · 덱)의 예고 · 진행 · 끝(진행 사건 B223 — 찍는 것은 CLI · 판독 · 캡처는 판독 함수의 `event`).
+    `structure_fixes`(`{프레임: {행: 고침}}`)는 사람이 구조 표에서 고친 것(등록 단 — 데이터로 받는다 · B119 ③) · `event`는 진행 사건(B223).
 
     만드는 것은 CLI 진입점이다(`cli.parse.injections()`) — 모드는 거기서 한 번 정해 아래로 내려온다(「함수 없이 실호출」은 거기서 막는다).
 
@@ -564,10 +565,6 @@ def parse(adapter, doc_id, path, *, layer=None, revision="R1",
         return res.fail("parse_failure", f"{type(e).__name__}: {e}")
     if st_tally.get("프레임"):
         res.report["structure"] = st_tally            # 구조 표 · 약한 구조 신호의 재료 (B119 ①③)
-        if callable(event):
-            event({"단계": "구조", "때": "끝", "n": len(st_tally["프레임"]), "호출": st_tally.get("호출", 0),
-                   "재사용": sum(1 for f in st_tally["프레임"].values() if f.get("by") != struct_rule.BY_ASKED),
-                   "덧": [f"확정 {st_tally.get('확정', 0)}"]})
         if raw.get("toc_field_lines"):
             st_tally["목차 필드"] = raw["toc_field_lines"]   # 리더가 거른 목차 필드의 줄 수 — 구조 확인 한 줄 (B138 ③)
     if dk_tally:
