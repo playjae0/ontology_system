@@ -15,63 +15,63 @@
   },
   "test_query": {
    "n": 128,
-   "secs": 16
+   "secs": 15
   },
   "test_ops": {
    "n": 85,
-   "secs": 6
+   "secs": 8
   },
   "test_intake": {
    "n": 100,
-   "secs": 20
+   "secs": 18
   },
   "test_ingest_view": {
    "n": 80,
-   "secs": 44
+   "secs": 41
   },
   "test_coord": {
    "n": 98,
-   "secs": 17
+   "secs": 15
   },
   "test_catalog": {
    "n": 104,
-   "secs": 39
+   "secs": 36
   },
   "test_safety": {
    "n": 36,
-   "secs": 70
+   "secs": 65
   },
   "test_judge": {
    "n": 112,
-   "secs": 27
+   "secs": 28
   },
   "test_build": {
    "n": 84,
-   "secs": 31
+   "secs": 25
   },
   "test_rebuild": {
    "n": 52,
-   "secs": 29
+   "secs": 27
   },
   "test_g6_rehearsal": {
    "n": 18,
-   "secs": 7
+   "secs": 6
   },
   "test_structure": {
    "n": 153,
-   "secs": 33
+   "secs": 28
   },
   "test_g6_capture": {
    "n": 12,
-   "secs": 28
+   "secs": 27
   },
   "test_g6_close": {
    "n": 41,
-   "secs": 48
+   "secs": 44
   },
   "test_contract": {
    "n": 76,
-   "secs": 18
+   "secs": 16
   },
   "test_p1_core6": {
    "n": 44,
@@ -83,15 +83,15 @@
   },
   "test_p1_csv": {
    "n": 54,
-   "secs": 5
+   "secs": 2
   },
   "test_p1_form": {
    "n": 35,
    "secs": 3
   },
   "test_p1_media": {
-   "n": 20,
-   "secs": 6
+   "n": 23,
+   "secs": 8
   },
   "test_p2": {
    "n": 69,
@@ -99,19 +99,19 @@
   },
   "test_p3_register": {
    "n": 113,
-   "secs": 36
+   "secs": 33
   },
   "test_p3_prompt": {
    "n": 60,
-   "secs": 2
+   "secs": 1
   },
   "test_p3_gate": {
    "n": 79,
-   "secs": 6
+   "secs": 5
   },
   "test_p3_view": {
    "n": 32,
-   "secs": 6
+   "secs": 5
   },
   "test_p3_recover": {
    "n": 38,
@@ -127,7 +127,7 @@
   },
   "test_p3_flow": {
    "n": 69,
-   "secs": 13
+   "secs": 12
   },
   "test_2a_gateway": {
    "n": 78,
@@ -143,7 +143,7 @@
   },
   "test_site": {
    "n": 56,
-   "secs": 26
+   "secs": 24
   }
  },
  "log": [
@@ -1385,6 +1385,14 @@
    "suite": "test_structure",
    "from": 148,
    "to": 153,
+   "why": ""
+  },
+  {
+   "at": "2026-12-03",
+   "head": "4c197b6",
+   "suite": "test_p1_media",
+   "from": 20,
+   "to": 23,
    "why": ""
   }
  ]
