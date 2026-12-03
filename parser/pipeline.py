@@ -354,11 +354,14 @@ def mark_roles(pieces, sheet_roles):
     return pieces
 
 
-def _read_doc(res, path, sheet_roles, max_rows, table=False):
-    """① 판독 — 읽고, 버린 그림을 싣고, `skip` 시트를 빼고, 리허설이면 앞 N행으로 자른다.
-
-    `parse`에서 떼어냈다(B86 ④ — 읽기 경고를 싣다가 함수 상한 120행을 넘었다).
-    """
+def _read_doc(res, path, sheet_roles, max_rows, adapter):
+    """① 판독 — 읽고, 버린 그림을 싣고, `skip` 시트를 빼고, 리허설이면 앞 N행(쪽 · 슬라이드 · 단락)으로 자른다 → `(raw, 어댑터,
+    조각 0일 때의 사유)`. **기본 어댑터 위임 래퍼**(extract가 `parser/adapters/basic_*`의 것)면 읽은 칸으로 그 형식의 기본 어댑터를
+    고른다(doc_type은 등록 이름 그대로 · B224 ①) · `parse`에서 떼어냈다(B86 ④)."""
+    from pathlib import Path
+    from types import SimpleNamespace
+    from parser.adapters import basic_docx, basic_pdf, basic_ppt, basic_prose_xlsx
+    table = adapter.ADAPTER.get("payload_kind") == "table"
     raw = read(path)
     if raw.get("read_warnings"):
         # **읽다가 버린 그림을 리포트에 싣는다**(B86 ④) — 이미지 요약에서 빠지는 것을
@@ -370,8 +373,9 @@ def _read_doc(res, path, sheet_roles, max_rows, table=False):
     # `reader.head`가 이미 「앞 N행」의 정의를 갖고 있어 그것을 그대로 쓴다 —
     # 자르는 규칙이 둘이면 「앞 200행」이 자리마다 다른 뜻이 된다.
     # **봉투에 잘랐다는 사실을 싣는다**: 검수 뷰가 그것을 승인 근거로 표시한다.
+    unit = next((k for k in ("slides", "pages", "paragraphs") if k in raw), "slides")     # 구조로 센다 (B224 ④)
     full_rows = max((s.get("max_row") or 0) for s in raw["sheets"]) if raw.get("sheets") \
-        else len(raw.get("slides") or [])
+        else len(raw.get(unit) or [])
     truncated = False
     if max_rows and full_rows > max_rows:
         # 바이트(`_images`)는 관찰 재료가 아니라 `head`가 떼어낸다 — ④에는 필요하다
@@ -379,7 +383,28 @@ def _read_doc(res, path, sheet_roles, max_rows, table=False):
         truncated = True
     res.report["rehearsal"] = {"max_rows": max_rows, "full_rows": full_rows,
                                "truncated": truncated}
-    return raw
+    field = {basic_pdf: "pages", basic_ppt: "slides", basic_docx: "paragraphs", basic_prose_xlsx: "sheets"}
+    own = next((m for m in field if getattr(adapter, "extract", None) is m.extract), None)
+    have = next((k for k in field.values() if k in raw), None)
+    fit = next((m for m, k in field.items() if k == have), None)
+    if own and fit and fit is not own:
+        adapter = SimpleNamespace(ADAPTER={**fit.ADAPTER, "doc_type": adapter.ADAPTER["doc_type"]}, extract=fit.extract,
+                                  **({"level_report": fit.level_report} if hasattr(fit, "level_report") else {}))
+        own = fit
+    if own:
+        reads = field[own]
+    else:                                         # LLM이 만든 어댑터 — 어댑터 파일이 부르는 칸(못 읽으면 알 수 없음)
+        try:
+            src = Path(adapter.extract.__code__.co_filename).read_text(encoding="utf-8")
+        except (AttributeError, OSError):
+            src = ""
+        reads = next((k for k in field.values() if f'"{k}"' in src or f"'{k}'" in src), None)
+    kind = {"pages": "PDF", "slides": "PPT", "paragraphs": "Word", "sheets": "엑셀"}.get(have, have)
+    texty = sum(1 for x in raw.get(have) or [] if isinstance(x, dict) and (x.get("text") or x.get("shapes") or x.get("cells")))
+    empty = (f"'{adapter.ADAPTER.get('doc_type')}'의 어댑터는 {kind}을 읽지 않는다(읽는 칸 {reads or '알 수 없음'}) → 형식에 맞는 "
+             "doc_type 또는 기본 어댑터 doc_type" if reads != have else
+             f"글 층 {texty}{'쪽' if have == 'pages' else ''} · 그림 {len(raw.get('_images') or {})} — 조각이 없다(글이 그림 선으로 그려진 문서 등)")
+    return raw, adapter, empty
 
 
 def _extract(adapter, raw, doc_id, kept_maps, made_maps, map_picks, map_structure,
@@ -522,19 +547,17 @@ def parse(adapter, doc_id, path, *, layer=None, revision="R1",
     | `reading(doc_id, 입력, …)` | ④ 안의 쪽 판독(B156 ② — 덱 판단 다음 · `capture` 참이면 쪽 캡처를 주 입력으로) | PPT · PDF 쪽마다 1회(mock은 힌트) | 판독 없음 |
 
     `structure_fixes`(`{프레임: {행: 고침}}`)는 사람이 구조 표에서 고친 것(등록 단 — 데이터로 받는다 · B119 ③) · `event`는 진행 사건(B223).
-
     만드는 것은 CLI 진입점이다(`cli.parse.injections()`) — 모드는 거기서 한 번 정해 아래로 내려온다(「함수 없이 실호출」은 거기서 막는다).
 
     **`sheet_roles`도 같은 결이다**(B83 ①): `{시트 이름: "prose"|"ref"|"skip"}`을 **데이터로**
     받아 `skip`은 어댑터에 넘기지 않고 `ref` 시트의 조각에 `meta.sheet_role`을 단다.
-    파서는 그 값이 어디서 왔는지(사람의 답인지 플래그인지) 모르고 기록도 읽지 않는다 —
-    묻는 자리는 CLI의 관문 하나다(「파싱에 대화 없음」 그대로).
+    파서는 그 값이 어디서 왔는지(사람의 답인지 플래그인지) 모르고 기록도 읽지 않는다 — 묻는 자리는 CLI의 관문 하나다.
     """
     res = ParseResult(doc_id)
+    raw, adapter, empty = _read_doc(res, path, sheet_roles, max_rows, adapter)     # 기본 어댑터는 형식으로 고른다 (B224 ①)
     a = adapter.ADAPTER
     exp = preflight.fill_data_start(a.get("expects") or {})       # 범위 헤더면 데이터 첫 행 = 끝 + 1 (B215 ①)
 
-    raw = _read_doc(res, path, sheet_roles, max_rows, a.get("payload_kind") == "table")
     if a.get("payload_kind") == "table" and len(raw.get("sheets") or []) > 1:     # 표 어댑터는 표 시트 하나만 본다 (B214 ④)
         from parser.reader import sheet_of
         _sh = sheet_of(raw, exp)[0]
@@ -563,6 +586,8 @@ def parse(adapter, doc_id, path, *, layer=None, revision="R1",
                           map_structure, src_hash, st_fn, dk_fn)
     except Exception as e:                                           # C14 — 통째 실패
         return res.fail("parse_failure", f"{type(e).__name__}: {e}")
+    if a.get("payload_kind") == "prose" and not pieces:              # 조각 0 — 판독 · 그림 요약(LLM) 앞에서 멈춘다 (B224 ②)
+        return res.fail("parse_failure", empty)
     if st_tally.get("프레임"):
         res.report["structure"] = st_tally            # 구조 표 · 약한 구조 신호의 재료 (B119 ①③)
         if raw.get("toc_field_lines"):

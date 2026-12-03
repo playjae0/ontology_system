@@ -129,6 +129,8 @@ def _ingest_file_select(doc, sel, row, step, revise=False, dry_run=False):
             print(f"   {_ln}")
         return row, None, step
     print(f"   선택 근거: {row['basis']}")
+    if sel.get("basic"):                          # 기본 어댑터 doc_type — 형식으로 고른 기본 어댑터 (B224 ①)
+        print(f"   {sel['basic']}")
     # **`--step`은 대화형에서만 산다**(B72 ④) — 비대화형·일괄에서 묻고 EOF를 받으면
     # 실행 전체가 첫 단계에서 멈춘다. 무시하되 **그 사실을 말한다.**
     if step and not sys.stdin.isatty():

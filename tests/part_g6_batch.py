@@ -237,4 +237,117 @@ show("④ⓑ 없는 명령을 다음 줄로 주면 붉어진다 (되돌리면 �
 # 비교 돌아가는 거 뭐야」). 내장 소재지(픽스처 어댑터 폴더·`schemas/*.json`)가
 # `USE_MOCK`과 무관하게 열렸기 때문이다. mock 트랙은 남는다 — 섞이는 것만 걷는다.
 
+# ────────────────────────────────────────────────────────────── B224 산문 기본 어댑터 — 형식으로 고름 · 조각 0 멈춤 · 리허설 LLM 0 · 쪽 자르기
+print("\n■ B224 산문 기본 어댑터 — doc_type 하나가 네 형식 · 조각 0은 LLM 앞에서 멈춘다 · 등록 리허설 LLM 0 · 쪽 · 단락 앞 N")
+import fitz                                                       # noqa: E402
+from openpyxl import Workbook as _WB224                           # noqa: E402
+from cli.register import view as _V224                            # noqa: E402
+from parser import pipeline as _PL224                             # noqa: E402
+from parser.adapters import basic_docx as _BD224, basic_pdf as _BP224   # noqa: E402
+from g6_common import _run, _unregister                           # noqa: E402 — `*`는 밑줄 이름을 건너뛴다
+_d224 = Path(_tf.mkdtemp(prefix="b224_"))
+
+
+def _pdf224(name, n, text=True, img=False):
+    doc = fitz.open()
+    for i in range(1, n + 1):
+        pg = doc.new_page()
+        if text:
+            pg.insert_text((72, 72), f"Notching spec page {i} speed 60 ppm")
+        else:
+            pg.draw_line((72, 72), (300, 300))                    # 글 층 0 · 그림 0 — 선으로만 그린 쪽
+        if img:
+            pix = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 40, 30), 0)
+            pix.clear_with(200)
+            pg.insert_image(fitz.Rect(72, 120, 232, 240), pixmap=pix)
+    doc.save(str(_d224 / name))
+    return _d224 / name
+
+
+_p30, _p250, _pnone = _pdf224("B224P.pdf", 30), _pdf224("B224L.pdf", 250), _pdf224("B224Z.pdf", 3, text=False)
+_pimg = _pdf224("B224I.pdf", 3, img=True)
+_wb = _WB224()
+_wb.active.title = "사양"
+for _r, _v in enumerate(["1. 노칭 사양", "1) 기본사양", "속도는 60ppm이다.", "2) 지정사양", "폭은 20mm다."], 1):
+    _wb.active.cell(row=_r, column=1, value=_v)
+_wb.save(_d224 / "B224X.xlsx")
+_reg224 = {"b224pdf": _p30, "b224ppt": _RAW / "PPT_basic.pptx"}
+_g224 = {dt: _run("register", "generate", dt, "process", str(f), "--use-basic", "--allow-mock") for dt, f in _reg224.items()}
+for _dt in _reg224:
+    _run("register", "confirm", _dt, "--by", "t", "--allow-mock")
+_env224 = {}
+with _ctx.redirect_stdout(_io.StringIO()) as _o224:
+    for _dt, _f in [("b224pdf", _RAW / "PPT_basic.pptx"), ("b224pdf", _RAW / "DOC01.docx"), ("b224pdf", _d224 / "B224X.xlsx"),
+                    ("b224pdf", _p30), ("b224ppt", _p30)]:
+        _r224 = IG.ingest_file(_f, doc_type=_dt, split_only=True, sheets="1:prose")
+        _pj = _P.parsed(f"{_r224['doc_id']}.json")
+        if _pj.exists():
+            _env224[(_dt, _f.name)] = json.loads(_pj.read_text(encoding="utf-8"))
+show("B224 ⓐ 형식 고름 — PDF로 등록한 기본 어댑터 doc_type 하나에 PPT · Word · 산문 엑셀 · PDF가 각 형식 어댑터로 조각 > 0 · 봉투 doc_type = 등록 "
+     "이름 · 선택 근거 줄 · PPT로 등록한 doc_type + PDF도 같다 · 등록 끝 안내 줄",
+     len(_env224) == 5 and all(e["doc_type"] == k[0] and e.get("chunks") for k, e in _env224.items())
+     and "형식 PPT — 기본 어댑터 basic_ppt (등록 표본은 PDF · 같은 doc_type)" in _o224.getvalue()
+     and "형식 PDF — 기본 어댑터 basic_pdf (등록 표본은 PPT · 같은 doc_type)" in _o224.getvalue()
+     and all("PDF · PPT · Word · 엑셀 산문을 모두 받는다" in g for g in _g224.values()),
+     f"{ {k: (e['doc_type'], len(e.get('chunks') or [])) for k, e in _env224.items()} }")
+_calls224 = {}
+
+
+def _counted(name, ret=None):
+    def fn(*a, **k):
+        _calls224[name] = _calls224.get(name, 0) + 1
+        return ret
+    return fn
+
+
+_SLIDES_AD = _d224 / "llm_slides.py"                              # LLM이 만든 어댑터(창작) — 슬라이드만 읽는다
+_SLIDES_AD.write_text('ADAPTER = {"doc_type": "b224llm", "adapter_version": "1", "payload_kind": "prose", "expects": {"split_on": "slide"}}\n\n'
+                      'def extract(raw):\n    return [{"source_locator": f"S{s[\'index\']}", "text": s.get("title") or "-"}\n'
+                      '            for s in raw.get("slides", [])]\n', encoding="utf-8")
+from cli.parse import load_adapter as _load224                    # noqa: E402
+_llm224 = _load224(str(_SLIDES_AD))
+_rd224 = _counted("판독")
+_rd224.key = lambda: {}
+_bad = _PL224.parse(_llm224, "B224BAD", str(_p30), closed_list=[], reading=_rd224, summarize=_counted("그림 요약", "s"))
+_none = _PL224.parse(_BP224, "B224Z", str(_pnone), closed_list=[], reading=_rd224, summarize=_counted("그림 요약", "s"))
+_mix = _d224 / "mix"
+_mix.mkdir()
+for _f in (_pnone, _p30):
+    shutil.copy(_f, _mix / _f.name)
+_out = _run("ingest-dir", str(_mix), "--doc-type", "b224pdf", "--allow-mock")
+show("B224 ⓑ 멈춤 — 맞지 않는 형식(LLM 어댑터 + PDF) · 글 층 0 · 그림 0 PDF는 추출 뒤 멈추고 판독 · 그림 요약 부름 0 · 사유 문면 · "
+     "ingest-dir 섞인 폴더는 그 문서만 실패",
+     not _bad.ok and "어댑터는 PDF을 읽지 않는다(읽는 칸 slides)" in _bad.failures[0]["reason"]
+     and not _none.ok and "글 층 0쪽 · 그림 0 — 조각이 없다" in _none.failures[0]["reason"] and not _calls224
+     and "실패 1" in _out and "성공" in _out,
+     f"{_bad.failures[0]['reason'][:60] if _bad.failures else '-'} ‖ {_none.failures[0]['reason'][:40] if _none.failures else '-'} ‖ "
+     f"부름 {_calls224} ‖ " + next((ln.strip() for ln in _out.splitlines() if "일괄 투입 결과" in ln), _out[-120:]))
+_inj = lambda: {"summarize": _counted("그림 요약", "s"), "map_structure": _counted("구조 지도"), "structure": _counted("구조"),   # noqa: E731
+                "deck": _counted("덱"), "reading": None, "capture": False, "pick_coord": None}
+_inj0, _V224.injections = _V224.injections, _inj
+_basic_mod = _load224(str(_P.adapters("b224ppt.py")))
+_GEN_AD = _d224 / "llm_pdf.py"                                    # LLM이 만든 어댑터 꼴(창작 — 위임 래퍼 한 줄이 아니다)
+_GEN_AD.write_text('from parser.adapters import basic_pdf as _b\n\nADAPTER = {**_b.ADAPTER, "doc_type": "b224gen"}\n\n\n'
+                   'def extract(raw):\n    return _b.extract(raw)\n', encoding="utf-8")
+with _ctx.redirect_stdout(_io.StringIO()) as _rv:
+    _V224._review_parse(_basic_mod, [str(_RAW / "PPT_basic.pptx"), str(_pimg)], 200, {}, False, False)   # 생성의 뷰(추출 리허설 끔)
+    _basic_calls = dict(_calls224)
+    _V224._review_parse(_load224(str(_GEN_AD)), [str(_pimg)], 200, {}, False, False)
+_V224.injections = _inj0
+show("B224 ⓒ 등록 리허설 — 기본 어댑터면 그림 요약 · 덱 · 구조 · 구조 지도 부름 0 · 「리허설은 분할 · 경로만(LLM 0)」 · LLM이 만든 어댑터는 "
+     "지금 그대로(주입이 불린다) · 기본 어댑터 등록 명령의 LLM 사용량 0회",
+     _basic_calls == {} and sum(_calls224.values()) > 0 and "리허설은 분할 · 경로만(LLM 0)" in _rv.getvalue()
+     and all("LLM 사용량 — 이 명령에서 호출 0회" in g for g in _g224.values()),
+     f"기본 {_basic_calls} · LLM 어댑터 {_calls224}")
+_cut = _PL224.parse(_BP224, "B224L", str(_p250), closed_list=[], max_rows=200)
+_cutw = _PL224.parse(_BD224, "B224W", str(_RAW / "DOC01.docx"), closed_list=[], max_rows=2)
+show("B224 ⓓ 자르기 — 250쪽 PDF 리허설은 앞 200쪽(부분 리허설 표시 · 쪽 번호 ≤ 200) · Word 단락도 앞 N",
+     _cut.report["rehearsal"] == {"max_rows": 200, "full_rows": 250, "truncated": True}
+     and max((c.get("meta") or {}).get("page") or 0 for c in _cut.envelope["chunks"]) == 200
+     and (_cutw.report["rehearsal"] or {}).get("truncated"), f"{_cut.report['rehearsal']} · Word {_cutw.report['rehearsal']}")
+for _dt in _reg224:
+    shutil.rmtree(_P.review(_dt), ignore_errors=True)
+    _unregister(_dt)
+shutil.rmtree(_d224, ignore_errors=True)
+
 done()

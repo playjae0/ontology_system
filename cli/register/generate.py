@@ -704,6 +704,7 @@ def _use_basic(doc_type, layer, samples, hint, proposal, revise=False):
     print(f"     {proposal['note']}")
     print(f"   어댑터(위임 래퍼) · 스키마: {paths.show(ad)} · {paths.show(sc)}")
     print(f"   어댑터 단계 — 호출 {gateway.usage_total()['calls'] - u0:,}(기본 어댑터 — 생성 세션 없음)")
+    print("   이 doc_type은 PDF · PPT · Word · 엑셀 산문을 모두 받는다(형식으로 기본 어댑터)")     # (B224 ①)
     print(f"   다음: python -m cli.register review {doc_type}  (뷰 확인·승인 1회는 그대로다 — M4)")
     st = {"doc_type": doc_type, "layer": layer,
           "samples": [str(s) for s in samples],

@@ -774,8 +774,9 @@ def head(raw, n=None):
     # **바이트는 관찰 재료가 아니다**(B88 ①) — `_images` 같은 `_` 키는 ④에 보내는 파이프라인
     # 몫이고, 등록 입력 패키지(JSON)에 실리면 직렬화가 죽는다(실측 — 그림 든 TOC 표본).
     raw = {k: v for k, v in raw.items() if not k.startswith("_")}
-    if "sheets" not in raw:
-        return {**raw, "slides": raw.get("slides", [])[:n]}
+    if "sheets" not in raw:                      # 슬라이드 · 쪽 · 단락 — 있는 칸을 앞 N으로(B224 ④ · 칸이 없으면 지금처럼 빈 슬라이드)
+        unit = next((k for k in ("slides", "pages", "paragraphs") if k in raw), "slides")
+        return {**raw, unit: raw.get(unit, [])[:n]}
     out = []
     for sh in raw["sheets"]:
         # **`max_row`도 함께 줄인다.** 안 줄이면 어댑터가 원래 행 수까지 훑고,
