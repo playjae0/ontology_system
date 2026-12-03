@@ -157,7 +157,8 @@ def labels(name, lines, rows, marks, sheet=True, mats=None):
     `draft`는 어댑터 판정(코드 목차)의 단(0 = 제목 아님) · `sig` · `ord`는 꼴 서명과 서수(`parser/sig.py` — 판정 아님) · `col`은 시작 열
     (`ci` — 그 번호 · 셀 들여쓰기 `indent`는 0이 아닐 때만 — 첫 번호의 들여쓰기 한 곳만 읽는다 · B195 ③) ·
     `depth`는 **들여쓰기 깊이 하나**(시작 열 · 셀 서식 들여쓰기 · 앞 공백 수를 이 순서로 견준 값 — 시트 안에서 쓰인 값을 작은 것부터
-    0 · 1 · 2 …) · `gap`은 빈 행 뒤(어댑터가 뺀 빈 행은 행 번호의 틈으로 남는다) · `len`은 줄 글자 수. `marks[행]`은 어댑터가 채운
+    0 · 1 · 2 …) · `gap`은 빈 행 뒤(어댑터가 뺀 빈 행은 행 번호의 틈으로 남는다) · `len`은 줄 글자 수(시트의 번호 줄은 **번호가 든 칸**의
+    글자 수 — 옆 칸의 긴 설명은 단을 정하지 않는다 · B222 ①). `marks[행]`은 어댑터가 채운
     보조 표시(굵게 · 병합 · 크기n · 채움 · 개요n …)다 — 단 신호가 아니다. 글 전체를 싣는다(구조 호출은 골격 보기만 보낸다)."""
     from parser import sig as SG
     mats = mats or {}
@@ -178,8 +179,14 @@ def labels(name, lines, rows, marks, sheet=True, mats=None):
         out.append({"row": n, "text": t, "marks": mk, "draft": draft.get(n, 0), "sig": sg, "ord": od,
                     "col": m.get("col"), "depth": rank.get((m.get("ci", 0), m.get("indent", 0), m.get("spaces", 0)), 0),
                     **({"ci": m["ci"]} if "ci" in m else {}), **({"indent": m["indent"]} if m.get("indent") else {}),
-                    "gap": gap, "len": len(str(t).strip())})
+                    "gap": gap, "len": len(_cell(t) if sheet and sg else str(t).strip())})
     return out
+
+
+def _cell(t):
+    """시트 줄(칸을 ` | `로 이은 글)의 첫 칸 — 번호가 든 칸."""
+    from parser.adapters.basic_prose_xlsx import CELL_SEP
+    return str(t).split(CELL_SEP)[0].strip()
 
 
 def labels_hash(labs):
@@ -356,8 +363,8 @@ def structure_hook(ask, doc_id, *, kept=None, made=None, tally=None, fixes=None,
         k = _ladder_key(ask, frames)
         hit = kept.get(LKEY)
         conf = [uncategorized((confirmed or {}).get(f) or {}) for f in frames]
-        if all(c.get("toc") == toc.TOC_VERSION and c.get("labels") == labels_hash(frames[f]) and c.get("ladder_base")
-               for f, c in zip(frames, conf)):                # 시트 전부 확정 — 확정 기록의 사다리(LLM 0 · 재구축 재생)
+        if all(c.get("labels") == labels_hash(frames[f]) and c.get("ladder_base")
+               for f, c in zip(frames, conf)):                # 시트 전부 확정 — 확정 기록의 사다리(LLM 0 · 재구축 재생 · 목차 판 무관 B222 ④)
             d = ask.adopt(doc_id, {"base": conf[0]["ladder_base"], "source": "확정", "counts": PL.doc_counts(frames)})
             tally["사다리_길"] = BY_CONFIRMED
         elif hit and hit.get("ladder_key") == k:
@@ -381,15 +388,15 @@ def structure_hook(ask, doc_id, *, kept=None, made=None, tally=None, fixes=None,
         h = labels_hash(labs)
         hit = kept.get(frame)
         conf = uncategorized((confirmed or {}).get(frame))     # 확정 기록 — 나무 · 역할 · 이름은 그대로 · 카테고리 칸은 읽지 않는다 (B148 ③)
-        if conf and conf.get("toc") != toc.TOC_VERSION:
-            tally.setdefault("옛 확정", []).append(frame)     # 목차 판이 다른 옛 확정 — 재생하지 않고 다시 보인다 (B130 ⑤)
-            conf = None
         now = ask.ladder_of(doc_id) if callable(getattr(ask, "ladder_of", None)) else None
         asked = False                                         # 이 실행이 부른 판정인가 — 사용량 줄은 그때만 (B137 ⑦)
         by = BY_ASKED                                         # 판단 길 — 구조 블록이 싣는다 (B146 ①)
         if conf and conf.get("labels") == h:
             tally["확정"] = tally.get("확정", 0) + 1
-            st = {**conf, "source": "confirmed", "calls": 0, "confirmed": True, "ladder_source": "확정"}
+            old = conf.get("toc") != toc.TOC_VERSION          # 목차 판이 다른 확정 — 최종 나무 그대로 재생 · 표지만 (B222 ④)
+            if old:
+                tally.setdefault("옛 목차 판", []).append(frame)
+            st = {**conf, "source": "confirmed", "calls": 0, "confirmed": True, "ladder_source": "확정", "old_toc": old}
             by = BY_CONFIRMED
         elif (hit and hit.get("labels") == h and hit.get("key") == key
               and (hit.get("doc_hints") or []) == doc_hints and hit.get("ladder") == now):   # 사다리 · 문서 힌트가 바뀌면 다시
@@ -423,7 +430,8 @@ def structure_hook(ask, doc_id, *, kept=None, made=None, tally=None, fixes=None,
                 "missing": st.get("missing") or [], "rules": st.get("rules") or [], "doc_hints": st.get("doc_hints") or [],
                 "rules_dropped": st.get("rules_dropped") or [], "changed": st.get("changed") or [],
                 "line_edits": st.get("line_edits", 0), "usage": st.get("usage") if asked else None,
-                "confirmed": bool(st.get("confirmed")), "prompt_version": st.get("prompt_version"), "by": by}
+                "confirmed": bool(st.get("confirmed")), "prompt_version": st.get("prompt_version"), "by": by,
+                **({"old_toc": True} if st.get("old_toc") else {})}
             tally.setdefault("방식", {})[frame] = st.get("mode")
         return st
     fn.prepare = prepare
@@ -439,7 +447,7 @@ _UNIT_KEYS = ("unit", "chunks", "chunk_paths")
 def block(tally, chunks):
     """**구조 블록**(B146 ① — 봉투 최상위 `structure` · 덱 블록과 같은 결) — 파싱의 구조 셈(`report["structure"]`)을 봉투에 옮긴다.
 
-    `{"ladder": {source, base, usage, by}, "toc_field_lines"?, "old_confirmed"?, "units": [단위 …]}` · 단위(시트 · Word 구획)마다
+    `{"ladder": {source, base, usage, by}, "toc_field_lines"?, "old_toc"?, "units": [단위 …]}` · 단위(시트 · Word 구획)마다
     `unit`(이름) · 목차 나무와 판단 기록(셈의 시트 칸 그대로 — 제목 줄 `headings` · 초안 `toc0` · 이름표 `labels` · 판단 필요 ·
     사다리 · 출처 `source` · 판단 길 `by` · 지시문 판 · 고침 · 버림 · 붙임 · 힌트 · 규칙 · 사용량 · 확정) + **청크 경계**(`chunks` —
     그 단위의 청크 위치 · `chunk_paths` — 청크마다 목차 경로). 청크 칸은 바꾸지 않는다(문서 해시 밖 — 추출 재사용 그대로)."""
@@ -455,8 +463,8 @@ def block(tally, chunks):
                       "by": tally.get("사다리_길")}, "units": units}
     if tally.get("목차 필드"):
         out["toc_field_lines"] = tally["목차 필드"]
-    if tally.get("옛 확정"):
-        out["old_confirmed"] = list(tally["옛 확정"])
+    if tally.get("옛 목차 판"):
+        out["old_toc"] = list(tally["옛 목차 판"])
     return out
 
 

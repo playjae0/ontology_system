@@ -13,9 +13,9 @@ from __future__ import annotations
 from parser import sig as SG
 
 #: **목차 규칙 판**(B130 ① · B132 — 꼴 서명 · 사다리 · B137 — 첫 서수 · 이어짐의 초안 · 첫 행 시트 제목 · B195 — 제목 범위 연속 ·
-#: 한글 서수 「하」 다음 · 첫 번호의 들여쓰기) — 구조 확인의 확정 기록이
-#: 이 판을 적는다 · 판이 다른 옛 확정은 재생하지 않는다(목차가 틀렸을 수 있다)
-TOC_VERSION = "toc-5"
+#: 한글 서수 「하」 다음 · 첫 번호의 들여쓰기 · B222 — 이어짐 먼저 · 길이는 단을 정하지 않음) — 구조 확인의 확정 기록이
+#: 이 판을 적는다 · 판이 다른 옛 확정도 그대로 재생하고 「옛 목차 판」 표지만 단다(확정 기록은 최종 나무다 · B222 ④)
+TOC_VERSION = "toc-6"
 
 
 def _short(text):
@@ -47,31 +47,45 @@ def _toc(hits, forbid, seen=None, rank=None, first=None):
     (`first["indented"](행, 위 행)` — 이 경우 하나에만 쓰는 들여쓰기 · B195 ③) 사다리와 어긋나도 그 자식이다 · 문서 규칙
     「P 아래에서 첫 서수로 시작하는 S 목록」(`first["lists"]` — `{(S, P)}`)에 맞으면 가장 가까운 열린 P 줄의 자식이고 그 목록의 이어지는
     줄과 함께 `first["ruled"]`(`{행: (S, P)}`)에 적는다 · 이어짐도 첫 서수도 아닌 번호 줄은 같은 꼴의 열린 줄을 찾지 않고 사다리의 단
-    순서(ⓒ)로 서며 `first["loose"]`에 적는다."""
-    stack, out, under = [], {}, {}
+    순서(ⓒ)로 서며 `first["loose"]`에 적는다. 초안의 **이어짐은 닫힌 줄도 본다**(B222 ①) — 같은 꼴 · 서수 − 1인 줄이 앞에 있으면(사이에
+    다른 꼴이 와 닫혔어도) 그 줄과 같은 단이고 부모는 그 단보다 얕은 가장 가까운 열린 줄이다 · 줄마다 **선 까닭**을 `first["why"]`에
+    적는다(`이어짐 R<n>` · `첫 서수 — R<n> 아래` · `들여씀` · `사다리 순서`)."""
+    stack, out, under, done = [], {}, {}, {}
     for r, key, val in hits:
         sib = next((i for i in range(len(stack) - 1, -1, -1)
                     if stack[i][0] == key and val is not None and stack[i][1] == val - 1), None)
         if sib is None and val != 1 and not (first is not None and rank and key in rank):
             sib = next((i for i in range(len(stack) - 1, -1, -1) if stack[i][0] == key), None)
-        if first is not None and sib is None and val not in (None, 1):
+        cont = done.get((key, val - 1)) if first is not None and sib is None and val is not None else None
+        if first is not None and sib is None and cont is None and val not in (None, 1):
             first["loose"].append(r)                               # 이어짐도 첫 서수도 아니다 — 사다리 단 순서로 선다
         if sib is not None:
             lv = stack[sib][2]
             if first is not None and stack[sib][3] in first["ruled"]:
                 first["ruled"][r] = first["ruled"][stack[sib][3]]      # 규칙이 건 목록의 이어지는 줄
+            why = f"이어짐 R{stack[sib][3]}"
             del stack[sib:]
+        elif cont is not None:                                     # 닫힌 줄에 이어진다 — 그 단 · 부모는 더 얕은 가장 가까운 열린 줄
+            while stack and stack[-1][2] >= cont[0]:
+                stack.pop()
+            if cont[1] in first["ruled"]:
+                first["ruled"][r] = first["ruled"][cont[1]]
+            why = f"이어짐 R{cont[1]}"
+            lv = stack[-1][2] + 1 if stack else 1
         elif first is not None and val == 1:
             par = next((i for i in range(len(stack) - 1, -1, -1) if (key, stack[i][0]) in first["lists"]), None)
+            why = None
             if par is not None:
                 first["ruled"][r] = (key, stack[par][0])
                 del stack[par + 1:]
             elif stack and (key, stack[-1][0]) in forbid and first.get("indented") and first["indented"](r, stack[-1][3]):
-                pass                                                   # 바로 위 제목보다 들여 썼다 — 사다리와 어긋나도 그 자식(B195 ③)
+                why = "들여씀"                                          # 바로 위 제목보다 들여 썼다 — 사다리와 어긋나도 그 자식(B195 ③)
             elif stack and (key, stack[-1][0]) in forbid:
                 first["clash"][r] = stack[-1][3]                       # 첫 서수로는 바로 위의 자식 — 단 순서와 어긋나 사다리를 따른다
+                why = "사다리 순서"
                 while stack and (key, stack[-1][0]) in forbid:
                     stack.pop()
+            why = why or (f"첫 서수 — R{stack[-1][3]} 아래" if stack else "사다리 순서")
             if stack:
                 under.setdefault(key, set()).add(stack[-1][0])
                 if seen is not None:
@@ -91,9 +105,13 @@ def _toc(hits, forbid, seen=None, rank=None, first=None):
                 under.setdefault(key, set()).add(stack[-1][0])
                 if seen is not None:
                     seen.append((key, stack[-1][0], stack[-1][1]))
-            lv = stack[-1][2] + 1 if stack else 1
+            lv, why = (stack[-1][2] + 1 if stack else 1), "사다리 순서"
+        if first is not None:
+            first["why"][r] = why
         stack.append((key, val, lv, r))
         out[r] = lv
+        if val is not None:
+            done[(key, val)] = (lv, r)
     return out
 
 

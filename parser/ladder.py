@@ -105,14 +105,25 @@ def fmt_text(x):
     return " ".join(fmt_of(x))
 
 
+#: `doc_counts`의 칸 — 시트마다 첫 서수로 다시 시작한 꼴 `{자식 서명: {부모 서명: [시트…]}}`(사다리와 어긋난 다시 시작의 이유 문면 · B222 ②)
+UNDER = "@아래"
+
+
 def doc_counts(frames):
-    """문서 전체 짧은 줄의 서명별 수 `{서명: n}` — 판단 필요 ⓐ(문서에 둘 이상)의 재료."""
-    out = {}
-    for labs in frames.values():
+    """문서 전체 짧은 줄의 서명별 수 `{서명: n}`(판단 필요 ⓐ — 문서에 둘 이상) + `UNDER`(시트마다 다시 시작한 꼴)."""
+    out, under = {}, {}
+    for name, labs in frames.items():
+        hits = []
         for x in _body(labs):
             if x.get("sig") and _short(x):
                 out[x["sig"]] = out.get(x["sig"], 0) + 1
-    return out
+                hits.append((x["row"], x["sig"], x.get("ord")))
+        seen = []
+        toc._toc(hits, set(), seen)
+        for c, p, _v in seen:
+            if c != p and name not in under.setdefault(c, {}).setdefault(p, []):
+                under[c][p].append(name)
+    return {**out, UNDER: under}
 
 
 def code(frames):
@@ -186,7 +197,7 @@ def apply(labs, ladder, counts=None):
     meta = {s: lv for lv in levels for s in lv.get("sigs") or []}
     rules = [r for r in (ladder or {}).get("unnumbered") or [] if isinstance(r, dict)]
     lists = {(u.get("shape"), u.get("parent_shape")): u for u in (ladder or {}).get("lists") or [] if isinstance(u, dict)}
-    hits = [(title, TITLE, None)] if title is not None else []
+    hits, ords = ([(title, TITLE, None)] if title is not None else []), {}
     if title is not None:
         rank[TITLE] = -1000                                 # 맨 위 — 어느 단도 그 위로 닫지 않는다
     for x in rows:
@@ -195,8 +206,9 @@ def apply(labs, ladder, counts=None):
             key = f"{_OUTLINE}{x['draft']}"                 # Word 개요 수준 먼저(작성자가 매긴 구조 · 번호보다 강하다 — B138 ⑤)
             rank.setdefault(key, -100 + int(x["draft"]))
             hits.append((x["row"], key, None))
-        elif s and s in rank and _short(x):
-            hits.append((x["row"], s, v))
+        elif s and s in rank and (_short(x) or v is not None and v - 1 in ords.get(s, ())):
+            hits.append((x["row"], s, v))                   # 앞 서수에 이어지는 줄은 길어도 그 목록의 항목(B222 ①)
+            ords.setdefault(s, set()).add(v)
         elif not s:
             hit = next((i for i, r in enumerate(rules) if _match(r, x)), None)
             if hit is not None:
@@ -204,7 +216,7 @@ def apply(labs, ladder, counts=None):
                 rank.setdefault(key, float(rules[hit].get("level") or 0) - 0.5)
                 hits.append((x["row"], key, None))
     forbid = {(c, p) for c in rank for p in rank if rank[c] <= rank[p]}
-    first = {"lists": set(lists), "clash": {}, "ruled": {}, "loose": [],
+    first = {"lists": set(lists), "clash": {}, "ruled": {}, "loose": [], "why": {},
              # 첫 서수 줄이 바로 위 제목 줄보다 들여 썼는가 — 시작 열이 오른쪽이거나 셀 들여쓰기가 크다(B195 ③ · 이 경우 하나에만)
              "indented": lambda r, above: _indented(by_row.get(r) or {}, by_row.get(above) or {})}
     lv = toc._toc(hits, forbid, rank=rank, first=first)
@@ -223,7 +235,8 @@ def apply(labs, ladder, counts=None):
         src = (lst if lst and lst.get("role") else None) or meta.get(k) or (rules[int(k[1:])] if k.startswith("~") else {})
         role = src.get("role")
         h = {"row": r, "parent": parent[r], "role": role, "name": None, "sig": k,
-             "by": "규칙" if lst else "사다리", **({"rule": list(first["ruled"][r])} if lst else {})}
+             "by": "규칙" if lst else "사다리", **({"rule": list(first["ruled"][r])} if lst else {}),
+             **({"cause": first["why"][r]} if k == by_row[r].get("sig") and first["why"].get(r) else {})}   # 선 까닭(B222 ②)
         if role == "대상":
             h["name"] = SG.strip_head(by_row[r]["text"])
         heads.append(h)
@@ -261,9 +274,17 @@ def needs(labs, heads, rank, counts, clash=None, loose=()):
         if p in by_row and (by_row[h["row"]].get("depth") or 0) < (by_row[p].get("depth") or 0):
             add(h["row"], "ⓑ", f"들여쓰기 깊이 {by_row[h['row']].get('depth') or 0}가 부모 {p}행(깊이 "
                                 f"{by_row[p].get('depth') or 0})보다 얕다")
+    frame = next((x["text"] for x in labs if x["row"] == 0), None)
     for r, above in (clash or {}).items():
+        c, p, up = head[r].get("sig"), by_row[above].get("sig"), by_row[above]
+        if c == p and by_row[r].get("ci", 0) == up.get("ci", 0) and by_row[r].get("indent", 0) == up.get("indent", 0):
+            add(r, "ⓒ", f"같은 열에서 '{SG.show(c)}'가 1부터 다시 — 바로 위 R{above}의 하위 목록인가 · 같은 단 새 목록인가",
+                "다시 시작?")                                    # 같은 꼴 · 같은 열 · 같은 들여쓰기(B222 ②)
+            continue
+        flip = [f for f in ((counts.get(UNDER) or {}).get(p) or {}).get(c) or [] if f != frame]
         add(r, "ⓒ", f"첫 서수로는 바로 위 {above}행 아래 — 사다리 단 순서를 따라 {head[r].get('parent') or '맨 위'}"
-                    f"{'행' if head[r].get('parent') else ''} 아래에 섰다(부모 후보가 둘 이상)", "다시 시작?")
+                    f"{'행' if head[r].get('parent') else ''} 아래에 섰다(부모 후보가 둘 이상)"
+                    + (f" · 다른 시트는 반대 — {SG.show(c)} 아래 {SG.show(p)}" if flip else ""), "다시 시작?")
     at = {h["row"]: i for i, h in enumerate(heads)}
     for r in loose:
         if any(at[h["row"]] < at[r] and h.get("parent") == head[r].get("parent") and h.get("sig") == head[r].get("sig")
@@ -274,13 +295,14 @@ def needs(labs, heads, rank, counts, clash=None, loose=()):
     for h in heads:
         kids.setdefault((h.get("parent"), h.get("sig")), []).append(h["row"])
     for (p, s), rs in kids.items():
-        prev = None
+        prev, had = None, set()
         for r in rs:
             v = by_row[r].get("ord")
-            if v is not None and prev is not None and v != prev + 1:       # 첫 형제가 1이 아닌 것(발췌)은 끊김이 아니다
+            if v is not None and prev is not None and v != prev + 1 and v - 1 not in had:   # 앞 서수 형제에 이어지면 끊김 아님(B222 ①)
                 add(r, "ⓒ", f"다시 시작 — 같은 부모 아래 '{SG.show(s)}'가 1부터 다시(부모 후보가 둘 이상)" if v == 1
                     else f"이어짐 끊김 — '{SG.show(s)}' {prev} 다음 {v}", "다시 시작?" if v == 1 else "번호 끊김")
             prev = v if v is not None else prev
+            had.add(v)
     for h in heads:
         p = head.get(h.get("parent"))
         if by_row[h["row"]].get("ord") == 1 and p and not str(p["sig"]).startswith((TITLE, _OUTLINE)) \

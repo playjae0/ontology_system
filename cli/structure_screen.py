@@ -63,6 +63,9 @@ def _command(res, doc_id, name, cmd, reparse, frames):
     from parser.struct_rule import FRAME_ROW
     frs = res.report["structure"]["프레임"]
     fr, labs = frs[name], frs[name].get("labels") or []
+    fx0 = LA.same_fix(cmd["rule"], labs, fr.get("headings") or []) if "rule" in cmd else None
+    if fx0:                                               # 같은 꼴의 같은 단 — 규칙이 아니라 행 고침(목록째 · B222 ③)
+        cmd = {"what": fx0["what"], "row": fx0["row"], "parent": fx0["parent"], "said": cmd["said"]}
     if "rule" in cmd:
         y, why = LA.row_rule(cmd["rule"], labs, ST.ladder_now(doc_id))
         mine, rb = ([], []) if why else LA.check_rules(doc_id, name, [y], set((ST.DOCL.get(doc_id) or {}).get("counts") or {})
@@ -70,14 +73,14 @@ def _command(res, doc_id, name, cmd, reparse, frames):
         why = why or (rb[0]["버림"] if rb else None)
     else:
         row, heads, order = cmd["row"], {h["row"]: h for h in fr.get("headings") or []}, [x["row"] for x in labs]
-        if cmd["what"] == "제목 더함":                    # 부모는 앞 제목의 부모(그 형제로 선다 — 다른 자리면 `부모` 명령)
+        if cmd["what"] == "제목 더함" and "parent" not in cmd:   # 부모는 앞 제목의 부모(그 형제로 선다 — 다른 자리면 `부모` 명령)
             up = [r for r in order[:order.index(row)] if r in heads and r != FRAME_ROW] if row in order else []
             cmd = {**cmd, "parent": heads[up[-1]].get("parent") if up else None}
         fx = ST.merge_fix(ST.fixes_of(doc_id).get(name, {}).get(row), {k: v for k, v in cmd.items() if k not in ("said", "row")})
         _h, _j, took, bad = SE.replay(doc_id, name, labs, fr.get("headings") or [], fr.get("joins") or [], {row: fx})
         why = bad[0]["버림"] if bad else (None if took else "이미 그대로")
     if why:
-        print(f"   {cmd['said']} — 버림: {why}")
+        print(f"   {cmd['said']} — " + (f"바뀐 것 없음 — {why} → 직접: {_direct(cmd, fr)}" if why == "이미 그대로" else f"버림: {why}"))
         return res, False
     if "rule" in cmd:
         ST.add_doc_rules(doc_id, mine)
@@ -88,7 +91,9 @@ def _command(res, doc_id, name, cmd, reparse, frames):
     ST.recheck(doc_id, frs, (res.envelope or {}).get("source_path"))    # 시트마다 앞 답 위에 지금 사다리로(LLM 0)
     new = reparse()
     if new.ok:
-        print(f"   {cmd['said']} — 적용 · " + _delta(res, new, name, frames))
+        line, n = _delta(res, new, name, frames)
+        print(f"   {cmd['said']} — " + ("적용 · " + line if n else f"바뀐 것 없음 — {'꼴 규칙이 지금 나무를 바꾸지 않는다' if 'rule' in cmd else '적용한 나무가 앞과 같다'}"
+                                       f" → 직접: {_direct(cmd, fr)}"))
         if cmd.get("what") == "역할":                    # 딱지만 바뀐다 — 나무를 옮기는 명령을 말한다 (B218 ④)
             nxt = next((r for r in order if r > row and r in heads), None)
             print(f"   역할만 바뀜 — 부모 · 청크 경로 그대로 · 아래를 이 밑으로: R{row} 머리 · R{nxt or '<k>'} 부모 R{row}")
@@ -104,9 +109,19 @@ def _delta(old, new, name, frames):
         a, b = ({h["row"]: (h.get("parent"), h.get("role"), h.get("name")) for h in (d.get(f) or {}).get("headings") or []}
                 for d in (fo, fn))
         return sum(1 for r in set(a) | set(b) if a.get(r) != b.get(r))
+    ja, jb = ({(j.get("from_row"), j.get("to_row"), j.get("what")) for j in (d.get(name) or {}).get("joins") or []} for d in (fo, fn))
     later = sum(1 for f in frames[frames.index(name) + 1:] if diff(f))
-    return (f"목차 줄 {diff(name)} 바뀜 · 청크 {len(SR.chunks_of(old.envelope, name))} → {len(SR.chunks_of(new.envelope, name))} · "
-            f"뒤 시트 {later}")
+    a, b = len(SR.chunks_of(old.envelope, name)), len(SR.chunks_of(new.envelope, name))
+    return f"목차 줄 {diff(name)} 바뀜 · 청크 {a} → {b} · 뒤 시트 {later}", diff(name) + later + (a != b) + len(ja ^ jb)
+
+
+def _direct(cmd, fr):
+    """바뀐 것 없음의 직접 명령 제안(B222 ③) — 같은 단이면 상대 줄의 부모로 · 꼴 부모면 그 줄로 · 아니면 행 명령 꼴."""
+    r = cmd.get("rule") or cmd
+    a, b, p = r.get("row"), r.get("same_as_row"), r.get("parent_row") or r.get("parent")
+    hs = {h["row"]: h for h in fr.get("headings") or []}
+    p = hs[b].get("parent") if isinstance(b, int) and b in hs else p
+    return f"R{a} 부모 R{p}" if isinstance(p, int) else f"R{a} 제목 · R{a} 부모 R<m>"
 
 
 def weak_lines(weak):

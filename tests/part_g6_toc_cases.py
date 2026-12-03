@@ -116,4 +116,90 @@ for _ln in _rt + _ct:
 show(f"B222 ⓐ 점검 표 — 바른 사다리로 사례 {len(CASES)}개 전부 맞음(기대가 판단 필요인 줄은 판단 필요) · 코드 사다리 어긋남 {len(_cb)}",
      not _rb, f"바른 어긋남 {_rb} · 코드 어긋남 {_cb}")
 
+# ────────────────────────────────────────────────────────────── ⓑ ~ ⓓ 실제 경로(엑셀 → 파서 → 구조 · 가짜 게이트웨이 · 구조 확인 화면)
+print("\n■ B222 ⓑ ~ ⓓ — 옆 칸 긴 설명 · 같은 열 다시 시작 · 선 까닭 · 행 나무 · 같은 꼴 같은 단 · 바뀐 것 없음")
+import contextlib                                        # noqa: E402
+import io                                                # noqa: E402
+import tempfile                                          # noqa: E402
+
+from fake_gateway import CALLS, Live                     # noqa: E402
+from openpyxl import Workbook                            # noqa: E402
+import run as RUN                                        # noqa: E402
+from cli import _screen, split_report, structure_screen as SS   # noqa: E402
+from core.build import structure as ST                   # noqa: E402
+from parser import pipeline, struct_map                  # noqa: E402
+from parser.adapters import basic_prose_xlsx as BX       # noqa: E402
+
+DID, F = "B222T", "사양"
+CELLS = [(1, "A", "1. 장"), (2, "B", "14) 항목"), (3, "B", "15) 짧다"), (3, "C", LONG), (4, "B", "1) 하위"), (5, "B", "2) 하위"),
+         (6, "C", "(1) 세목"), (7, "B", "16) 항목")]
+LADDER = {"levels": [{"sigs": [s["sigs"][0]], "role": None, "category": None, "rows": [], "why": "단"} for s in RIGHT["levels"]],
+          "unnumbered": []}
+
+
+def _llm(body):
+    """가짜 ⑪ — 사다리는 바른 사다리 · 시트 확인은 행 나무 「1) 2)는 15)의 하위 목록」(같은 답을 거듭 — 힌트 회차는 바뀐 것 없음)."""
+    if body.get("task") == "ladder":
+        return LADDER
+    return {"answers": [], "edits": [], "rules": [], "tree": [{"row": 4, "parent": 3, "why": "1) 2)는 15)의 하위 목록"}],
+            "hint_status": [{"hint": i + 1, "kind": "행", "edits": [], "rules": [], "upper": ["tree"], "why": None}
+                            for i in range(len(body.get("hints") or []))]}
+
+
+def _parse():
+    return pipeline.parse(BX, DID, str(_x), closed_list=[], sheet_roles={F: "prose"}, structure=ST.structurer(),
+                          structure_fixes=ST.fixes_of(DID))
+
+
+with contextlib.redirect_stdout(io.StringIO()):
+    init.init(fresh_=True, all_=True)
+    RUN.cmd_bootstrap([])
+_wb = Workbook()
+_wb.remove(_wb.active)
+_ws = _wb.create_sheet(title=F)
+for _r, _c, _v in CELLS:
+    _ws[f"{_c}{_r}"] = _v
+_x = Path(tempfile.mkdtemp(prefix="b222_")) / f"{DID}.xlsx"
+_wb.save(_x)
+CALLS.clear()
+with Live(by={"structure": _llm}):
+    _r0 = _parse()
+_fr = _r0.report["structure"]["프레임"][F]
+_par = {h["row"]: h.get("parent") for h in _fr["headings"]}
+_ck = [b for p_, b in CALLS if p_ == "structure" and b.get("task") == "check"]
+_c3 = next((c for c in split_report.chunks_of(_r0.envelope, F) if LONG in c["text"]), {})
+show("B222 ⓑ 옆 칸에 긴 설명이 붙은 15)도 목록 항목(제목 · 부모 1. — 길이는 번호가 든 칸) · 그 청크 글은 행 이음 그대로 · "
+     "닫힌 15) 뒤 16)도 부모 1.",
+     _par.get(3) == 1 and _par.get(7) == 1 and f"15) 짧다 | {LONG}" in _c3.get("text", ""),
+     f"부모 {_par} · 청크 {len(_c3.get('text', ''))}자")
+_need = {n["row"]: n["why"] for n in _fr["needs"]}
+_lab8 = {f: _labs(f, rs) for f, rs in CASES[8][1].items()}
+_n8 = {n["row"]: n["why"] for n in PL.apply(_lab8["갑"], RIGHT, PL.doc_counts(_lab8))["needs"]}
+_view = "\n".join(_ck[0].get("view") or []) if _ck else ""
+show("B222 ⓒ 판단 필요 — 같은 열 다시 시작(「바로 위 R3의 하위 목록인가 · 같은 단 새 목록인가」) · 사다리와 어긋난 다시 시작(「다른 시트는 "
+     "반대 — 1) 아래 가.」) · LLM 입력 보기에 선 까닭 표지(이어짐 · 첫 서수 · 사다리 순서 · 판단 필요)",
+     "바로 위 R3의 하위 목록인가 · 같은 단 새 목록인가" in _need.get(4, "") and "다른 시트는 반대 — 1) 아래 가." in _n8.get(3, "")
+     and all(m in _view for m in ("↳이어짐 R3", "↳첫 서수 — R5 아래", "?ⓒ ↳사다리 순서")),
+     f"R4 {_need.get(4)} · ⑧ {_n8.get(3)} · 보기 {[ln for ln in _view.splitlines() if '↳' in ln][:4]}")
+show("B222 ⓓ 행 나무 — 답의 tree(「R4 부모 R3」)가 목록째(1) 2)) · 자손째((1)) 옮긴다 · 깊이 제한 없음",
+     (_par.get(4), _par.get(5), _par.get(6)) == (3, 3, 5), f"부모 {_par}")
+_it = iter(["15)는 14)와 같은 목록", "R4 같은 단 R2", "R4 같은 단 R2", "R3 꼴 부모 R1", "q"])
+_ask0, _screen.ask = _screen.ask, lambda prompt: next(_it)
+_buf = io.StringIO()
+CALLS.clear()
+with Live(by={"structure": _llm}), contextlib.redirect_stdout(_buf):
+    _r1, _go = SS.gate(_r0, DID, _parse, layers=["process"])
+_screen.ask = _ask0
+_out = _buf.getvalue()
+_said = {c: [ln.strip() for ln in _out.splitlines() if ln.strip().startswith(c + " — ")] for c in ("R4 같은 단 R2", "R3 꼴 부모 R1")}
+_p1 = {h["row"]: h.get("parent") for h in _r1.report["structure"]["프레임"][F]["headings"]}
+_ck1 = [b for p_, b in CALLS if p_ == "structure" and b.get("task") == "check"]
+show("B222 ⓓ 같은 꼴 「같은 단」 명령은 행 고침(R4 · R5 → R2의 부모 1.) · 아무것도 안 바뀌는 명령 · 답은 「바뀐 것 없음 — 까닭 → 직접」 · "
+     "답이면 한 번 다시 묻는다",
+     _p1.get(4) == 1 and _p1.get(5) == 1 and _said["R4 같은 단 R2"][:1] and "— 적용 · 목차 줄" in _said["R4 같은 단 R2"][0]
+     and "바뀐 것 없음 — 이미 그대로 → 직접: R4 부모 R1" in _said["R4 같은 단 R2"][-1]
+     and "바뀐 것 없음 — 꼴 규칙이 지금 나무를 바꾸지 않는다 → 직접: R3 부모 R1" in "".join(_said["R3 꼴 부모 R1"])
+     and "힌트 1 「15)는 14)와 같은 목록」 — 바뀐 것 없음 — 낸 고침이 지금 나무와 같다 → 직접:" in _out and len(_ck1) == 2,
+     f"부모 {_p1} · {_said} · 다시 확인 호출 {len(_ck1)}")
+
 done()

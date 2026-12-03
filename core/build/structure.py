@@ -93,6 +93,57 @@ def ladder_now(doc_id):
     return LA.fix_ladder(d.get("base"), rules) if rules else d.get("base")
 
 
+#: 답을 적용한 나무가 앞과 같을 때 다시 묻는 말(B222 ③ — 힌트를 「못 함」으로 본다)
+NO_CHANGE = "앞 답을 적용한 나무가 앞과 같다 — 힌트를 못 함으로 본다: 행을 짚어 tree(줄마다 부모)로 다시"
+
+
+def _tree(heads):
+    return sorted((h["row"], h.get("parent"), h.get("role"), h.get("name")) for h in heads or [])
+
+
+def _settle(doc_id, frame, labs, d, built, st, out, hints, before, replay=False):
+    """시트 확인 답 → 검사 · 적용 → 구조(B222 ③ — 처음 답 · 다시 묻기가 같은 함수) · `before`(앞 나무)가 있고 적용한 나무가 같으면
+    `same` — 힌트 처리 줄은 바뀐 것 없음."""
+    from core.build import ladder as LA
+    from core.build import structure_edit as SE
+    from parser import ladder as PL
+    from parser.toc import rank_of
+    ladder, draft = st["ladder"], st["toc0"]
+    out, shaped = LA.shape(doc_id, "시트 확인", out, frame)   # 꼴이 어긋난 답 · 칸은 버린다 — 사다리 목차 그대로 (B134 ②)
+    out = LA.same_rows(out or {"answers": [], "edits": [], "rules": []}, labs, built["headings"])   # 같은 꼴 같은 단 = 행 고침
+    have = set(d["counts"]) | {x["sig"] for x in labs if x.get("sig")} | set(rank_of(ladder))
+    conv = [LA.row_rule(x, labs, ladder) for x in out.get("rules") or []]   # 행 번호 규칙 → 서명 (B216 ③)
+    pre = [{**x, "버림": w} for x, (_y, w) in zip(out.get("rules") or [], conv) if w]
+    for x in pre:
+        store.append_defect(f"{doc_id}: 사다리 고침 버림 — {x['버림']} (시트 '{frame}')")
+    mine, rbad = LA.check_rules(doc_id, frame, [y for y, w in conv if not w and y.get("shape")]
+                                + LA.group_rules(built["needs"], out.get("answers"), labs), have)   # 같은 꼴 답 = 규칙 (B139 ③)
+    rbad = pre + rbad
+    if mine:                                            # 사다리 고침 — 문서 규칙(뒤 시트에도) · 이 시트는 고친 사다리로 다시 세운다
+        add_doc_rules(doc_id, mine, under=replay)       # 앞 답의 규칙은 사람 명령의 규칙 아래 (B216 ①)
+        ladder = ladder_now(doc_id)
+        asked, built = built["needs"], PL.apply(labs, ladder, d["counts"])
+        now = {n["row"] for n in built["needs"]}
+        built["needs"] += [n for n in asked if n.get("rows") and n["row"] not in now]   # 물은 같은 꼴 묶음은 답과 함께 남는다
+    edits, missing, stray = LA.answers_to_edits(doc_id, frame, built["headings"], [] if out.get("as_draft") else built["needs"],
+                                                out.get("answers"))      # 「초안 그대로」 — 판단 필요는 코드 자리 그대로 (B218 ②)
+    up, ubad = LA.upper_edits(labs, built["headings"], out)              # 머리 · 무시 · 상위 절 · 나눔 (B218 ②)
+    tr, tbad = LA.row_tree_edits(labs, built["headings"], out)               # 행 나무 (B222 ③)
+    heads, joins, took, bad = SE.apply_edits(doc_id, frame, labs, built["headings"],
+                                             {"edits": up + tr + edits + list(out.get("edits") or []), "headings": []})
+    bad = ubad + tbad + bad
+    same = before is not None and _tree(heads) == _tree(before)
+    if hints:                                           # 힌트마다 처리 줄 — 적용 결과로 (B216 ② · 바뀐 것 없음 B222 ③)
+        out = {**out, "hint_status": LA.hint_lines(hints, out, conv, took, bad, mine, rbad, same)}
+    _LOG.info("시트 확인 %s · %s — 판단 필요 %d · 답 빠짐 %d · 고침 %d · 버림 %d", doc_id, frame, len(built["needs"]),
+              len(missing), len(took), len(bad))
+    return {**st, "headings": heads, "toc0": draft, "needs": built["needs"], "ladder": ladder,
+            "joins": joins, "edits": took, "line_edits": len(out.get("edits") or []),
+            "edits_dropped": bad, "answer": out, "missing": missing, "stray": stray,
+            "rules": LA.rule_counts(labs, heads, mine), "rules_dropped": rbad, "changed": LA.changed(draft, heads),
+            "doc_hints": list(hints or []), "same": same, **({"shape_dropped": shaped} if shaped else {})}
+
+
 # ---------------------------------------------------------------- 주입 함수
 def structurer():
     """파서에 내려보낼 **문서 구조 함수** `fn(doc_id, frame, labels)` + `fn.prepare(doc_id, frames)`(문서 사다리 — 시트보다 먼저 한 번).
@@ -111,9 +162,7 @@ def structurer():
 
     def fn(doc_id, frame, labs, ctx=None, hints=None, prev=None, mode=None, answer=None, replay=False):
         from core.build import ladder as LA
-        from core.build import structure_edit as SE
         from parser import ladder as PL
-        from parser.toc import rank_of
         if hints is None:
             hints = doc_state(doc_id)["hints"] or None    # 힌트는 문서 규칙 — 그 문서의 모든 시트에 (B130 ④)
         if doc_id not in DOCL:
@@ -130,12 +179,17 @@ def structurer():
             return {**st, "doc_hints": list(hints or [])}
         failed = None
         u0 = gateway.usage_total()
+        once = (lambda why: LA.ask_check(frame, labs, built, ladder, ctx, hints, prev, why)) if live else \
+            (lambda _why: LA.hint_check(doc_id, frame, labs, built["headings"], built["needs"]))
+
+        redo = []
 
         def asked(ask):
             """시트 확인 한 번 + 힌트 처리가 빠지면 한 번 다시(B216 ② — 그래도 빠진 힌트는 「답 없음」)."""
             got = ask(None)
             gap = LA.hint_gap(got, hints) if got is not None and hints else []
             if gap:
+                redo.append(gap)
                 store.append_defect(f"{doc_id}: 시트 확인 — 힌트 처리 빠짐 {gap}(시트 '{frame}') → 한 번 다시 묻는다")
                 st["calls"] += int(live)
                 again = ask(f"hint_status에 힌트 {gap}이 없다 — 힌트마다 한 번씩")
@@ -150,48 +204,31 @@ def structurer():
             gateway.require(TAG)
             st.update(calls=1, source="live")
             try:
-                out = asked(lambda why: LA.ask_check(frame, labs, built, ladder, ctx, hints, prev, why))
+                out = asked(once)
             except gateway.GatewayError as e:
                 store.append_defect(f"{doc_id}: 시트 확인 호출 실패 — 시트 '{frame}' — {e} → 사다리 목차 그대로")
                 out, failed = {"answers": [], "edits": [], "rules": []}, f"{type(e).__name__}: {str(e)[:120]}"
         else:
-            out = asked(lambda _why: LA.hint_check(doc_id, frame, labs, built["headings"], built["needs"]))
+            out = asked(once)
             if out is None:
                 return {**st, "doc_hints": list(hints or [])}     # 판정 없음 — 사다리 목차 그대로(판단 필요는 남는다)
             st["source"] = "hint"
         st["usage"] = {**LA.spent(u0), "calls": st["calls"]}      # 시트 확인 갈래의 사용량 (B137 ⑦)
-        out, shaped = LA.shape(doc_id, "시트 확인", out, frame)   # 꼴이 어긋난 답 · 칸은 버린다 — 사다리 목차 그대로 (B134 ②)
-        out = out or {"answers": [], "edits": [], "rules": []}
-        have = set(d["counts"]) | {x["sig"] for x in labs if x.get("sig")} | set(rank_of(ladder))
-        conv = [LA.row_rule(x, labs, ladder) for x in out.get("rules") or []]   # 행 번호 규칙 → 서명 (B216 ③)
-        pre = [{**x, "버림": w} for x, (_y, w) in zip(out.get("rules") or [], conv) if w]
-        for x in pre:
-            store.append_defect(f"{doc_id}: 사다리 고침 버림 — {x['버림']} (시트 '{frame}')")
-        mine, rbad = LA.check_rules(doc_id, frame, [y for y, w in conv if not w and y.get("shape")]
-                                    + LA.group_rules(built["needs"], out.get("answers"), labs), have)   # 같은 꼴 답 = 규칙 (B139 ③)
-        rbad = pre + rbad
-        if mine:                                            # 사다리 고침 — 문서 규칙(뒤 시트에도) · 이 시트는 고친 사다리로 다시 세운다
-            add_doc_rules(doc_id, mine, under=replay)     # 앞 답의 규칙은 사람 명령의 규칙 아래 (B216 ①)
-            ladder = ladder_now(doc_id)
-            asked, built = built["needs"], PL.apply(labs, ladder, d["counts"])
-            now = {n["row"] for n in built["needs"]}
-            built["needs"] += [n for n in asked if n.get("rows") and n["row"] not in now]   # 물은 같은 꼴 묶음은 답과 함께 남는다
-        edits, missing, stray = LA.answers_to_edits(doc_id, frame, built["headings"], [] if out.get("as_draft") else built["needs"],
-                                                    out.get("answers"))      # 「초안 그대로」 — 판단 필요는 코드 자리 그대로 (B218 ②)
-        up, ubad = LA.upper_edits(labs, built["headings"], out)              # 머리 · 무시 · 상위 절 · 나눔 (B218 ②)
-        heads, joins, took, bad = SE.apply_edits(doc_id, frame, labs, built["headings"],
-                                                 {"edits": up + edits + list(out.get("edits") or []), "headings": []})
-        bad = ubad + bad
-        if hints:                                           # 힌트마다 처리 줄 — 적용 결과로 (B216 ②)
-            out = {**out, "hint_status": LA.hint_lines(hints, out, conv, took, bad, mine, rbad)}
-        _LOG.info("시트 확인 %s · %s — 판단 필요 %d · 답 빠짐 %d · 고침 %d · 버림 %d", doc_id, frame, len(built["needs"]),
-                  len(missing), len(took), len(bad))
-        return {**st, "headings": heads, "toc0": draft, "needs": built["needs"], "ladder": ladder,
-                "joins": joins, "edits": took, "line_edits": len(out.get("edits") or []),
-                "edits_dropped": bad, "answer": out, "missing": missing, "stray": stray,
-                "rules": LA.rule_counts(labs, heads, mine), "rules_dropped": rbad, "changed": LA.changed(draft, heads),
-                "doc_hints": list(hints or []),
-                **({"failed": failed} if failed else {}), **({"shape_dropped": shaped} if shaped else {})}
+        before = (prev or {}).get("headings") if hints and not replay and not failed else None
+        res = _settle(doc_id, frame, labs, d, built, st, out, hints, before, replay)
+        if res.pop("same") and not redo:                      # 답이 나무를 바꾸지 않았다 — 힌트를 「못 함」으로 보고 한 번 다시(B222 ③ · 다시 묻기는 한 번)
+            store.append_defect(f"{doc_id}: 시트 확인 — 답을 적용한 나무가 앞과 같다(시트 '{frame}') → 한 번 다시 묻는다")
+            st["calls"] += int(live)
+            try:
+                again = once(NO_CHANGE)
+            except gateway.GatewayError:
+                again = None
+            if again is not None:
+                res = _settle(doc_id, frame, labs, d, PL.apply(labs, ladder_now(doc_id), d["counts"]), st, again, hints, before)
+                res.pop("same")
+            st["usage"] = {**LA.spent(u0), "calls": st["calls"]}
+            res["usage"] = st["usage"]
+        return {**res, **({"failed": failed} if failed else {})}
     fn.key = key
     fn.drift = lambda rec: gateway.prompt_drift(PROMPT, rec)     # 보존분을 다시 쓸 때 — 판 그대로 · 문면만 바뀜 한 줄 (B135 ③)
     fn.takes_ctx = True
@@ -285,7 +322,7 @@ def confirmed_of(doc_id):
 
 def confirm(doc_id, frame, st, hints=None):
     """시트 하나 확정 — 최종 나무 · 붙임 · 준 힌트 · 방식 · 판 · 이름표 해시(원자 쓰기) · 재구축 · 재인입이 그대로 재생(LLM 0).
-    목차 규칙 판(`toc`) · LLM 답(고침 목록 · 이해한 규칙) · 문서 힌트 · 문서 규칙도 남긴다(B130 ⑤ — 판이 다른 옛 확정은 재생하지 않는다 ·
+    목차 규칙 판(`toc`) · LLM 답(고침 목록 · 이해한 규칙) · 문서 힌트 · 문서 규칙도 남긴다(B130 ⑤ — 판이 다른 옛 확정도 재생하고 표지만 · B222 ④ ·
     다시 힌트로 열면 앞 출력이 앞 판단 전체다)."""
     from datetime import datetime, timezone
     from core import paths
@@ -462,4 +499,4 @@ def counts(report):
             "버림": sum(len(f.get("edits_dropped") or []) for f in fr.values()),
             "실패": sum(1 for f in fr.values() if f.get("failed")),
             "고침": sum(int(f.get("fixed") or 0) for f in fr.values()),
-            "옛 확정": len((report or {}).get("옛 확정") or [])}
+            "옛 목차 판": len((report or {}).get("옛 목차 판") or [])}
