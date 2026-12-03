@@ -97,6 +97,11 @@ def read(text, row):
         out["key"] = k
         if k == "m":
             hit = GJ.find(a.get("target"), GJ.picks(row))
+            if not hit:                                  # 고를 곳에 없으면 골격 전체 — 하나일 때만(여럿이면 번호로 · B227 ③)
+                hit = GJ.find(a.get("target"), GJ.listing(None))
+                if len(hit) > 1:
+                    return None, f"해석의 대상 '{a.get('target')}'이 골격에 여럿 — {' · '.join(hit)} — ? <이름>으로 번호를 보고 m <번호>"
+                row["found"] = (row.get("found") or []) + [{**x, "found": True} for x in GJ.listing(None) if x["canonical"] in hit]
             if len(hit) != 1:
                 return None, f"해석의 대상이 골격 목록 밖 — {a.get('target')}"
             out["target"] = hit[0]

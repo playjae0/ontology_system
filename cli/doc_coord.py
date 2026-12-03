@@ -78,8 +78,9 @@ def _resolve(name, nodes):
     return n["canonical"]
 
 
-def decide(doc, doc_id, spec=None, ask=True, write=True):
-    """문서 좌표를 정한다 — `(canonical 또는 None, 출처)` · 한 줄을 낸다. `write=False`(`--dry-run`)면 기록하지 않는다."""
+def decide(doc, doc_id, spec=None, ask=True, write=True, prose=False):
+    """문서 좌표를 정한다 — `(canonical 또는 None, 출처)` · 한 줄을 낸다. `write=False`(`--dry-run`)면 기록하지 않는다 ·
+    `prose`(산문)면 파일명 제안을 묻지 않고는 걸지 않는다(B227 ① — 묻는 길 · 기록 · `--coord`는 그대로)."""
     from parser import tagger
     nodes = _nodes()
     if spec is not None:
@@ -92,6 +93,9 @@ def decide(doc, doc_id, spec=None, ask=True, write=True):
     else:
         sug, part = tagger.suggest_doc_coord(Path(str(doc)).name, nodes)
         coord, src = sug, ("파일명" if sug else "없음")
+        if prose and sug and not (ask and sys.stdin.isatty()):
+            print(f"   문서 좌표 — 없음 (산문 — 파일명 제안 '{sug}'는 걸지 않는다 · 공정 문서면 --coord {sug})")
+            return None, "없음"
         # 터미널은 **제안이 있을 때만** 묻는다(수락 확인) — 제안이 없으면 없음(바꾸려면 --coord)
         if ask and sug and sys.stdin.isatty():
             from cli import _screen
@@ -113,6 +117,8 @@ def coord_counts(env):
     pcs = (env or {}).get("records") or (env or {}).get("chunks") or []
     out = {"조각": len(pcs), "자기": 0, "문서 좌표": 0, "태깅": 0, "없음": 0,
            "다른 공정 구간": 0, "위 공정 표기": 0, "공유 별칭 건너뜀": 0, "공유 별칭 범위 안 해소": 0}
+    if any((p.get("meta") or {}).get("coord_none") for p in pcs):     # 산문 — 물려받지 않고 비운 조각 (B227 ②)
+        out["비움"] = sum(1 for p in pcs if (p.get("meta") or {}).get("coord_none"))
     for p in pcs:
         m = p.get("meta") or {}
         if not p.get("process_ref"):

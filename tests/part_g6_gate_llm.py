@@ -106,9 +106,9 @@ show("B202 ⓕ 사람 없는 실행 — 골격 단 줄 셋은 표만(판단 칸 
 _sr = next((r for r in _rows0 if r["surface"] == "Side Sealing unit"), {})
 _j = GJ.judge([dict(_sr)])[0]
 show("B202 ⓐ 「Side Sealing unit」 — 지금 코드의 첫 판단은 다르다(이름 겹침 0 — 코드 판정은 같은 것을 보지 못한다) · LLM 판단 같다 · 후보 ① 패키징::사이드 실링 · "
-     "확실도 · 까닭 · 목록 밖 후보 버림 · LLM이 본 목록 = 패키징 아래 26",
+     "확실도 · 까닭 · 목록 밖 후보 버림 · LLM이 본 목록 = 패키징 아래 26 + 추린 후보(B227 ③ — 고침)",
      _sr.get("answer") == "new" and _j["llm"]["verdict"] == "같다" and _j["candidates"][0]["name"] == "패키징::사이드 실링"
-     and _j["llm"]["confidence"] > 0.5 and _j["llm"]["why"] and _j["llm"]["dropped"] == ["없는 노드"] and len(_j["skeleton"]) == 26,
+     and _j["llm"]["confidence"] > 0.5 and _j["llm"]["why"] and _j["llm"]["dropped"] == ["없는 노드"] and len([x for x in _j["skeleton"] if not x.get("near")]) == 26,
      f"첫 판단 {_sr.get('answer')} · LLM {_j['llm']['verdict']} {_j['llm']['confidence']} · 후보 {[c['name'] for c in _j['candidates']]}")
 
 # ⓖ 같은 문서 재인입 → 판단 기억(LLM 0) · 같은 판단 (처분 없이 c)
@@ -153,7 +153,7 @@ with contextlib.redirect_stdout(_b):
     _many = GT._target(1, dict(_row, up_name="조립", skeleton=GJ.listing("조립")), "비전검사")
 show("B202 ⓓ 이름 직접 `m 1 사이드실링` · `m 1 패키징::사이드 실링` · `m 1 사이드 실링` → 셋 다 같은 노드(띄어쓰기 · 대소문자 · 상위 접두 무시) · "
      "여럿(비전검사 — 조립 아래 둘)이면 목록을 보이고 다시",
-     [(x or {}).get("canonical") for x in _t3] == ["패키징::사이드 실링"] * 3 and _many is None and "여럿 — 1." in _b.getvalue(), f"{_t3} · {_b.getvalue().strip()}")
+     [(x or {}).get("canonical") for x in _t3] == ["패키징::사이드 실링"] * 3 and _many is None and "여럿 —" in _b.getvalue(), f"{_t3} · {_b.getvalue().strip()}")
 _e2 = _doc("B202K", ["열 압착부"])
 _n2, _out2 = _go(_e2, ["k"])
 show("B202 ⓔ 줄이 하나면 번호 생략 — `k` 단독 = `k 1`(잠정 「새로 만들기」 기록 · 처분 칸에 경로 — 고침 B203)",
@@ -358,6 +358,69 @@ show("B202 ⓗ 청크 목차 라벨 200자 → 132칸 안에 앞 · 끝이 남�
      _cell.startswith("앞머리") and _cell.endswith("끝꼬리") and "…" in _cell and _screen.w(_cell) <= IS.LABEL_W and _cell in _tl
      and "붙을 노드" in [c[0] for c in XS.extract_table().cols] and _xn and all(i.get("좌표") == "패키징" for i in _xn),
      f"폭 {_screen.w(_cell)} · 좌표 {[i.get('좌표') for i in _xn][:3]}")
+
+# ────────────────────────────────────────────────────────────── B227 산문의 공정 좌표 · 골격 칸 후보 · 찾기
+print("\n■ B227 — 산문 문서 좌표는 힌트(자동 0 · 물려받기 끔) · 골격 칸 후보와 찾기는 골격 전체에서")
+from cli import doc_coord as DC                                                         # noqa: E402
+from core.build import extract as EX227                                                 # noqa: E402
+_s227 = json.loads(_sp.read_text(encoding="utf-8"))                # 창작 골격 — 폴딩 · 인스펙션(같은 단 · 별도) › 치수 Vision Unit · 스태킹 › Unloading Unit
+for _it in _s227["TREE"][0]["조립"]:
+    if isinstance(_it, dict) and "스태킹" in _it:
+        _it["스태킹"].append("Unloading Unit")
+_s227["TREE"][0]["조립"] += [{"폴딩": ["폴딩 정렬"]}, {"인스펙션": ["치수 Vision Unit"]}]
+_s227["ALIASES"] = {k: [a for a in v if a != "폴딩"] for k, v in _s227["ALIASES"].items()}   # 창작 이름 「폴딩」 — 겹치는 별칭을 뺀다
+_sp.write_text(json.dumps(_s227, ensure_ascii=False, indent=2), encoding="utf-8")
+bootstrap("process", echo=False)
+_b227 = io.StringIO()
+with contextlib.redirect_stdout(_b227):
+    _d1 = DC.decide("B227_폴딩_자료.pptx", "B227A", ask=True, write=False, prose=True)
+    _d2 = DC.decide("B227_폴딩_자료.xlsx", "B227B", ask=True, write=False)
+    _d3 = DC.decide("B227_폴딩_자료.pptx", "B227C", spec="폴딩", ask=False, write=False, prose=True)
+    _tty0, _ans0 = DC.sys.stdin, _screen.answer
+    DC.sys.stdin, _screen.answer = type("T", (), {"isatty": lambda self: True})(), lambda *a, **k: ""
+    _d4 = DC.decide("B227_폴딩_자료.pptx", "B227D", ask=True, write=False, prose=True)
+    DC.sys.stdin, _screen.answer = _tty0, _ans0
+show("B227 ⓐ 문서 좌표 — 산문 비대화형은 파일명 제안을 걸지 않음 + 안내 줄 · 표는 지금처럼 파일명 · `--coord 폴딩`은 걸림 · 대화형은 물음(Enter = 수락)",
+     _d1 == (None, "없음") and "문서 좌표 — 없음 (산문 — 파일명 제안 '폴딩'는 걸지 않는다 · 공정 문서면 --coord 폴딩)" in _b227.getvalue()
+     and _d2 == ("폴딩", "파일명") and _d3[0] == "폴딩" and _d4 == ("폴딩", "사람"), f"{_d1} · {_d2} · {_d3} · {_d4}")
+_nd = TG.closed_list("process")
+_pc = [{"section": "덱 > 인스펙션 결과", "process_ref": "인스펙션", "meta": {"slide": 1}},          # 덱이 정한 인스펙션 쪽
+       {"section": "덱 > 비교", "process_ref": ["폴딩", "인스펙션"], "meta": {"slide": 2}},       # 둘 다 쪽
+       {"section": "덱 > 인증", "process_ref": [], "meta": {"slide": 3}},                       # 공정 없음 쪽
+       {"section": "개요 > 인스펙션 > 측정", "meta": {}},                                       # 덱 밖 구간 — 골격 전체에서
+       {"section": "개요 > 비전 검사", "meta": {}}]                                            # 공유 별칭(노칭 · 스태킹 · 탭용접)
+_dk = {1: {"processes": ["인스펙션"]}, 2: {"processes": ["폴딩", "인스펙션"]}, 3: {"processes": []}}
+_pr = TG.coord_from_section(_pc, nodes=_nd, doc_coord="폴딩", deck=_dk, prose=True)
+_tb = TG.coord_from_section(_pc, nodes=_nd, doc_coord="폴딩", deck=_dk)
+_ps = TG.coord_from_section(_pc[4:], nodes=_nd, doc_coord="스태킹", prose=True)
+_cnt = DC.coord_counts({"chunks": _pr})
+show("B227 ⓑ 좌표 — `--coord 폴딩`이어도 인스펙션 쪽은 인스펙션 · 둘 다 쪽은 둘 · 공정 없음 쪽은 비움(coord_none · 좌표 줄 「비움」) · 덱 밖 구간도 "
+     "골격 전체에서(인스펙션) · 공유 별칭은 문서 좌표 쪽만(스태킹이면 스태킹::비전검사 · 폴딩이면 건너뛰고 문서 좌표) · 표는 공정 없음 쪽도 "
+     "물려받음 · 추출 후보는 그 좌표로만",
+     [p.get("process_ref") for p in _pr] == ["인스펙션", ["폴딩", "인스펙션"], [], "인스펙션", "폴딩"]
+     and [bool(p["meta"].get("coord_none")) for p in _pr] == [False, False, True, False, False] and _cnt.get("비움") == 1
+     and _tb[2]["process_ref"] == "폴딩" and _tb[2]["meta"].get("coord_from_doc") and _ps[0]["process_ref"] == "스태킹::비전검사"
+     and EX227._subtree("인스펙션", _nd) == ["인스펙션", "인스펙션::치수 Vision Unit"],
+     f"산문 {[p.get('process_ref') for p in _pr]} · 표 {[p.get('process_ref') for p in _tb]} · 공유 {_ps[0].get('process_ref')} · "
+     f"후보 {EX227._subtree('인스펙션', _nd)} · {DC.coord_line({'chunks': _pr}).strip()}")
+_r1 = {"kind": "gate", "surface": "cell unloading", "up_name": "폴딩", "candidates": []}
+_r2 = {"kind": "gate", "surface": "dimension vision", "up_name": "폴딩", "candidates": []}
+GJ.judge([_r1, _r2], live=True)
+_near = lambda r: [x["name"] for x in r["skeleton"] if x.get("near")]      # noqa: E731
+_b3 = io.StringIO()
+with contextlib.redirect_stdout(_b3):
+    GT._seek(_r2, "인스펙션")
+    _x2 = GT._target(1, _r2, "치수 Vision Unit")
+    GT._apply(1, _r2, "m", "치수 Vision Unit", "B227시험")
+    _amb = GT._target(1, dict(_r1, found=[]), "비전검사")
+_seek = [ln.strip() for ln in _b3.getvalue().splitlines() if "인스펙션" in ln]
+show("B227 ⓒ 골격 칸 — 위 공정 폴딩인 줄 「cell unloading」 후보에 Unloading Unit · 「dimension vision」 후보에 치수 Vision Unit(낱말) · "
+     "`? 인스펙션` → 경로 · 하위 번호 · `m 치수 Vision Unit` → 연결(별칭 기록) · 이름이 여럿이면 번호 목록 · 판단 기억 열쇠에 후보 판",
+     "Unloading Unit" in _near(_r1) and "치수 Vision Unit" in _near(_r2) and len(_seek) >= 2 and any("치수 Vision Unit" in s for s in _seek)
+     and (_x2 or {}).get("canonical") == "인스펙션::치수 Vision Unit" and "dimension vision" in _alias("인스펙션::치수 Vision Unit")
+     and _amb is None and "여럿" in _b3.getvalue() and GJ.version(_r1["skeleton"]) != GJ.version(GJ.listing("폴딩")),
+     f"후보 {_near(_r1)} · {_near(_r2)} · 찾기 {_seek} · 별칭 {_alias('인스펙션::치수 Vision Unit')} · "
+     f"{[ln.strip() for ln in GT.row_lines(1, _r1) if '추린 후보' in ln][:1]}")
 
 init.init(fresh_=True, all_=True)
 for d in set(_made):
