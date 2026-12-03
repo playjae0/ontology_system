@@ -329,8 +329,9 @@ def _gate_loop(res, doc_id, reparse, ask, layers, coord_in):
             ST.SUSPENDED.add((doc_id, name))
             print(f"   확정 기록을 비켜 둔다 — 시트 '{name}'(c면 새 나무로 덮는다 · q면 그대로)")
         print(f"   힌트(문서 규칙) — 시트 '{name}'를 다시 확인한다(앞 판단 + 문서 힌트 {len(hs)} · 사다리 고침은 뒤 시트에도)")
+        span = _span(val, fr)
         u0 = gateway.usage_total()
-        ST.reask(doc_id, name, fr.get("labels") or [], (res.envelope or {}).get("source_path"), hints=hs,
+        ST.reask(doc_id, name, fr.get("labels") or [], (res.envelope or {}).get("source_path"), hints=hs, span=span,
                  # 앞 판단 전체 — 고침 목록 · 고친 나무 · 이해한 규칙 (B130 ⑤ — 확정한 시트를 다시 열어도 앞 고침이 빠지지 않는다)
                  prev={"answers": (fr.get("answer") or {}).get("answers") or [],
                        "edits": (fr.get("answer") or {}).get("edits") or [], "headings": fr.get("headings") or [],
@@ -339,3 +340,18 @@ def _gate_loop(res, doc_id, reparse, ask, layers, coord_in):
                                      "doc_coord": (res.envelope or {}).get("doc_coord"), "frames": frames})
         res = reparse()
         _screen.say(f"   다시 확인 끝 — {_screen.usage_line(u0)}", "aux")     # 다시 확인 한 번의 사용량 · 누계 (B139 ⑤)
+
+
+def _span(hint, fr):
+    """힌트의 행 구간(B225 ④) — `R<n>`이 있으면 가장 앞 ~ 가장 뒤 행 · 화면 한 줄(줄 수 · 입력 약 토큰 — 바이트 ÷ 3) · 없으면 None(시트 전체)."""
+    import json
+    import re
+    from core.build import ladder as LA
+    rows = [int(x) for x in re.findall(r"R(\d+)", hint or "")]
+    if not rows:
+        return None
+    span = (min(rows), max(rows))
+    v = LA.span_view(fr.get("labels") or [], {"headings": fr.get("headings") or [], "needs": fr.get("needs") or []}, span)
+    print(f"   힌트 — R{span[0]}~R{span[1]} 구간만 다시(줄 {max(0, len(v) - 1)} · "
+          f"입력 약 {len(json.dumps(v, ensure_ascii=False).encode('utf-8')) // 3:,}토큰)")
+    return span

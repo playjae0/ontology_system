@@ -22,8 +22,9 @@ def _top(p, frame_row):
     return p in (None, frame_row)
 
 
-def apply(st, labs, fixes=None, frame_row=0):
-    """구조 `st`에 두 규칙 — 같은 구조면 그대로(바뀐 것이 없으면 같은 객체)."""
+def apply(st, labs, fixes=None, frame_row=0, keep=()):
+    """구조 `st`에 두 규칙 — 같은 구조면 그대로(바뀐 것이 없으면 같은 객체) · `keep`(LLM 나무 · 확정 · 사람 고침의 줄)은 바꾸지 않고
+    판단 필요 한 줄만 (B225 ②)."""
     if not st or not st.get("headings"):
         return st
     fixed = {int(k) if str(k).lstrip("-").isdigit() else k for k in (fixes or {})}
@@ -35,10 +36,11 @@ def apply(st, labs, fixes=None, frame_row=0):
     if not body:                                   # 본문 줄이 하나도 없는 프레임(B132) — 그대로
         return st
     needs = [dict(n) for n in st.get("needs") or []]
-    changed = _siblings(heads, order, sig, fixed, frame_row, needs)
-    changed = _lists(heads, order, sig, fixed, frame_row, needs) or changed
+    n0, hold = len(needs), set(keep) - fixed
+    changed = _siblings(heads, order, sig, fixed | hold, frame_row, needs)
+    changed = _lists(heads, order, sig, fixed, frame_row, needs, hold) or changed
     if not changed:
-        return st
+        return {**st, "needs": needs} if hold and len(needs) > n0 else st
     pos = {r: i for i, r in enumerate(order)}
     return {**st, "headings": sorted(heads.values(), key=lambda h: pos.get(h["row"], -1)), "needs": needs}
 
@@ -98,7 +100,7 @@ def _siblings(heads, order, sig, fixed, frame_row, needs):
     return changed
 
 
-def _lists(heads, order, sig, fixed, frame_row, needs):
+def _lists(heads, order, sig, fixed, frame_row, needs, keep=frozenset()):
     """본문 목록 — 같은 부모 · 같은 꼴의 자식 없는 제목이 사이에 본문 없이 셋 이상 이어지면 위 제목의 본문으로."""
     kids = _children(heads)
     runs, cur = [], []
@@ -123,6 +125,9 @@ def _lists(heads, order, sig, fixed, frame_row, needs):
         p = heads[run[0]].get("parent")
         if (len(run) < LIST_MIN or _top(p, frame_row) or not sig.get(run[0])
                 or any(r in kids or r in fixed for r in run)):
+            continue
+        if any(r in keep for r in run):            # 정한 나무 — 그대로 · 판단 필요 한 줄
+            needs.append({"row": run[0], "kind": "ⓒ", "tag": TAG_LIST, "why": f"판단 필요 — 목록: 본문으로 볼 만한 {len(run)}줄 — 정한 나무 그대로"})
             continue
         for r in run:
             heads.pop(r)

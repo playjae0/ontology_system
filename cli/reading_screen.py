@@ -25,21 +25,21 @@ def _state(e):
         return "지움(사람)"
     if e.get("skipped"):
         return f"건너뜀 — {e['skipped']}"
-    s = ("재사용" if e.get("reused") else "부름") + f" · {e.get('source') or '—'}"
+    s = ("재사용" if e.get("reused") else "부름") + f" · {e.get('source') or '—'}" + (" · 옛 판 — 언급 대상 없음" if e.get("old") else "")
     return s + (f" · 힌트 「{e['hint'][:20]}」" if e.get("hint") else "") + (" · 실패" if e.get("failed") else "")
 
 
 def print_table(env):
     """판독 표 — 쪽마다 한 줄(봉투의 판독 블록 그대로)."""
     t = _screen.Table([("번호", 4, True), ("슬라이드", 8, True), ("쪽 요약", 40, False), ("그림", 4, True), ("관계", 4, True),
-                       ("버림", 4, True), ("상태", 26, False)], flex=2, keep=(6,))
+                       ("대상", 4, True), ("버림", 4, True), ("상태", 26, False)], flex=2, keep=(7,))
     for e in RM.pages(env):
         t.row([e["page"], e.get("slide") or "", RM.short(e), len(e.get("figures") or []), len(e.get("relations") or []),
-               sum((e.get("dropped") or {}).values()), _state(e)],
-              [None, "aux", None, None, None, "warn" if e.get("dropped") else "aux",
+               len(e.get("objects") or []), sum((e.get("dropped") or {}).values()), _state(e)],
+              [None, "aux", None, None, None, None, "warn" if e.get("dropped") else "aux",
                "warn" if e.get("deleted") or e.get("failed") else "aux"])
     t.end()
-    print("   쪽 요약 — 판독이 낸 2~3문장의 앞부분(근거 상자 id는 md) · 전문은 export/split_<doc_id>.md의 [판독] · "
+    print("   쪽 요약 — 판독이 낸 요약의 앞부분(근거 상자 id는 md) · 전문은 export/split_<doc_id>.md의 [판독] · "
           "추출 · 그래프는 판독을 쓰지 않는다(메타 — 나란히 보는 자리)")
 
 

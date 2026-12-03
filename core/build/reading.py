@@ -56,8 +56,13 @@ SCHEMA = {
             "required": ["from", "to", "relation"], "additionalProperties": False}},
         "summary": {"type": "array", "items": {
             "type": "object", "properties": {"text": {"type": "string"}, "boxes": {"type": "array", "items": {"type": "string"}}},
-            "required": ["text", "boxes"], "additionalProperties": False}}},
-    "required": ["figures", "relations", "summary"], "additionalProperties": False,
+            "required": ["text", "boxes"], "additionalProperties": False}},
+        "objects": {"type": "array", "items": {                     # 언급 대상(B226 ①)
+            "type": "object", "properties": {"text": {"type": "string"}, "what": {"type": "string"},
+                                             "parts": {"type": "array", "items": {"type": "string"}},
+                                             "boxes": {"type": "array", "items": {"type": "string"}}},
+            "required": ["text", "what", "parts", "boxes"], "additionalProperties": False}}},
+    "required": ["figures", "relations", "summary", "objects"], "additionalProperties": False,
 }
 
 
@@ -81,7 +86,8 @@ def key():
 
 
 def check(doc_id, inp, ans, text=""):
-    """검사(결정적) — `{figures, relations, summary, dropped: {칸: 수}}` · 어긋난 칸만 버린다(결함 로그)."""
+    """검사(결정적) — `{figures, relations, summary, objects?, dropped: {칸: 수}}` · 어긋난 칸만 버린다(결함 로그) · `objects`는 답에
+    그 칸이 있을 때만(옛 판 답 · 칸 없는 mock은 바이트 그대로 — B226)."""
     ids = {b["id"] for b in inp.get("boxes") or []}
     drop = {}
     page, whole = inp.get("page"), norm(text or "")
@@ -130,7 +136,17 @@ def check(doc_id, inp, ans, text=""):
             summ.append({"text": t, "boxes": bs})
         else:
             bad("요약", f"'{t[:40]}' — 근거 상자가 없다")
-    return {"figures": figs, "relations": rels, "summary": summ, "dropped": drop}
+    seen = whole + " " + " ".join(norm(x) for f in figs for x in f["labels"])      # 쪽 글 + 그림 속 글자
+    objs = []
+    for o in (ans or {}).get("objects") or []:                 # 언급 대상 — 표기는 원문 그대로 · 근거 상자 하나 이상 (B226 ①)
+        t, bs = str((o or {}).get("text") or "").strip(), [b for b in (o or {}).get("boxes") or [] if b in ids]
+        if not t or norm(t) not in seen or not bs:
+            bad("대상", f"'{t[:40]}' — " + ("원문에 없는 표기" if t and bs else "근거 상자가 없다" if t else "표기가 비었다"))
+            continue
+        objs.append({"text": t, "what": str(o.get("what") or "").strip() or None, "boxes": bs,
+                     "parts": [str(x).strip() for x in o.get("parts") or [] if str(x).strip()]})
+    return {"figures": figs, "relations": rels, "summary": summ,
+            **({"objects": objs} if "objects" in (ans or {}) else {}), "dropped": drop}
 
 
 # ---------------------------------------------------------------- 실호출 · mock

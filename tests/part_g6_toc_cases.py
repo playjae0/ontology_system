@@ -138,10 +138,12 @@ LADDER = {"levels": [{"sigs": [s["sigs"][0]], "role": None, "category": None, "r
 
 
 def _llm(body):
-    """가짜 ⑪ — 사다리는 바른 사다리 · 시트 확인은 행 나무 「1) 2)는 15)의 하위 목록」(같은 답을 거듭 — 힌트 회차는 바뀐 것 없음)."""
+    """가짜 ⑪ — 사다리는 바른 사다리 · 시트 확인은 나무 전부 「1) 2)는 15)의 하위 목록 · (1)은 2) 아래」(같은 답을 거듭 — 힌트 회차는
+    바뀐 것 없음 · B225 ① 나무는 제목 줄 전부)."""
     if body.get("task") == "ladder":
         return LADDER
-    return {"answers": [], "edits": [], "rules": [], "tree": [{"row": 4, "parent": 3, "why": "1) 2)는 15)의 하위 목록"}],
+    return {"answers": [], "edits": [], "rules": [], "tree": [{"row": r, "parent": p, "cut": False, "why": "1) 2)는 15)의 하위 목록"}
+                                                           for r, p in ((1, None), (2, 1), (3, 1), (4, 3), (5, 3), (6, 5), (7, 1))],
             "hint_status": [{"hint": i + 1, "kind": "행", "edits": [], "rules": [], "upper": ["tree"], "why": None}
                             for i in range(len(body.get("hints") or []))]}
 
@@ -166,13 +168,14 @@ with Live(by={"structure": _llm}):
     _r0 = _parse()
 _fr = _r0.report["structure"]["프레임"][F]
 _par = {h["row"]: h.get("parent") for h in _fr["headings"]}
+_d0 = {h["row"]: h.get("parent") for h in _fr["toc0"]}        # 코드 초안(B225 ① — 최종 나무는 답의 나무 · 초안은 단서)
 _ck = [b for p_, b in CALLS if p_ == "structure" and b.get("task") == "check"]
 _c3 = next((c for c in split_report.chunks_of(_r0.envelope, F) if LONG in c["text"]), {})
-show("B222 ⓑ 옆 칸에 긴 설명이 붙은 15)도 목록 항목(제목 · 부모 1. — 길이는 번호가 든 칸) · 그 청크 글은 행 이음 그대로 · "
+show("B222 ⓑ 초안 — 옆 칸에 긴 설명이 붙은 15)도 목록 항목(제목 · 부모 1. — 길이는 번호가 든 칸) · 그 청크 글은 행 이음 그대로 · "
      "닫힌 15) 뒤 16)도 부모 1.",
-     _par.get(3) == 1 and _par.get(7) == 1 and f"15) 짧다 | {LONG}" in _c3.get("text", ""),
-     f"부모 {_par} · 청크 {len(_c3.get('text', ''))}자")
-_need = {n["row"]: n["why"] for n in _fr["needs"]}
+     _d0.get(3) == 1 and _d0.get(7) == 1 and f"15) 짧다 | {LONG}" in _c3.get("text", ""),
+     f"초안 부모 {_d0} · 청크 {len(_c3.get('text', ''))}자")
+_need = {n["row"]: n["why"] for n in (_ck[0].get("needs") if _ck else [])}    # LLM 입력의 판단 필요(답은 나무 — B225 ①)
 _lab8 = {f: _labs(f, rs) for f, rs in CASES[8][1].items()}
 _n8 = {n["row"]: n["why"] for n in PL.apply(_lab8["갑"], RIGHT, PL.doc_counts(_lab8))["needs"]}
 _view = "\n".join(_ck[0].get("view") or []) if _ck else ""
@@ -181,7 +184,7 @@ show("B222 ⓒ 판단 필요 — 같은 열 다시 시작(「바로 위 R3의 �
      "바로 위 R3의 하위 목록인가 · 같은 단 새 목록인가" in _need.get(4, "") and "다른 시트는 반대 — 1) 아래 가." in _n8.get(3, "")
      and all(m in _view for m in ("↳이어짐 R3", "↳첫 서수 — R5 아래", "?ⓒ ↳사다리 순서")),
      f"R4 {_need.get(4)} · ⑧ {_n8.get(3)} · 보기 {[ln for ln in _view.splitlines() if '↳' in ln][:4]}")
-show("B222 ⓓ 행 나무 — 답의 tree(「R4 부모 R3」)가 목록째(1) 2)) · 자손째((1)) 옮긴다 · 깊이 제한 없음",
+show("B225 ① 나무 — 답의 tree(제목 줄 전부)가 최종 나무(1) 2) → 15) 아래 · (1) → 2) 아래) · 깊이 제한 없음",
      (_par.get(4), _par.get(5), _par.get(6)) == (3, 3, 5), f"부모 {_par}")
 _it = iter(["15)는 14)와 같은 목록", "R4 같은 단 R2", "R4 같은 단 R2", "R3 꼴 부모 R1", "q"])
 _ask0, _screen.ask = _screen.ask, lambda prompt: next(_it)

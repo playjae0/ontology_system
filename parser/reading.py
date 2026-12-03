@@ -81,6 +81,20 @@ def _key(inp, cap, imgs, base, hint):
                                       "hint": hint, **base}, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()[:16]
 
 
+def _reusable(k, key, inp, cap, imgs, base, hint):
+    """보존분 재사용 — `(답 또는 None, 옛 판인가)` · 열쇠가 같으면 그 답 · **지시문 판만 다르면**(나머지 열쇠 같음 · `다시` 아님) 옛 답을
+    그대로(B226 ③ — 판을 올려도 판독을 다시 사지 않는다 · 「옛 판」 표지)."""
+    a = k.get("answer")
+    if not a or not k.get("key"):
+        return None, False
+    if k["key"] == key:
+        return a, False
+    pv = a.get("prompt_version")
+    if hint is None and pv and pv != base.get("prompt_version") and k["key"] == _key(inp, cap, imgs, {**base, "prompt_version": pv}, hint):
+        return a, True
+    return None, False
+
+
 def _summary_text(ans):
     return " ".join(s.get("text") or "" for s in (ans or {}).get("summary") or []) or None
 
@@ -139,7 +153,7 @@ def _plan(rows, kept, caps, images, base, bare):
         inp, im = _input(r, prev), _images(r, images)
         k = kept.get(str(page)) or {}
         summ[page] = _summary_text(k.get("answer"))
-        if r["prev_page"] not in called and k.get("key") == _key(inp, caps.get(page), im, base, hint) and k.get("answer"):
+        if r["prev_page"] not in called and _reusable(k, _key(inp, caps.get(page), im, base, hint), inp, caps.get(page), im, base, hint)[0]:
             n["재사용"] += 1
             continue
         n["부름"] += 1
@@ -188,8 +202,9 @@ def hook(ask, doc_id, path, raw, deck_tally=None, *, kept=None, made=None, tally
         hint = r["fix"].get("hint") if r["fix"].get("action") == AGAIN else None
         inp, im = _input(r, summ.get(r["prev_page"]) if r["prev_page"] else None), _images(r, images)
         key, k = _key(inp, caps.get(pg["page"]), im, base, hint), kept.get(str(pg["page"])) or {}
-        if k.get("key") == key and k.get("answer"):
-            ans, reused = k["answer"], True
+        ans, old = _reusable(k, key, inp, caps.get(pg["page"]), im, base, hint)
+        if ans:
+            reused = True
             if callable(getattr(ask, "drift", None)):
                 ask.drift(ans)
         else:
@@ -205,9 +220,11 @@ def hook(ask, doc_id, path, raw, deck_tally=None, *, kept=None, made=None, tally
         n["버림"] += sum((ans.get("dropped") or {}).values())
         summ[pg["page"]] = _summary_text(ans)
         cref = ask.capture_ref(doc_id, pg["page"]) if caps.get(pg["page"]) and callable(getattr(ask, "capture_ref", None)) else None
-        out.append({**e, "source": ans.get("source"), "reused": reused, **({"capture": cref} if cref else {}),
+        out.append({**e, "source": ans.get("source"), "reused": reused, **({"old": ans.get("prompt_version")} if reused and old else {}),
+                    **({"capture": cref} if cref else {}),
                     **({"images": sel[pg["page"]]["images"]} if sel[pg["page"]]["images"] else {}),
                     **{f: ans.get(f) or [] for f in ("figures", "relations", "summary")},
+                    **({"objects": ans["objects"]} if "objects" in ans else {}),
                     "dropped": dict(ans.get("dropped") or {}),
                     **({"failed": ans["failed"]} if ans.get("failed") else {}),
                     **({"hint": hint, "fixed": AGAIN} if hint else {})})

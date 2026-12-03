@@ -101,9 +101,10 @@ def _tree(heads):
     return sorted((h["row"], h.get("parent"), h.get("role"), h.get("name")) for h in heads or [])
 
 
-def _settle(doc_id, frame, labs, d, built, st, out, hints, before, replay=False):
+def _settle(doc_id, frame, labs, d, built, st, out, hints, before, replay=False, span=None, prior=None):
     """시트 확인 답 → 검사 · 적용 → 구조(B222 ③ — 처음 답 · 다시 묻기가 같은 함수) · `before`(앞 나무)가 있고 적용한 나무가 같으면
-    `same` — 힌트 처리 줄은 바뀐 것 없음."""
+    `same` — 힌트 처리 줄은 바뀐 것 없음 · 답에 `tree`가 있으면 **그 나무가 제목 전부**(B225 ① — 초안은 단서 · `span`이면 그 구간만
+    `prior`(앞 나무) 위에 바꾸고 답의 `tree`를 시트 전부로 고쳐 싣는다 — 재생이 같은 나무)."""
     from core.build import ladder as LA
     from core.build import structure_edit as SE
     from parser import ladder as PL
@@ -125,13 +126,24 @@ def _settle(doc_id, frame, labs, d, built, st, out, hints, before, replay=False)
         asked, built = built["needs"], PL.apply(labs, ladder, d["counts"])
         now = {n["row"] for n in built["needs"]}
         built["needs"] += [n for n in asked if n.get("rows") and n["row"] not in now]   # 물은 같은 꼴 묶음은 답과 함께 남는다
-    edits, missing, stray = LA.answers_to_edits(doc_id, frame, built["headings"], [] if out.get("as_draft") else built["needs"],
-                                                out.get("answers"))      # 「초안 그대로」 — 판단 필요는 코드 자리 그대로 (B218 ②)
-    up, ubad = LA.upper_edits(labs, built["headings"], out)              # 머리 · 무시 · 상위 절 · 나눔 (B218 ②)
-    tr, tbad = LA.row_tree_edits(labs, built["headings"], out)               # 행 나무 (B222 ③)
-    heads, joins, took, bad = SE.apply_edits(doc_id, frame, labs, built["headings"],
-                                             {"edits": up + tr + edits + list(out.get("edits") or []), "headings": []})
+    tree = [x for x in out.get("tree") or [] if isinstance(x, dict)]
+    if tree:                                            # LLM이 나무를 정한다 — 판단 필요 답 · 행 고침 대신 (B225 ①)
+        base, tbad = LA.tree_heads(labs, prior if span and prior else built["headings"], tree, span)
+        edits, missing, stray = [], [], []
+    else:
+        edits, missing, stray = LA.answers_to_edits(doc_id, frame, built["headings"], [] if out.get("as_draft") else built["needs"],
+                                                    out.get("answers"))      # 「초안 그대로」 — 판단 필요는 코드 자리 그대로 (B218 ②)
+        base, tbad = built["headings"], []
+    up, ubad = LA.upper_edits(labs, base, out)              # 머리 · 무시 · 상위 절 · 나눔 (B218 ②)
+    heads, joins, took, bad = SE.apply_edits(doc_id, frame, labs, base,
+                                             {"edits": up + edits + list(out.get("edits") or []), "headings": []})
     bad = ubad + tbad + bad
+    if tree:                                            # 판단 필요는 검사에 걸린 줄만(앞 자리 그대로) — 초안의 물음은 나무가 답했다
+        built["needs"] = [{"row": b["row"], "kind": "ⓒ", "tag": "나무 버림", "why": f"LLM 나무 버림 — {b['버림']}"}
+                                           for b in tbad if isinstance(b.get("row"), int)]
+    if tree and span:                                   # 구간 답 — 재생이 같은 나무를 세우게 시트 전부의 나무로
+        out = {**out, "tree": [{"row": h["row"], "parent": h.get("parent"), "cut": bool(h.get("cut")), "why": "구간 합침"}
+                               for h in heads if h["row"] != 0]}
     same = before is not None and _tree(heads) == _tree(before)
     if hints:                                           # 힌트마다 처리 줄 — 적용 결과로 (B216 ② · 바뀐 것 없음 B222 ③)
         out = {**out, "hint_status": LA.hint_lines(hints, out, conv, took, bad, mine, rbad, same)}
@@ -160,7 +172,7 @@ def structurer():
                         "usage": {"calls": 0, "prompt": 0, "completion": 0, "total": 0}}
         return DOCL[doc_id]
 
-    def fn(doc_id, frame, labs, ctx=None, hints=None, prev=None, mode=None, answer=None, replay=False):
+    def fn(doc_id, frame, labs, ctx=None, hints=None, prev=None, mode=None, answer=None, replay=False, span=None):
         from core.build import ladder as LA
         from parser import ladder as PL
         if hints is None:
@@ -179,7 +191,7 @@ def structurer():
             return {**st, "doc_hints": list(hints or [])}
         failed = None
         u0 = gateway.usage_total()
-        once = (lambda why: LA.ask_check(frame, labs, built, ladder, ctx, hints, prev, why)) if live else \
+        once = (lambda why: LA.ask_check(frame, labs, built, ladder, ctx, hints, prev, why, span)) if live else \
             (lambda _why: LA.hint_check(doc_id, frame, labs, built["headings"], built["needs"]))
 
         redo = []
@@ -215,7 +227,8 @@ def structurer():
             st["source"] = "hint"
         st["usage"] = {**LA.spent(u0), "calls": st["calls"]}      # 시트 확인 갈래의 사용량 (B137 ⑦)
         before = (prev or {}).get("headings") if hints and not replay and not failed else None
-        res = _settle(doc_id, frame, labs, d, built, st, out, hints, before, replay)
+        prior = (prev or {}).get("headings")
+        res = _settle(doc_id, frame, labs, d, built, st, out, hints, before, replay, span, prior)
         if res.pop("same") and not redo:                      # 답이 나무를 바꾸지 않았다 — 힌트를 「못 함」으로 보고 한 번 다시(B222 ③ · 다시 묻기는 한 번)
             store.append_defect(f"{doc_id}: 시트 확인 — 답을 적용한 나무가 앞과 같다(시트 '{frame}') → 한 번 다시 묻는다")
             st["calls"] += int(live)
@@ -224,7 +237,8 @@ def structurer():
             except gateway.GatewayError:
                 again = None
             if again is not None:
-                res = _settle(doc_id, frame, labs, d, PL.apply(labs, ladder_now(doc_id), d["counts"]), st, again, hints, before)
+                res = _settle(doc_id, frame, labs, d, PL.apply(labs, ladder_now(doc_id), d["counts"]), st, again, hints, before,
+                              span=span, prior=prior)
                 res.pop("same")
             st["usage"] = {**LA.spent(u0), "calls": st["calls"]}
             res["usage"] = st["usage"]
@@ -342,13 +356,13 @@ def confirm(doc_id, frame, st, hints=None):
     store.atomic_write_bytes(p, (json.dumps(d, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
 
 
-def reask(doc_id, frame, labs, src_path, *, hints=None, prev=None, mode=None, ctx=None, answer=None, replay=False):
+def reask(doc_id, frame, labs, src_path, *, hints=None, prev=None, mode=None, ctx=None, answer=None, replay=False, span=None):
     """구조 확인의 고리(B126 ③) — 그 시트를 같은 방식(또는 `mode`)으로 다시 부르고(앞 출력 + 힌트 전부) 구조 보존분의 그 시트
     자리에 둔다 → 다시 파싱이 그것을 쓴다(LLM 0). 돌려주는 것은 새 구조 또는 None."""
     from parser import struct_map
     from parser.struct_rule import labels_hash
     fn = structurer()
-    st = fn(doc_id, frame, labs, ctx=ctx, hints=hints, prev=prev, mode=mode, answer=answer, replay=replay)
+    st = fn(doc_id, frame, labs, ctx=ctx, hints=hints, prev=prev, mode=mode, answer=answer, replay=replay, span=span)
     if not st or st.get("skip"):
         return st
     src = struct_map.source_hash(src_path)

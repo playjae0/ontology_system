@@ -3,11 +3,11 @@
  "suites": {
   "test_g1_g2": {
    "n": 86,
-   "secs": 4
+   "secs": 7
   },
   "test_places": {
    "n": 32,
-   "secs": 8
+   "secs": 11
   },
   "test_g3": {
    "n": 77,
@@ -15,63 +15,63 @@
   },
   "test_query": {
    "n": 128,
-   "secs": 14
+   "secs": 16
   },
   "test_ops": {
    "n": 85,
-   "secs": 5
+   "secs": 7
   },
   "test_intake": {
    "n": 104,
-   "secs": 21
+   "secs": 25
   },
   "test_ingest_view": {
    "n": 80,
-   "secs": 36
+   "secs": 48
   },
   "test_coord": {
    "n": 98,
-   "secs": 15
+   "secs": 19
   },
   "test_catalog": {
    "n": 104,
-   "secs": 33
+   "secs": 42
   },
   "test_safety": {
    "n": 36,
-   "secs": 59
+   "secs": 78
   },
   "test_judge": {
    "n": 112,
-   "secs": 24
+   "secs": 32
   },
   "test_build": {
    "n": 84,
-   "secs": 27
+   "secs": 31
   },
   "test_rebuild": {
    "n": 52,
-   "secs": 26
+   "secs": 31
   },
   "test_g6_rehearsal": {
    "n": 18,
-   "secs": 6
+   "secs": 8
   },
   "test_structure": {
-   "n": 153,
-   "secs": 25
+   "n": 160,
+   "secs": 34
   },
   "test_g6_capture": {
    "n": 12,
-   "secs": 25
+   "secs": 29
   },
   "test_g6_close": {
    "n": 41,
-   "secs": 41
+   "secs": 53
   },
   "test_contract": {
    "n": 76,
-   "secs": 15
+   "secs": 19
   },
   "test_p1_core6": {
    "n": 44,
@@ -87,19 +87,19 @@
   },
   "test_p1_form": {
    "n": 35,
-   "secs": 5
+   "secs": 3
   },
   "test_p1_media": {
    "n": 23,
-   "secs": 5
+   "secs": 8
   },
   "test_p2": {
    "n": 69,
-   "secs": 7
+   "secs": 8
   },
   "test_p3_register": {
    "n": 113,
-   "secs": 31
+   "secs": 40
   },
   "test_p3_prompt": {
    "n": 60,
@@ -107,7 +107,7 @@
   },
   "test_p3_gate": {
    "n": 79,
-   "secs": 6
+   "secs": 4
   },
   "test_p3_view": {
    "n": 32,
@@ -115,7 +115,7 @@
   },
   "test_p3_recover": {
    "n": 38,
-   "secs": 1
+   "secs": 2
   },
   "test_p3_screen": {
    "n": 52,
@@ -123,15 +123,15 @@
   },
   "test_p3_ledger": {
    "n": 46,
-   "secs": 3
+   "secs": 4
   },
   "test_p3_flow": {
    "n": 69,
-   "secs": 10
+   "secs": 13
   },
   "test_2a_gateway": {
    "n": 78,
-   "secs": 10
+   "secs": 12
   },
   "test_viewer": {
    "n": 62,
@@ -143,7 +143,7 @@
   },
   "test_site": {
    "n": 56,
-   "secs": 23
+   "secs": 26
   }
  },
  "log": [
@@ -1401,6 +1401,22 @@
    "suite": "test_intake",
    "from": 100,
    "to": 104,
+   "why": ""
+  },
+  {
+   "at": "2026-12-03",
+   "head": "70f0c74",
+   "suite": "test_structure",
+   "from": 153,
+   "to": 157,
+   "why": ""
+  },
+  {
+   "at": "2026-12-03",
+   "head": "6668c8a",
+   "suite": "test_structure",
+   "from": 157,
+   "to": 160,
    "why": ""
   }
  ]

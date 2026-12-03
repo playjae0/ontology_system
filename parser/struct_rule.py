@@ -53,6 +53,9 @@ def frame_chunks(name, lines, rows, locator, sep, base_meta, *, structure_fn=Non
     joins = [j for j in (st or {}).get("joins") or [] if not j.get("what")]
     parts = [j for j in (st or {}).get("joins") or [] if j.get("what") == "나눔"]
     rows0 = rows
+    cut = {h["row"] for h in (st or {}).get("headings") or [] if h.get("cut") and h["row"] != FRAME_ROW} if info else set()
+    if cut:                                         # 절이 청크다(LLM `cut` — B225 ③) — 경계는 절 제목 앞만 · 다른 제목은 절 안의 글
+        rows = [{**r, "level": 1 if r["row"] in cut else 3} if r.get("heading") else r for r in rows]
     if joins and info:
         rows = _demote_joins(rows, joins)            # 붙임 구간 안쪽 제목은 자르는 자리가 아니다 (B126 ②)
     frame_info = _chain_item(info[FRAME_ROW], name) if info.get(FRAME_ROW) else None
@@ -73,12 +76,13 @@ def frame_chunks(name, lines, rows, locator, sep, base_meta, *, structure_fn=Non
         }]
     smap = {"rows": rows}
     stats = struct_map.level_stats(smap, lines)
-    pick, reason, oor = struct_map.choose_level(stats)              # 목차 위의 크기 구간(B118 — B132 ⑥ 그대로)
+    pick, reason, oor = (1, "절(LLM)", False) if cut else struct_map.choose_level(stats)   # 목차 위의 크기 구간(B118 — B132 ⑥ 그대로)
     smap.update({"레벨_분포": stats, "분할_레벨": pick,
                  "분할_레벨_사유": reason, "분할_레벨_구간밖": oor})
     text_of = dict(lines)
     out = []
     keep = {n for j in joins for n, _t in lines if j["from_row"] <= n <= j["to_row"]} if joins else None
+    keep = {n for n, _t in lines} if cut else keep      # 절은 붙임처럼 — 권장값의 n배까지 한 청크 · 넘으면 형제 줄 앞에서
     # 사람 붙임(구조 확인의 명령 — B216 ①)은 그 범위가 한 청크 — 범위 첫 줄과 끝 다음 줄에서 자른다
     cuts = {r for j in joins if j.get("by") for r in (j["from_row"], next((n for n, _t in lines if n > j["to_row"]), None))}
     cuts |= {r for j in parts for r in [j["from_row"], next((n for n, _t in lines if n > j["to_row"]), None)]
@@ -242,9 +246,10 @@ def apply_fixes(st, fixes, labs, edit=None):
     return st
 
 
-def contiguous(st, labs):
+def contiguous(st, labs, lock=()):
     """구조의 부모를 **제목 범위 연속**으로(`toc.contiguous` — 위에서 아래로 한 번) · 이미 닫힌 제목을 부모로 받은 줄은 열린 더미가
-    정한 부모로 서고 판단 필요 한 줄(「연속」)을 단다 — 구조 확인 md · 화면 · 청크 경로(`toc_chains`) · 단(`structure_rows`)이 같은 부모를 본다."""
+    정한 부모로 서고 판단 필요 한 줄(「연속」)을 단다 — 구조 확인 md · 화면 · 청크 경로(`toc_chains`) · 단(`structure_rows`)이 같은 부모를 본다 ·
+    `lock`(LLM 나무 · 사람 고침 · 확정의 줄)은 부모를 바꾸지 않고 판단 필요 한 줄만 (B225 ②)."""
     if not st or not st.get("headings"):
         return st
     order = {x["row"]: i for i, x in enumerate(labs)}
@@ -253,11 +258,13 @@ def contiguous(st, labs):
     if not closed:
         return st
     for h in heads:
-        h["parent"] = fixed[h["row"]]
+        h["parent"] = h.get("parent") if h["row"] in lock else fixed[h["row"]]
     needs = [dict(n) for n in st.get("needs") or []]
     at = {n.get("row"): n for n in needs}
     for r, p, q in closed:
-        why = f"연속: {r}행의 부모 {p}행은 이미 닫혔다 — 열린 제목 {f'{q}행' if q is not None else '맨 위'} 아래에 섰다"
+        q = f"{q}행" if q is not None else "맨 위"
+        why = (f"연속: {r}행의 부모 {p}행은 이미 닫혔다 — 정한 나무 그대로(연속이면 {q} 아래)" if r in lock else
+               f"연속: {r}행의 부모 {p}행은 이미 닫혔다 — 열린 제목 {q} 아래에 섰다")
         if r in at:
             at[r]["why"] = f"{at[r].get('why') or ''} · {why}"
         else:
@@ -391,12 +398,12 @@ def structure_hook(ask, doc_id, *, kept=None, made=None, tally=None, fixes=None,
         now = ask.ladder_of(doc_id) if callable(getattr(ask, "ladder_of", None)) else None
         asked = False                                         # 이 실행이 부른 판정인가 — 사용량 줄은 그때만 (B137 ⑦)
         by = BY_ASKED                                         # 판단 길 — 구조 블록이 싣는다 (B146 ①)
-        if conf and conf.get("labels") == h:
+        old = bool(conf and conf.get("labels") == h and conf.get("toc") != toc.TOC_VERSION)   # 판이 다른 확정 — 다시 판단 (B225 ⑤)
+        if old:
+            tally.setdefault("옛 목차 판", []).append(frame)
+        if conf and conf.get("labels") == h and not old:
             tally["확정"] = tally.get("확정", 0) + 1
-            old = conf.get("toc") != toc.TOC_VERSION          # 목차 판이 다른 확정 — 최종 나무 그대로 재생 · 표지만 (B222 ④)
-            if old:
-                tally.setdefault("옛 목차 판", []).append(frame)
-            st = {**conf, "source": "confirmed", "calls": 0, "confirmed": True, "ladder_source": "확정", "old_toc": old}
+            st = {**conf, "source": "confirmed", "calls": 0, "confirmed": True, "ladder_source": "확정"}
             by = BY_CONFIRMED
         elif (hit and hit.get("labels") == h and hit.get("key") == key
               and (hit.get("doc_hints") or []) == doc_hints and hit.get("ladder") == now):   # 사다리 · 문서 힌트가 바뀌면 다시
@@ -415,9 +422,13 @@ def structure_hook(ask, doc_id, *, kept=None, made=None, tally=None, fixes=None,
                     made[frame] = st
         st = apply_fixes(st, fixes.get(frame), labs, edit=(lambda hs, js, vs: ask.edit(doc_id, frame, labs, hs, js, vs))
                          if callable(getattr(ask, "edit", None)) else None)
-        st = contiguous(st, labs)                             # 제목 범위는 연속이다 — 받은 구조 · 고침 · 확정 전부 한 자리(B195 ①)
+        lock = {x["row"] for x in labs} if st and (st.get("answer") or {}).get("tree") else set()   # 확정 재생도 답의 나무로
+        lock |= {int(k) for k in fixes.get(frame) or {} if str(k).lstrip("-").isdigit()}   # 정한 줄은 규칙이 덮지 않는다 (B225 ②)
+        st = contiguous(st, labs, lock)                       # 제목 범위는 연속이다 — 받은 구조 · 고침 · 확정 전부 한 자리(B195 ①)
         from parser import struct_lists
-        st = struct_lists.apply(st, labs, fixes.get(frame), FRAME_ROW)   # 형제 꼴 일관성 → 본문 목록(B197 ⑤ · 같은 자리)
+        st = struct_lists.apply(st, labs, fixes.get(frame), FRAME_ROW, keep=lock)   # 형제 꼴 일관성 → 본문 목록(B197 ⑤ · 같은 자리)
+        if st is not None and old:
+            st = {**st, "old_toc": True}
         if st is not None:
             tally.setdefault("프레임", {})[frame] = {
                 "labels": labs, "headings": st.get("headings") or [], "toc0": st.get("toc0") or [],
