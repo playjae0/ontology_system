@@ -18,8 +18,6 @@
                                    계약 JSON 인입 — **플랫폼 계약 이름**(§7.1).
                                    --allow-duplicate는 duplicate_doc_hold 보류의
                                    ㉡ 해제다(다른 문서로 인정 — 문서 2 §2.7-①)
-  python run.py ingest <파일...>   상동 (구 이름 — 같은 기능을 두 이름으로 두지 않으려
-                                   남기되, 계약 이름은 build다)
   python run.py all                bootstrap + 픽스처 계약 JSON 전량 인입
   python run.py golden init        골든셋 빈 문항 틀 (기준 120건 · 문서 5 §5.5-2)
   python run.py golden score [--set F] [--k 8] [--json]
@@ -542,32 +540,29 @@ def _dispatch(argv):
     """명령 하나 — 관문 셋을 지나 명령 함수로. 전역 화면 플래그·로그는 공통 진입(`cli/_entry.run`)이 했다."""
     sys.argv = [sys.argv[0]] + list(argv)
     cmd = sys.argv[1] if len(sys.argv) > 1 else "all"
-    # **이관 관문**(B78 1b) — 옛 배치를 조용히 읽지 않는다. 푸는 명령 자신
-    # (`platform migrate`)과 연결 점검은 관문 밖이다: 걸리면 칠 다음 줄이 없다.
-    if not (cmd == "llm-check" or (cmd == "platform" and "migrate" in sys.argv[2:3])):
-        from cli._gate import require_migrated
-        require_migrated(cmd)
+    # **손잡이 관문**(B91 ⑤) — 손잡이 파일이 어긋나면 traceback이 아니라 문면으로 멈춘다. 연결 점검은 관문 밖이다.
+    if cmd != "llm-check":
+        from cli._gate import require_knobs
+        require_knobs()
     # **층 자산 관문**(B79 ①) — 상태 루트에 층이 없으면 운영 명령은 멈춘다.
-    # 관문 밖: 푸는 명령(`platform`)·연결 확인·상태를 만드는 `init`(층은 사람이
+    # 관문 밖: 관측 창구(`platform`)·연결 확인·상태를 만드는 `init`(층은 사람이
     # 넣는다)·`doctor`(진단이 막히면 무엇이 빠졌는지도 못 본다 — 제 파일이다).
     if cmd not in ("llm-check", "platform", "init"):
         from cli._gate import require_layers
         require_layers(cmd)
     # **mock 관문**(B48) — 여기서 도는 것은 제 모듈 main이 없는 운영 명령뿐이다.
     # register·parse·ingest-file/dir은 그쪽 main이 관문을 지나므로 두 번 걸지 않는다.
-    if cmd in ("build", "ingest", "query"):
+    if cmd in ("build", "query"):
         from cli._gate import require_live_or_allow
         sys.argv = [sys.argv[0], cmd] + require_live_or_allow(sys.argv[2:], command=cmd)
     _rc = {"init": lambda: cmd_init(sys.argv[2:]),
      "bootstrap": lambda: cmd_bootstrap(sys.argv[2:]),
      "rebuild": lambda: cmd_rebuild(sys.argv[2:]),
      # **`build`가 계약 이름이다**(문서 7 §7.1 진입점 계약) — 플랫폼이 subprocess로
-     # 부르는 이름은 계약의 일부다. `ingest`는 같은 함수의 옛 이름이다.
+     # 부르는 이름은 계약의 일부다.
      # `--allow-duplicate`는 duplicate_doc_hold 보류의 **㉡ 해제**다(문서 2 §2.7-①).
      "build": lambda: cmd_ingest([a for a in sys.argv[2:] if not a.startswith("--")],
                                  allow_duplicate="--allow-duplicate" in sys.argv),
-     "ingest": lambda: cmd_ingest([a for a in sys.argv[2:] if not a.startswith("--")],
-                                  allow_duplicate="--allow-duplicate" in sys.argv),
      "all": lambda: cmd_all(),
      "query": lambda: cmd_query(sys.argv[2:]),
      # **관측 창구다** — mock 관문 비대상(doctor와 같은 자리). 모드는 화면 배지로 뜬다.

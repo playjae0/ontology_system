@@ -523,8 +523,6 @@ class Builder(CoordMixin):
         if pol:
             context = {**(context or {}), _pol.CTX: pol}
         items = attrs.setdefault(name, [])
-        if not isinstance(items, list):                  # 구판 단순형 값의 승격
-            items = attrs[name] = [items]
         for it in items:
             if it.get("context") == context:
                 if it.get("value") == value:

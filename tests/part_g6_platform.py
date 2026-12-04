@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""G6 ① 플랫폼 창구 — subprocess build/query · 2층+cross 표시 · 큐 열람 · 계기판 8종."""
+"""G6 ① 플랫폼 창구 — 큐 열람 · 등록부 · I축 이력 · 계기판 8종."""
 from __future__ import annotations
 
 import sys
@@ -7,27 +7,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from g6_common import *          # noqa: F401,F403 — 바닥은 하나다
-from g6_common import _P, _ctx, _io, done    # noqa: F401 — `*`는 밑줄 이름을 건너뛴다
+from g6_common import _P, _ctx, _io, _run, done    # noqa: F401 — `*`는 밑줄 이름을 건너뛴다
 
 
-print("\n■ 4′ — 기존 단위 4: subprocess build/query · 2층+cross 표시 · 큐 열람")
+print("\n■ 4′ — 큐 열람")
 init.init(fresh_=True, all_=True)              # 클린의 정의는 진입점이 갖는다 (문서 7 §7.6-4)
-
-r = PF.call(["all"])                        # 플랫폼→파이프라인 결합은 subprocess뿐(§16.1)
-show("플랫폼이 build를 subprocess로 호출 (파일 계약 — 코드 의존 0)",
-     r.returncode == 0 and "[bootstrap]" in r.stdout)
-r = PF.call(["query", "노칭 다음 공정은?", "--allow-mock"])   # 회귀는 관문 비대상(B48)
-show("플랫폼이 query를 subprocess로 호출", r.returncode == 0
-     and "노칭 다음 공정은 스태킹이다" in r.stdout)
-
-gv = PF.graph_view()
-show("2층 표시 — process·quality 양 층의 노드·엣지 계수",
-     set(gv["layers"]) == {"process", "quality"}
-     and all(s["nodes"] > 0 and s["edges"] for s in gv["layers"].values()),
-     str({k: v["nodes"] for k, v in gv["layers"].items()}))
-show("cross-layer 표시 — 걸침 엣지가 양 층 canonical로 문장화됨",
-     len(gv["cross"]) >= 1 and any("occurs_in" in c for c in gv["cross"]),
-     f"{len(gv['cross'])}건")
+_run("all")                                    # 픽스처 전량 인입 — run.py가 subprocess 계약 이름이다(§16.1)
+_gone = [_run(*c) for c in (("ingest", "x.json"), ("platform", "migrate"), ("platform", "accuracy"))]
+show("은퇴 명령은 모르는 명령 길로 간다 — ingest(구 이름) · platform migrate · accuracy (B229 ①)",
+     all("KeyError" in t for t in _gone), [t.strip().splitlines()[-1:] for t in _gone])
 
 qv = PF.queue_view()
 show("큐 열람 — 전 항목 kind·reason·doc_id 열람 가능",
@@ -44,11 +32,6 @@ show("G3~G5 발화 kind가 열람에 뜬다 (coord_mismatch·direction_*)",
      {"coord_mismatch", "direction_unverifiable", "direction_conflict",
       "auto_node", "spec_conflict", "orphan_anchor"} <= fired,
      str(sorted(fired)))
-
-ev = PF.extract_view()
-show("추출 상태 — 파일 존재 = 추출 완료 (prose 4건 완료 · table 2건 경로 아님)",
-     [d for d, done in ev.items() if done] == ["PPT01", "PPT02", "PPT03", "QPPT01"]
-     and not ev["CP01"] and not ev["PFMEA01"], str(ev))
 
 reg = store.read(store.REGISTRY, {})
 show("등록부 조회 — builtin 1층 + registered 1층 (J10)",

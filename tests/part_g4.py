@@ -543,8 +543,6 @@ show("채점기가 generate(⑧)를 부르지 않는다 (재는 것은 근거 �
      "generate" not in (ROOT / "cli" / "golden.py").read_text(encoding="utf-8"))
 # 같은 계산이 두 벌이 되지 않는다
 _plat = (ROOT / "cli" / "platform.py").read_text(encoding="utf-8")
-show("cmd_accuracy가 채점기를 부른다 (경로 일치를 다시 세지 않는다)",
-     "G.score_set" in _plat and "G.render" in _plat)
 show("계기판 1 분모가 골든셋이 서면 바뀐다 (§5.5-1)",
      "골든셋 {len(smoke)}문항" in _plat and "_basis" in _plat)
 

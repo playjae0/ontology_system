@@ -268,129 +268,10 @@ with Site() as site:
     show("② 되돌리면 다시 0이다",
          not names_in(site.run("scan", str(SAMPLE), keep_fixtures=True).stdout))
 
-# ── B78 1b — 옛 배치 이관 ───────────────────────────────────────────────
-#
-# 사내의 첫 걸음이 이것이다: 코드 폴더 안에 흩어져 있던 상태(`data/`·`review/`·
-# `parsed/`·`extract/`)를 상태 루트 하나로 옮긴다. **옮겨도 같아야 한다**는 것이
-# 이 블록이 재는 성질이고, **옮기기 전에는 멈춘다**는 것이 그다음이다.
-print("\n■ B78 1b — 옛 배치 이관(migrate)")
-
-import hashlib                                                    # noqa: E402
-from core.state import migrate as _MG                                   # noqa: E402
-
-_lg = Path(tempfile.mkdtemp(prefix="b78legacy_"))
-_old, _new = _lg / "code", _lg / "home"
-_G = "graph" + ".json"          # 조각 — 저장 계층 경계 검사의 대상이 아니다
-(_old / "data" / "process").mkdir(parents=True)
-(_old / "data" / "ingest_log").mkdir(parents=True)   # 옛 배치
-(_old / "review" / "x").mkdir(parents=True)
-(_old / "adapters").mkdir()
-(_old / "schemas").mkdir()
-(_old / "parsed").mkdir()
-(_old / "extract").mkdir()
-_graph = json.dumps({"nodes": {"n1": {"canonical": "노칭"}}, "edges": []},
-                    ensure_ascii=False)
-_dict = json.dumps({"노칭": "n1"}, ensure_ascii=False)
-(_old / "data" / "process" / _G).write_text(_graph, encoding="utf-8")
-(_old / "data" / "dictionary.json").write_text(_dict, encoding="utf-8")
-(_old / "data" / "gate_rejects.json").write_text("[]", encoding="utf-8")
-(_old / "data" / ".dictionary.json.lock").write_text("", encoding="utf-8")   # 락 — 상태가 아니다
-(_old / "data" / "ingest_log" / "X1.json").write_text("{}", encoding="utf-8")   # 옛 배치
-(_old / "data" / "doc_types.json").write_text(json.dumps(   # 옛 배치
-    {"x": {"doc_type": "x", "status": "registered", "layer": "process",
-           "adapter": "adapters/x.py", "schema": "schemas/x.json",
-           "approved_by": "사내검수자"}}, ensure_ascii=False), encoding="utf-8")
-(_old / "adapters" / "x.py").write_text("ADAPTER = {}\n", encoding="utf-8")
-(_old / "schemas" / "x.json").write_text('{"doc_type": "x"}', encoding="utf-8")
-(_old / "review" / "x" / "approval.json").write_text(
-    '{"doc_type": "x", "approved_by": "사내검수자"}', encoding="utf-8")
-(_old / "parsed" / "X1.json").write_text("{}", encoding="utf-8")
-(_old / "extract" / "X1.json").write_text("{}", encoding="utf-8")
-# **층 자산**(B79 ①) — 사내가 고친 골격이 옛 코드 폴더에 있다. 이관이 이것을
-# 두고 가면 코드 교체가 사내 골격을 레포 seed 판으로 되돌린다.
-(_old / "layers" / "process").mkdir(parents=True)
-(_old / "layers" / "process" / "config.json").write_text(
-    '{"layer": "process", "skeleton_version": "사내-1"}', encoding="utf-8")
-(_old / "layers" / "process" / "skeleton.json").write_text(
-    '{"seed_format": "3.2", "TREE": {"사내공정": []}}', encoding="utf-8")
-
-# ⓪원본은 **이관 대상이 아니다**(B80 ②) — 자리 이름이 `raw/`로 갈렸고, 원본은
-# 사람이 넣는 것이다. 옛 코드 폴더의 `docs/`는 이 레포에서 **명세 폴더**다:
-# 감시 파일을 두고 이관이 그것을 읽지 않는지 본다.
-(_old / "docs" / "사내").mkdir(parents=True)
-(_old / "docs" / "사내" / "CP.xlsx").write_bytes(b"PK\x03\x04fake")
-(_old / "docs" / "spec").mkdir()
-(_old / "docs" / "spec" / "7_구현규격과검증.md").write_text("# 명세", encoding="utf-8")
-
-_sha = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
-_res = _MG.run(_old, _new)
-show("③ 이관은 다섯 단의 자리로 나눠 놓는다 (등록·진실·작업)",
-     (_new / "registry" / "doc_types.json").is_file()
-     and (_new / "data" / "process" / _G).is_file()
-     and (_new / "work" / "parsed" / "X1.json").is_file()
-     and (_new / "work" / "ingest_log" / "X1.json").is_file(),
-     str(_res.get("per_tier")))
-show("③ 옮겨도 같다 — 그래프 해시 · 사전 동일",
-     _sha(_new / "data" / "process" / _G)
-     == _sha(_old / "data" / "process" / _G)
-     and _sha(_new / "data" / "dictionary.json")
-     == _sha(_old / "data" / "dictionary.json"))
-_reg_new = json.loads((_new / "registry" / "doc_types.json").read_text(encoding="utf-8"))
-show("③ 등록부는 키도 승인도 그대로다 (옮기는 것은 자리뿐이다)",
-     set(_reg_new) == {"x"} and _reg_new["x"]["approved_by"] == "사내검수자")
-show("③ 등록부 경로가 registry/ 기준 상대 경로다 — 절대 경로·`..` 0 · 실물이 있다",
-     all(not Path(_reg_new["x"][k]).is_absolute() and ".." not in _reg_new["x"][k]
-         and (_new / "registry" / _reg_new["x"][k]).is_file()
-         for k in ("adapter", "schema")), str(_reg_new["x"]))
-show("③ 락 파일은 이관 대상이 아니다 (원자 쓰기의 부산물 — 옮기면 유령 락이 선다)",
-     not [d for _s, d, _t in _MG.plan(_old, _new) if d.name.endswith(".lock")]
-     and not [p for p in (_new / "data").rglob("*.lock")],
-     str([p.name for p in (_new / "data").rglob("*.lock")]))
-show("③ 옛 폴더는 그대로 둔다 — 복사다(되돌릴 자리를 없애지 않는다)",
-     (_old / "data" / "doc_types.json").is_file()   # 옛 배치
-     and (_old / "review" / "x" / "approval.json").is_file())
-show("③ 층 자산이 상태 루트로 따라온다 — 해시가 같다 (B79 ①)",
-     all(_sha(_new / "layers" / "process" / f) == _sha(_old / "layers" / "process" / f)
-         for f in ("config.json", "skeleton.json")),
-     str(sorted(p.name for p in (_new / "layers").rglob("*") if p.is_file())))
-show("② 이관은 옛 코드 폴더의 `docs/`를 읽지 않는다 — 원본은 사람이 넣는다 (B80 ②)",
-     not (_new / "docs").exists() and not (_new / "raw").exists()
-     and not [d for _s, d, _t in _MG.plan(_old, _new)
-              if "docs" in d.parts or "raw" in d.parts],
-     str(sorted(p.relative_to(_new).as_posix()
-                for p in _new.iterdir())))
-show("③ 이관 로그가 무엇을 어디로 옮겼는지 남긴다 (해시 병기)",
-     _res["log"].is_file()
-     and str(_old) in _res["log"].read_text(encoding="utf-8")
-     and _res["files"] >= 9, f"파일 {_res['files']} · 로그 {_res['log'].name}")
-
-# **이관 전 실행은 상태 거부다** — 조용히 옛 자리를 읽지 않는다.
-_mark = ROOT / "data" / "doc_types.json"   # 옛 배치
-_made_mark = not _mark.exists()
-if _made_mark:
-    _mark.parent.mkdir(parents=True, exist_ok=True)  # 레포 쓰기 예외: 옛 배치 표식은 코드 폴더 자리(migrate.legacy_root)라 레포에만 선다 · mock 세계는 보지 않는다
-    _mark.write_text("{}", encoding="utf-8")  # 레포 쓰기 예외: 옛 배치 표식(코드 폴더의 옛 등록부 파일) — 없던 것만 만들고 지운다
+# ── B79 ① 층 자산 관문 — 상태 루트에 층만 없는 자리 ─────────────────────
+print("\n■ B79 ① — 층 자산 관문")
+_nol = Path(tempfile.mkdtemp(prefix="b79nolayer_"))
 try:
-    _empty = Path(tempfile.mkdtemp(prefix="b78empty_"))
-    _e = dict(os.environ, USE_MOCK="0", ONTO_HOME=str(_empty))
-    _e.pop("ONTO_CONFIG", None)
-    _r = subprocess.run([sys.executable, str(ROOT / "run.py"), "platform", "doctypes"],
-                        capture_output=True, text=True, cwd=str(ROOT), env=_e,
-                        stdin=subprocess.DEVNULL)
-    _txt = _r.stdout + _r.stderr
-    show("③ 이관 전 실행은 상태 거부 — 원인·지금 잰 것·근거·다음 줄이 한 화면에 있다",
-         _r.returncode != 0 and "migrate" in _txt and "근거" in _txt
-         and "지금 잰 것" in _txt, _txt.strip().splitlines()[:1])
-    # 같은 조건에서 **이관 명령 자신은** 관문 밖이다(걸리면 칠 다음 줄이 없다).
-    _r2 = subprocess.run([sys.executable, str(ROOT / "run.py"), "platform", "migrate",
-                          "--from", str(_old), "--dry-run"],
-                         capture_output=True, text=True, cwd=str(ROOT), env=_e,
-                         stdin=subprocess.DEVNULL)
-    show("③ 이관 명령 자신은 그 거부에 걸리지 않는다",
-         _r2.returncode == 0 and "이관 예정" in _r2.stdout,
-         (_r2.stdout + _r2.stderr).strip().splitlines()[:1])
-    # ── B79 ① 층 자산 관문 — 이관은 끝났는데 **층만 없는** 자리 ─────────
-    _nol = Path(tempfile.mkdtemp(prefix="b79nolayer_"))
     (_nol / "registry").mkdir(parents=True)
     (_nol / "registry" / "doc_types.json").write_text("{}", encoding="utf-8")
     _e2 = dict(os.environ, USE_MOCK="0", ONTO_HOME=str(_nol))
@@ -401,21 +282,12 @@ try:
     _t3 = _r3.stdout + _r3.stderr
     show("① 층 자산이 없으면 상태 거부다 — 조용히 레포 seed로 떨어지지 않는다",
          _r3.returncode != 0 and str(_nol / "layers") in _t3
-         and "지금 잰 것" in _t3 and "근거" in _t3 and "migrate --assets" in _t3,
+         and "지금 잰 것" in _t3 and "근거" in _t3 and "cp -r" in _t3,
          _t3.strip().splitlines()[:1])
-    # **--assets는 층 한 칸만 옮긴다** — 이미 이관한 사람의 길이다.
-    _as = _MG.assets(_old, _nol)
-    show("① migrate --assets가 층 자산만 옮긴다 — 해시가 같다",
-         _as.get("ok") and all(
-             _sha(_nol / "layers" / "process" / f) == _sha(_old / "layers" / "process" / f)
-             for f in ("config.json", "skeleton.json"))
-         and not (_nol / "data").exists(), str(_as.get("files")))
-    # **다르면 덮지 않는다** — 어느 것이 사내 판인가는 기계가 정할 일이 아니다.
+    (_nol / "layers" / "process").mkdir(parents=True)
     (_nol / "layers" / "process" / "config.json").write_text("{}", encoding="utf-8")
-    _as2 = _MG.assets(_old, _nol)
-    show("① 상태 루트의 층이 다르면 덮지 않고 멈춘다 (사람이 정한다)",
-         not _as2.get("ok") and _as2.get("conflict"),
-         str([str(d.name) for _s, d in _as2.get("conflict", [])]))
+    (_nol / "layers" / "process" / "skeleton.json").write_text(
+        '{"seed_format": "3.2", "TREE": {"사내공정": []}}', encoding="utf-8")
     _r4 = subprocess.run([sys.executable, str(ROOT / "run.py"), "bootstrap"],
                          capture_output=True, text=True, cwd=str(ROOT), env=_e2,
                          stdin=subprocess.DEVNULL)
@@ -427,10 +299,6 @@ try:
          _t4.strip().splitlines()[-1:])
 finally:
     shutil.rmtree(_nol, ignore_errors=True)
-    if _made_mark:
-        _mark.unlink(missing_ok=True)  # 레포 쓰기 예외: 위에서 만든 옛 배치 표식을 지운다
-    shutil.rmtree(_lg, ignore_errors=True)
-    shutil.rmtree(_empty, ignore_errors=True)
 
 print("\n" + "=" * 62)
 print("전체 결과:", "PASS — 사내 조건 충족" if allok else "FAIL")

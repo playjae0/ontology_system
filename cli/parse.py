@@ -176,8 +176,8 @@ def print_split_notes(report):
                     + f" · LLM 호출 {n['호출']} · 재사용 {n['재사용']}"
                     + (f" · 버림 {n['버림']}" if n["버림"] else "") + (f" · 실패 {n['실패']}" if n["실패"] else "")
                     + (f" · 사람 고침 {n['고침']}" if n["고침"] else ""), "head")
-        if n.get("옛 목차 판"):                     # 목차 판이 다른 확정 — 다시 판단했다 (B225 ⑤)
-            _screen.say(f"   옛 확정 — 다시 판단 {n['옛 목차 판']}시트(목차 판이 바뀌었다 · 확인 뒤 c로 다시 확정)", "warn")
+        if n.get("옛 목차 판"):                     # 목차 판이 다른 확정 — 그대로 썼다 (B231 ⑧)
+            _screen.say(f"   옛 판 확정 — 그대로 씀 {n['옛 목차 판']}시트(다시 보려면 그 시트에 힌트)", "warn")
     dk = ((report or {}).get("deck") or {}).get("수")
     if dk:                                          # 덱 구조 끝 줄 (B125 ③)
         _screen.say(f"   덱 구조 — 슬라이드 {dk['슬라이드']} · 제목 초안과 다름 {dk['제목다름']} · 이어짐 {dk['이어짐']} · "
@@ -536,6 +536,9 @@ def main(argv):
     if not argv:
         raise SystemExit(__doc__)                                         # [사용법]
     cmd, rest = argv[0], list(argv[1:])
+    if cmd == "compare":                   # 구조 비교 — 비교용 그림자(B230 · 지금 길에 쓰지 않는다)
+        from cli.structure_compare import main as compare
+        return compare(rest) or 0
     if cmd == "run":                       # 운영 파싱 — mock 관문 대상(B48)
         rest = require_live_or_allow(rest, command="parse run")
     return {"run": cmd_run, "head": cmd_head, "build": cmd_build}[cmd](rest) or 0

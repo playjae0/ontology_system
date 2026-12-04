@@ -24,8 +24,8 @@ def doc_info(env):
     lab = doc_labels(env)                    # 판독의 그림 속 글자(B170 — 소속 출처 재검사 · 읽은 쪽이 있을 때만 칸)
     return {"name": PurePath(str(src)).name if src else None,
             "coord": (env or {}).get("doc_coord"),
-            # 문서 개요 — 봉투 덱 블록(B143 ② · 덱 구조 — 없으면 칸 없음) · 옛 키 `doc_overview`는 재파싱 전 봉투
-            "overview": ((env or {}).get("deck") or {}).get("overview") or (env or {}).get("doc_overview"),
+            # 문서 개요 — 봉투 덱 블록(B143 ② · 덱 구조 — 없으면 칸 없음)
+            "overview": ((env or {}).get("deck") or {}).get("overview"),
             **({"reading": lab} if lab else {})}
 
 
