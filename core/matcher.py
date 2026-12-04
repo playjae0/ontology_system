@@ -633,3 +633,20 @@ def resolve(surface, category, layer, graph, dictionary, *, scoped=True,
     # 세 키에 `path` 하나만 더한다(B74 ②). 대장이 적을 나머지는 여기서 싣는다.
     v["candidates_n"] = len(cands)
     return v["type"], v["matched_id"], v["confidence"], v
+
+
+# **쪽 판단**(B228 ① — 한 쪽의 언급 대상 여럿을 한 번에 · 같은지 판단은 이 파일 한 자리 — 문서 0 §0.2 P2 · 지시문 `3.4_judge_page`
+# — `3.4_judge`의 판은 재생 근거 지문이라 올리지 않는다)
+PAGE_VERDICTS = ("같다", "다르다", "애매", "대상 아님")
+PAGE_SCHEMA = {"type": "object", "properties": {"대상": {"type": "array", "items": {"type": "object", "properties": {
+    "표기": {"type": "string"}, "나눔": {"type": "string", "enum": ["그대로", "하나로"]}, "확신": {"type": "number"},
+    "연결": {"type": "array", "items": {"type": "object", "properties": {
+        "이름": {"type": "string"}, "판단": {"type": "string", "enum": list(PAGE_VERDICTS)}, "번호": {"type": ["integer", "null"]}},
+        "required": ["이름", "판단", "번호"], "additionalProperties": False}}},
+    "required": ["표기", "나눔", "연결", "확신"], "additionalProperties": False}}}, "required": ["대상"], "additionalProperties": False}
+
+
+def judge_page(page, summary, targets, *, mock=None):
+    """쪽 하나의 대상들 → 답(`PAGE_SCHEMA`) — 실호출은 지점 ②(호출 태그 `judge`) · mock이면 `mock()`(힌트 · 없으면 None — 판단 0)."""
+    from core.llm import gateway
+    return gateway.ask("judge", "judge_page", {"쪽": page, "요약": summary, "대상": targets}, PAGE_SCHEMA, mock=mock)

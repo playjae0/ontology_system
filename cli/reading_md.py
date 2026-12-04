@@ -87,9 +87,37 @@ def block(env, e, capture=True):
         out.append("- **언급 대상**: " + " · ".join(
             f"{o['text']}({o.get('what') or '—'}" + (f" — 나눔: {' · '.join(o['parts'])}" if o.get("parts") else "")
             + f" · 근거 {' · '.join(o.get('boxes') or [])})" for o in e["objects"]))
+    lk = link_of(env, e)
+    if lk:                                             # 대상 연결(B228 ③) — 언급 대상 줄 아래
+        out.append("- **연결**: " + link_line(lk) + (" · 덱과 연결이 다르다" if _deck_differs(env, e) else ""))
     if e.get("dropped"):
         out.append("- 버림 — " + " · ".join(f"{k} {v}" for k, v in e["dropped"].items()))
     return out + [""]
+
+
+def link_of(env, e):
+    """그 쪽의 연결 기록(봉투 `link.pages` — B228) · 없으면 None."""
+    return next((x for x in ((env or {}).get("link") or {}).get("pages") or [] if x.get("page") == e.get("page")), None)
+
+
+def link_line(lk):
+    """연결 한 줄 — 대상마다 `표기 → 이름(경로) · …` · 새 대상 · 대상 아님 · 애매 · 후보만(판단 없음) · 끝에 셈과 쪽 좌표."""
+    def one(i, x):
+        tail = f"({x['path']})" if x.get("canonical") else ("새 대상" if x["판단"] == "다르다" else x["판단"])
+        return (f"{x['이름']}{tail}" if x.get("canonical") else (f"{x['이름']} {tail}" if x["이름"] != i["표기"] else tail))
+    items = [f"{i['표기']} → " + (" · ".join(one(i, x) for x in i["links"]) if i["links"] else f"후보 {i.get('후보', 0)}(판단 없음)")
+             for i in lk.get("items") or []]
+    by = [i["by"] for i in lk.get("items") or []]
+    c = lk.get("coord")
+    return " · ".join(items) + f" · (코드 {by.count('코드')} · 판단 {by.count('판단')} · 버림 {lk.get('dropped', 0)})" + \
+        (f" · 쪽 좌표 {' · '.join(c) if isinstance(c, list) else c}" if c else "")
+
+
+def _deck_differs(env, e):
+    """그 쪽 조각에 덱과 다른 연결 좌표가 있나(`meta.coord_link_other` — 덱 쪽은 보이기만 · B228 ②)."""
+    at = e.get("slide") if e.get("slide") is not None else e.get("page")
+    return any((c.get("meta") or {}).get("coord_link_other") for c in (env or {}).get("chunks") or []
+               if ((c.get("meta") or {}).get("slide") if (c.get("meta") or {}).get("slide") is not None else (c.get("meta") or {}).get("page")) == at)
 
 
 def page_md(doc_id, env):

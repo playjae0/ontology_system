@@ -31,7 +31,7 @@ from cli._gate import require_live_or_allow    # mock 관문 (B48)
 from cli.prompt import _dir as review_dir      # 폴더를 만드는 자리는 하나다 (B77 ④)
 from core.state.bootstrap import coord_layer
 from core import paths
-from core.build import deck as deck_mod, reading as reading_mod, structure as structure_mod
+from core.build import deck as deck_mod, link as link_mod, reading as reading_mod, structure as structure_mod
 from core.llm import gateway, points, struct_map_pass
 from parser import pipeline, preflight, reader, validator
 
@@ -63,6 +63,8 @@ def injections():
            "deck": deck_mod.decker(),
            # ④ 안의 쪽 판독(B156 ②) — PPT · PDF 쪽마다(덱 판단 다음 · 캡처가 주 입력 · mock은 힌트 · 층 0)
            "reading": reading_mod.reader(),
+           # ② 안의 쪽 판단(B228 ①) — 판독 다음 · 언급 대상 → 골격 · 그래프(코드 대조 먼저 · 쪽마다 한 번 · mock은 힌트 · 쓰기 0)
+           "link": link_mod.linker(),
            # 슬라이드 · 쪽 캡처를 추출에(B125 ② — 실호출일 때 · `--no-images`면 파서가 끈다)
            "capture": not gateway.use_mock()}
     if not gateway.use_mock():
