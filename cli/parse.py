@@ -536,6 +536,9 @@ def main(argv):
     if not argv:
         raise SystemExit(__doc__)                                         # [사용법]
     cmd, rest = argv[0], list(argv[1:])
+    if cmd == "compare":                   # 구조 비교 — 비교용 그림자(B230 · 지금 길에 쓰지 않는다)
+        from cli.structure_compare import main as compare
+        return compare(rest) or 0
     if cmd == "run":                       # 운영 파싱 — mock 관문 대상(B48)
         rest = require_live_or_allow(rest, command="parse run")
     return {"run": cmd_run, "head": cmd_head, "build": cmd_build}[cmd](rest) or 0
