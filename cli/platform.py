@@ -1,42 +1,31 @@
 # -*- coding: utf-8 -*-
 """칸 0.3 — 4′ 플랫폼 연동 — 국면 1의 플랫폼 쪽 창구 (구현문서 §7 단계 4 · 명세 §16.2 개조 1·2).
 
-플랫폼과 파이프라인의 결합은 **파일 계약(subprocess)**뿐이다(§16.1). build·query는
-subprocess로 부르고, 표시는 data/의 JSON(진실)을 읽어서 한다 — 여기는 **관측이지
+플랫폼과 파이프라인의 결합은 **파일 계약(subprocess)**뿐이다(§16.1 — 계약 이름은 `run.py build` · `query`).
+표시는 data/의 JSON(진실)을 읽어서 한다 — 여기는 **관측이지
 쓰기가 아니다**: 그래프·큐에 아무것도 쓰지 않는다(예외는 계기판 7·8의 재측정 저장
 1건 — 내용 동일 재기록이라 그래프 해시가 변하지 않는다. run.py gauges와 같은 경로).
 
 노출 목록 (증분0 §3 G6 + 허브 추가 지시):
-  build / query      subprocess 호출 (§16.1 계약 1 — build 직렬은 호출부 보장)
-  graph              2층 + cross-layer 표시
   queue              수정 큐 열람 — **닫힌 20종 전부**(0건 kind 포함)
-  extract            추출 상태 (extract/{doc_id}.json 존재 = 추출 완료 — P-1)
   registry           층 등록부 조회
   doctypes           doc_type 등록부 조회 (내장 + n6 등록분)
-  migrate [--from R] [--to H] [--dry-run]
-                     옛 배치 → 5단 배치 이관 (복사 · 등록부 경로 재작성 · 이관 로그)
-  migrate --assets --from R [--to H] [--dry-run]
-                     **층 자산만** 옮긴다 — 이미 이관한 사람용 (B79 ①)
   ops                I축 연산 이력(ops_log) 열람 + 툼스톤 계수
   gauges             계기판 8종 (CH5 5.5 — 별도 호출로 계산, build·query 무오염)
+  dashboard          Q7류 집계 대시보드
 
 사용: python cli/platform.py <명령> [인자...]   (또는 python -m cli.platform ...)
 """
 from __future__ import annotations
 
 import json
-import subprocess
 import sys
-from pathlib import Path
-
-ROOT = Path(__file__).resolve().parent.parent
 
 from core import paths
 from core.state import fixtures, store
 from core import graph as graph_mod
 from core.build import entry as pipeline_mod
 from core.state.bootstrap import COORD_CATEGORY, coord_layer, load_config, open_graph
-from core.build.extract import EXTRACT_DIR
 from core.state.status import is_live
 from router import discover
 
@@ -55,74 +44,7 @@ QUEUE_KINDS = [
 ]
 
 
-# ---------------------------------------------------------------- subprocess 결합
-def call(args):
-    """파이프라인 호출은 subprocess 하나뿐이다 — 코드 의존 0 (§16.1 계약 1)."""
-    return subprocess.run([sys.executable, str(ROOT / "run.py"), *args],
-                          capture_output=True, text=True, cwd=str(ROOT))
-
-
-def cmd_build():
-    r = call(["all"])
-    print(r.stdout, end="")
-    return r.returncode
-
-
-def cmd_query(args):
-    r = call(["query", *args])
-    print(r.stdout, end="")
-    return r.returncode
-
-
 # ---------------------------------------------------------------- 표시 (data/ 읽기)
-def graph_view():
-    """2층 + cross-layer — 층별 계수와 걸침 엣지 목록."""
-    layers = discover()
-    graphs = {lay: open_graph(lay) for lay in layers}
-    out = {"layers": {}, "cross": []}
-    for lay, g in graphs.items():
-        cats, rels = {}, {}
-        for n in g.nodes.values():
-            if is_live(n):
-                cats[n["category"]] = cats.get(n["category"], 0) + 1
-        for e in g.edges:
-            if e.get("status") == "deleted_by_user":
-                continue
-            rels[e["rel"]] = rels.get(e["rel"], 0) + 1
-        out["layers"][lay] = {"nodes": sum(cats.values()), "by_category": cats,
-                              "edges": rels}
-        # 걸침 엣지 — 출발 층 그래프에 있고, 끝점 하나가 딴 층에서 해소된다(§2.2)
-        for e in g.edges:
-            if e.get("status") == "deleted_by_user":
-                continue
-            if e["src"] in g.nodes and e["dst"] in g.nodes:
-                continue
-            def _find(nid):
-                if nid in g.nodes:
-                    return lay, g.nodes[nid]
-                for o in layers:
-                    if o != lay and nid in graphs[o].nodes:
-                        return o, graphs[o].nodes[nid]
-                return None, None
-            sl, sn = _find(e["src"])
-            dl, dn = _find(e["dst"])
-            if sn and dn:
-                out["cross"].append(f"{sl}:{sn['canonical']} -{e['rel']}→ {dl}:{dn['canonical']}")
-    return out
-
-
-def cmd_graph():
-    v = graph_view()
-    for lay, s in v["layers"].items():
-        cats = " · ".join(f"{c} {n}" for c, n in sorted(s["by_category"].items()))
-        rels = " · ".join(f"{r} {n}" for r, n in sorted(s["edges"].items()))
-        print(f"[{lay}] 노드 {s['nodes']} ({cats})")
-        print(f"        엣지 {rels}")
-    print(f"[cross-layer] 걸침 엣지 {len(v['cross'])}건")
-    for line in v["cross"]:
-        print(f"        {line}")
-
-
 def queue_view():
     """큐 열람 — 닫힌 20종 전부. 목록 밖 kind가 실물에 있으면 그 자체가 결함 신호다."""
     q = store.read(store.QUEUE, [])
@@ -244,20 +166,6 @@ def orphan_next_lines(item, layer=None):
         "골격 팩 · 사람 판단)"]))
 
 
-def extract_view():
-    """추출 상태 — 파일 존재 = '추출 완료'(P-1). table 문서는 추출 대상이 아니다."""
-    docs = store.read(store.DOC_REGISTRY, {})
-    return {doc_id: (EXTRACT_DIR / f"{doc_id}.json").exists() for doc_id in docs}
-
-
-def cmd_extract():
-    docs = store.read(store.DOC_REGISTRY, {})
-    print(f"추출 상태 — extract/{{doc_id}}.json 존재 = 추출 완료 (체크포인트 · P-1)")
-    for doc_id in docs:
-        done = (EXTRACT_DIR / f"{doc_id}.json").exists()
-        print(f"  {doc_id:<10} {'추출 완료' if done else '― (추출 경로 아님 — table 인입)'}")
-
-
 def cmd_registry():
     reg = store.read(store.REGISTRY, {})
     print(f"층 등록부 — {len(reg)}층")
@@ -293,8 +201,7 @@ def cmd_doctypes():
             print(ln)
     if miss:
         print(f"  ⚠ 실물 없는 등록 {len(miss)}건 — scan·인입이 여기서 멈춘다. "
-              f"이식이면 상태 루트({paths.home()})를 통째로 옮긴다 — "
-              f"python run.py platform migrate --from <옛 코드 폴더>")
+              f"이식이면 상태 루트({paths.home()})를 통째로 옮긴다")
     # **역방향도 본다**(B77 ③) — 승인 산출은 있는데 등록부에 이름이 없는 경우다.
     # 한쪽만 재면 「옮기다 빠진 것」이 화면에서 사라진다(사내 실측).
     for o in orphan_reviews():
@@ -314,66 +221,6 @@ def _variant_lines(dt, m):
         out.append(f"      변형 {vn:<12} adapter {'✓' if p.is_file() else '✗'} · 승인={v.get('approved_by') or '—'} · 헤더 {n}")
     return out + [f"      작업 중 {s['name']:<10} review/{s['work']} (확정 전)"
                   for s in (variant_mod.spots(dt) if m.get("adapter") else []) if s["busy"]]
-
-
-def cmd_migrate(args):
-    """옛 배치 → 5단 배치 이관 (B78 1b). **판정·복사는 `core/state/migrate.py`가 한다.**
-
-    화면이 하는 일은 둘이다 — 무엇이 어디로 가는지의 표(`--dry-run`)와, 이관 뒤
-    「무엇을 확인해야 하는가」의 다음 줄(`platform doctypes` 역방향 0건).
-    """
-    from core.state import migrate
-    src = _opt(args, "--from")
-    dst = _opt(args, "--to")
-    dry = "--dry-run" in args
-    if "--assets" in args:                          # 층 자산만 (B79 ①)
-        return _migrate_assets(migrate, src, dst, dry)
-    res = migrate.run(src, dst, dry_run=dry)
-    if not res.get("ok"):
-        print(f"[이관] {res['reason']}")
-        return 1
-    if res.get("dry_run"):
-        print(f"[이관 예정] {res['src']} → {res['home']} · 파일 {len(res['rows'])}")
-        for s_, d_, tier in res["rows"]:
-            print(f"  {tier}\t{s_} → {d_}")
-        return 0
-    print(f"[이관] {res['src']} → {res['home']} · 파일 {res['files']}"
-          + "".join(f" · {k} {v}" for k, v in sorted(res["per_tier"].items())))
-    print(f"   등록부 경로 재작성 {res['rewritten']}건" +
-          (f" · **실물을 못 찾은 항목 {len(res['missing'])}건** {res['missing']}"
-           if res["missing"] else ""))
-    print(f"   이관 로그 {res['log']}  (옛 폴더는 그대로 둔다 — 복사다)")
-    print(f"   다음: python run.py platform doctypes   "
-          f"(등록 n종 · 역방향 누락 0건을 확인한다)")
-    return 0
-
-
-def _migrate_assets(migrate, src, dst, dry):
-    """`migrate --assets` 화면 — 층 자산 한 칸. 충돌은 **목록으로 내고 멈춘다.**"""
-    res = migrate.assets(src, dst, dry_run=dry)
-    if not res.get("ok"):
-        print(f"[층 자산] {res['reason']}")
-        for s_, d_ in res.get("conflict", []):
-            print(f"  다름 — {s_}\n        {d_}")
-        if res.get("conflict"):
-            print("  ▶ 다음 줄 — 둘을 열어 보고 사내 판을 상태 루트에 둔다:\n"
-                  f"     diff {res['conflict'][0][1]} {res['conflict'][0][0]}")
-        return 1
-    if res.get("dry_run"):
-        print(f"[층 자산 예정] {res['src']} → {res['home']} · 파일 {len(res['rows'])}")
-        for s_, d_, tier in res["rows"]:
-            print(f"  {tier}\t{s_} → {d_}")
-        return 0
-    print(f"[층 자산] {res['src']} → {res['home']} · 파일 {res['files']}")
-    print(f"   이관 로그 {res['log']}  (옛 폴더는 그대로 둔다 — 복사다)")
-    print("   다음: python run.py bootstrap   (상태 루트의 층으로 골격을 심는다)")
-    return 0
-
-
-def _opt(args, name):
-    """`--from X` 꼴의 값 — 없으면 None. 자리를 하나로 둔다."""
-    return args[args.index(name) + 1] if name in args and \
-        args.index(name) + 1 < len(args) else None
 
 
 def ops_view():
@@ -604,75 +451,6 @@ def cmd_gauges():
     return m
 
 
-
-def cmd_accuracy():
-    """**판정 정확도 측정** — 계기판 8종과 **별도**다 (갭 spec-s7-11-14).
-
-    계기판 8종은 파이프라인 건강 지표이고, 이것은 **판정이 얼마나 맞았나**를 잰다.
-    표를 건드리지 않는 이유: 8종은 그 자체로 닫힌 목록이고(문서 5 §5.5) 여기에
-    항목을 끼워 넣으면 그 목록의 지위가 흔들린다.
-
-    재는 것 둘:
-
-    1. **골든셋 대조** — 있으면 문항별 `expected_path`와 실제 경로를 맞춰 본다.
-       **mock으로는 품질을 재지 않는다**(§7.5-1: 가짜 데이터의 점수는 가짜
-       확신이다) — 그래서 mock 세트로 돌 때는 **"메커니즘 점검"이라고 밝힌다.**
-    2. **수정 큐로 가는 건수의 추이** — 판정이 확신하지 못한 것이 큐로 간다.
-       `uncertain_match`·`orphan_anchor`·`orphan_attach`·`spec_conflict`가 그
-       재료이고, **절대값이 아니라 추이**가 신호다.
-
-    추이를 보려면 기준선이 있어야 한다 — `data/accuracy_log.json`에 실행마다
-    한 줄 쌓는다(로그이지 큐가 아니다).
-    """
-    from collections import Counter
-    from cli import golden as G
-
-    # **같은 계산을 두 벌로 두지 않는다**(B54) — 골든셋 대조는 채점기가 한다.
-    # 여기 있던 「경로 일치만 센다」는 그 채점기의 첫 축이 됐고, 나머지 셋
-    # (linking·evidence·bm25)은 이 화면에서도 그대로 보인다.
-    gset = G.GOLDEN if G.GOLDEN.exists() else fixtures.QUERIES
-    is_golden = G.GOLDEN.exists()
-    rate = None
-
-    print("■ 판정 정확도 — 계기판 8종과 **별도 측정**이다\n")
-    queries, skipped = (G.load(gset) if gset.exists() else ([], []))
-    if not queries:
-        print("  대조 세트가 없다 — 골든셋(golden/queries.json)도 스모크 세트도 없다.")
-        print("  **품질은 실데이터·골든셋의 몫이다**(§7.5-1). 세트가 서면 여기서 잰다.")
-        if skipped:
-            print(f"  (형식으로 건너뛴 문항 {len(skipped)}건 — `run.py golden score`가 사유를 찍는다)")
-    else:
-        _k = G.default_k()
-        rows = G.score_set(queries, _k)
-        agg = G.aggregate(rows, _k)
-        rate = agg["path_rate"]
-        print(G.render(agg, rows, src=paths.show(gset), is_mock=not is_golden,
-                       skipped=skipped, k=_k))
-        print()
-
-    q = store.read(store.QUEUE, [])
-    JUDGE = ("uncertain_match", "orphan_anchor", "orphan_attach", "spec_conflict")
-    c = Counter(x["kind"] for x in q if x["kind"] in JUDGE)
-    total = sum(c.values())
-    print(f"\n  판정이 확신하지 못한 건수 {total} — "
-          + (" · ".join(f"{k} {c[k]}" for k in JUDGE if c[k]) or "0"))
-    print("  **절대값이 아니라 추이가 신호다** — 아래 이력과 비교한다.")
-
-    hist = store.read("accuracy_log.json", [])
-    hist.append({"at": store._now(), "queue_uncertain": total,
-                 "by_kind": {k: c[k] for k in JUDGE},
-                 "path_match": rate,
-                 "set": ("golden" if is_golden else "mock" if queries else None)})
-    store.write("accuracy_log.json", hist[-50:])
-    if len(hist) > 1:
-        prev = hist[-2]
-        d = total - prev["queue_uncertain"]
-        print(f"  직전 대비 {d:+d}건 (직전 {prev['queue_uncertain']} @ {prev['at'][:19]})")
-    else:
-        print("  (첫 측정 — 이 값이 기준선이 된다)")
-    return 0
-
-
 def cmd_dashboard():
     """**Q7류 집계 대시보드** — 플랫폼 노출 목록의 한 화면 (갭 spec-s7-11-85).
 
@@ -760,22 +538,13 @@ def main(argv):
     cmd, args = argv[0], argv[1:]
     # **반환값을 돌려준다**(B79 ①) — 삼키면 「멈췄다」가 스크립트에 exit 0으로 간다.
     # `run.py`가 같은 규율을 이미 갖고 있다(반환값 → 종료 코드).
-    return {"build": lambda: cmd_build(),
-     "query": lambda: cmd_query(args),
-     "graph": lambda: cmd_graph(),
-     "queue": lambda: cmd_queue(args[0] if args else None),
-     "extract": lambda: cmd_extract(),
+    return {"queue": lambda: cmd_queue(args[0] if args else None),
      "registry": lambda: cmd_registry(),
      "doctypes": lambda: cmd_doctypes(),
-     # **이관은 관문 밖이다**(B78 1b) — 이관 전 거부를 푸는 명령 자신이 그 거부에
-     # 걸리면 사람이 칠 다음 줄이 없다.
-     "migrate": lambda: cmd_migrate(args),
      "ops": lambda: cmd_ops(),
      "gauges": lambda: cmd_gauges(),
      # **Q7류 집계 대시보드**(갭 spec-s7-11-85) — 질의 4단이 답하지 않는 자리.
-     "dashboard": lambda: cmd_dashboard(),
-     # **판정 정확도** — 계기판 8종과 별도다(갭 spec-s7-11-14).
-     "accuracy": lambda: cmd_accuracy()}[cmd]()
+     "dashboard": lambda: cmd_dashboard()}[cmd]()
 
 
 if __name__ == "__main__":

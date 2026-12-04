@@ -3,31 +3,31 @@
  "suites": {
   "test_g1_g2": {
    "n": 86,
-   "secs": 6
+   "secs": 5
   },
   "test_places": {
    "n": 32,
-   "secs": 9
+   "secs": 10
   },
   "test_g3": {
    "n": 77,
-   "secs": 1
+   "secs": 2
   },
   "test_query": {
-   "n": 128,
-   "secs": 16
+   "n": 127,
+   "secs": 14
   },
   "test_ops": {
-   "n": 85,
-   "secs": 5
+   "n": 80,
+   "secs": 7
   },
   "test_intake": {
    "n": 104,
-   "secs": 19
+   "secs": 22
   },
   "test_ingest_view": {
    "n": 80,
-   "secs": 37
+   "secs": 43
   },
   "test_coord": {
    "n": 101,
@@ -35,43 +35,43 @@
   },
   "test_catalog": {
    "n": 104,
-   "secs": 34
+   "secs": 38
   },
   "test_safety": {
    "n": 36,
-   "secs": 61
+   "secs": 69
   },
   "test_judge": {
    "n": 112,
-   "secs": 25
+   "secs": 29
   },
   "test_build": {
    "n": 84,
-   "secs": 23
+   "secs": 29
   },
   "test_rebuild": {
    "n": 52,
-   "secs": 24
+   "secs": 29
   },
   "test_g6_rehearsal": {
    "n": 18,
-   "secs": 8
+   "secs": 7
   },
   "test_structure": {
    "n": 163,
-   "secs": 28
+   "secs": 32
   },
   "test_g6_capture": {
    "n": 12,
-   "secs": 24
+   "secs": 26
   },
   "test_g6_close": {
    "n": 41,
-   "secs": 43
+   "secs": 49
   },
   "test_contract": {
    "n": 76,
-   "secs": 18
+   "secs": 15
   },
   "test_p1_core6": {
    "n": 44,
@@ -83,31 +83,31 @@
   },
   "test_p1_csv": {
    "n": 54,
-   "secs": 2
+   "secs": 3
   },
   "test_p1_form": {
    "n": 35,
-   "secs": 3
+   "secs": 4
   },
   "test_p1_media": {
    "n": 23,
-   "secs": 5
+   "secs": 8
   },
   "test_p2": {
    "n": 69,
-   "secs": 5
+   "secs": 7
   },
   "test_p3_register": {
    "n": 113,
-   "secs": 32
+   "secs": 37
   },
   "test_p3_prompt": {
    "n": 60,
-   "secs": 1
+   "secs": 2
   },
   "test_p3_gate": {
    "n": 79,
-   "secs": 6
+   "secs": 4
   },
   "test_p3_view": {
    "n": 32,
@@ -123,27 +123,27 @@
   },
   "test_p3_ledger": {
    "n": 46,
-   "secs": 3
+   "secs": 4
   },
   "test_p3_flow": {
    "n": 69,
-   "secs": 10
+   "secs": 12
   },
   "test_2a_gateway": {
    "n": 78,
-   "secs": 10
+   "secs": 11
   },
   "test_viewer": {
    "n": 62,
-   "secs": 2
+   "secs": 3
   },
   "verify_roundtrip": {
    "n": 50,
    "secs": 0
   },
   "test_site": {
-   "n": 56,
-   "secs": 23
+   "n": 43,
+   "secs": 25
   }
  },
  "log": [
@@ -1434,6 +1434,30 @@
    "from": 160,
    "to": 163,
    "why": ""
+  },
+  {
+   "at": "2026-12-04",
+   "head": "c5fa669",
+   "suite": "test_query",
+   "from": 128,
+   "to": 127,
+   "why": "B229 ① 은퇴 platform accuracy(cmd_accuracy) 어서션 지움"
+  },
+  {
+   "at": "2026-12-04",
+   "head": "c5fa669",
+   "suite": "test_ops",
+   "from": 85,
+   "to": 80,
+   "why": "B229 ① 은퇴 platform build·query·graph·extract·accuracy 어서션 지움"
+  },
+  {
+   "at": "2026-12-04",
+   "head": "c5fa669",
+   "suite": "test_site",
+   "from": 56,
+   "to": 43,
+   "why": "B229 ② 이관(migrate) 시험 지움"
   }
  ]
 }

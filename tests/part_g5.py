@@ -307,7 +307,7 @@ show("파급 계수로 판정한다 (노드·엣지 둘 다 1 이하 + 연쇄 �
      and not _small({"nodes": 1, "edges": 5, "canonical_chain": []})
      and not _small({"nodes": 1, "edges": 1, "canonical_chain": ["x"]}))
 
-print("\n■ 플랫폼 창구 신설 2종 (갭 spec-s7-11-85 · spec-s7-11-14)")
+print("\n■ 플랫폼 창구 — 집계 대시보드 (갭 spec-s7-11-85)")
 def _pf(*a):
     return _sp5.run([sys.executable, "-m", "cli.platform", *a],
                     capture_output=True, text=True, cwd=str(ROOT), stdin=_sp5.DEVNULL)
@@ -317,10 +317,6 @@ _d = _pf("dashboard")
 show("platform dashboard — Q7류 집계 + 수정 도구 세트 + 등록 워크플로우 등재",
      _d.returncode == 0 and "Q7 집계" in _d.stdout
      and "수정 도구 세트" in _d.stdout and "스키마 등록 워크플로우" in _d.stdout)
-_ac = _pf("accuracy")
-show("platform accuracy — 판정 정확도를 **계기판 8종과 별도로** 잰다",
-     _ac.returncode == 0 and "별도 측정" in _ac.stdout
-     and "메커니즘 점검" in _ac.stdout)
 
 print("\n■ role 배정 실험 · 자재 열 (갭 spec-A-201 · spec-A-103)")
 _r = _sp5.run([sys.executable, str(ROOT / "run.py"), "register", "roles",

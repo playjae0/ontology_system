@@ -256,12 +256,11 @@ _lay_hits = sorted({p.relative_to(ROOT).as_posix()
                     for d in ("core", "cli", "parser", "kit")
                     for p in sorted((ROOT / d).rglob("*.py"))
                     if "__pycache__" not in p.parts and _state_joins(p)})
-# 셋만 조립한다 — 자리 소유자 · 이관(옛 폴더와 새 루트 **양쪽**을 다룬다) ·
-# 킷(단독 실행 기준은 레포다 — 킷은 `core`를 import하지 않는다).
+# 둘만 조립한다 — 자리 소유자 · 킷(단독 실행 기준은 레포다 — 킷은 `core`를 import하지 않는다).
 # **`raw/`(⓪원본)와 그 옛 이름 `docs/`도 같은 규율이다**(B80 ②) — 이름이 바뀐 자리를
 # 아는 것도 자리 소유자의 일이다(`paths.legacy_raw()`).
-show("상태 폴더 이름을 조립하는 파일이 셋뿐이다 (자리 소유자 · 이관 · 킷 단독 기준)",
-     _lay_hits == ["core/paths.py", "core/state/migrate.py", "kit/gate_tables.py"],
+show("상태 폴더 이름을 조립하는 파일이 둘뿐이다 (자리 소유자 · 킷 단독 기준)",
+     _lay_hits == ["core/paths.py", "kit/gate_tables.py"],
      str(_lay_hits))
 show("⓪원본 자리는 `raw/`이고 옛 이름을 아는 곳은 자리 소유자 하나다 (B80 ②)",
      _P.raw().name == "raw" and _P.legacy_raw().name == "docs"

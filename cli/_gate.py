@@ -26,26 +26,6 @@ MESSAGE = ('mock 모드입니다 — 실산출이 아닙니다.\n'
            '→ gateway.json의 "USE_MOCK": 0 또는 USE_MOCK=0')
 
 
-def _migrate_message(command="", pair=None):
-    """이관 전 실행의 **거부 문면** — 원인 · 지금 잰 것 · 근거 · 다음 줄(B61 · B77 ③).
-
-    문면이 한 자리인 이유: 같은 거부가 `run.py`와 각 `cli/*` 진입에서 다른 말로
-    나오면 사람은 두 가지 고장을 본 것으로 읽는다. 판정은 `core/state/migrate.py`가
-    하고 **화면은 여기다**(D-149 ③ — core는 화면을 갖지 않는다).
-    """
-    from core.state import migrate, store
-    old, home = pair or migrate.needs_migration()
-    mark = old / migrate.LEGACY_MARK[0] / migrate.LEGACY_MARK[1]
-    return (f"[{command or '상태'}] 이관 먼저 — 옛 배치의 상태를 읽지 않는다 "
-            f"(B78 1b · 문서 7 §7.8)\n"
-            f"  지금 잰 것 — 옛 등록부 {mark} 있음 · 새 상태 루트 {home} 비어 있음\n"
-            f"  근거 — {home / 'registry' / store.DOC_TYPES} 없음\n"
-            f"  ▶ 다음 줄:\n"
-            f"     python run.py platform migrate --from {old}\n"
-            f"     python run.py platform migrate --from {old} --dry-run   "
-            f"(무엇이 어디로 가는지만 본다)")
-
-
 def require_knobs():
     """**사내 손잡이 파일이 닫힌 목록·형 밖이면 멈춘다** (B91 ⑤) — traceback이 아니라 문면으로.
 
@@ -60,20 +40,6 @@ def require_knobs():
         _t = str(knobs.error())
         raise SystemExit(_t if "python run.py show knobs" in _t else  # [상태]
                          f"{_t}\n  근거 — knobs.json\n  ▶ 다음 줄: python run.py show knobs")
-
-
-def require_migrated(command=""):
-    """**옛 배치 그대로면 읽기 전에 멈춘다** (B78 1b · 문서 7 §7.8).
-
-    조용히 옛 자리를 읽으면 사람은 이관한 줄 알고, 그때부터 옛 자리와 새 자리가
-    갈라진 채 며칠이 간다 — B77 ③이 신고한 「옮기다 빠짐」의 상류다. 판정과 문면은
-    `core/state/migrate.py`가 갖고(D-149 ③ — core는 화면을 갖지 않는다) 여기서는 멈춘다.
-    """
-    require_knobs()                               # 손잡이 파일이 어긋나면 먼저 멈춘다 (B91 ⑤)
-    from core.state import migrate
-    pair = migrate.needs_migration()
-    if pair:
-        raise SystemExit(_migrate_message(command, pair))   # [상태] 문면=_migrate_message
 
 
 def _layers_message(command=""):
@@ -92,10 +58,9 @@ def _layers_message(command=""):
             f"상태 루트 {home}\n"
             f"  근거 — 층 발견은 `<상태>/layers/<층>/config.json`을 센다"
             f"(`router.discover()`)\n"
-            f"  ▶ 다음 줄 — 둘 중 하나:\n"
-            f"     (이미 이관했다)  python run.py platform migrate --assets "
-            f"--from <옛 코드 폴더>\n"
-            f"     (처음 옮긴다)    cp -r <옛 코드 폴더>/layers {paths.layers()}")
+            f"  ▶ 다음 줄:\n"
+            f"     cp -r <옛 코드 폴더>/layers {paths.layers()}\n"
+            f"     python run.py bootstrap   (층으로 골격을 심는다)")
 
 
 def require_layers(command=""):
@@ -117,7 +82,7 @@ def require_live_or_allow(argv, *, command=""):
     돌려주는 값을 호출부가 그대로 써야 한다 — 플래그가 남으면 그것이 표본 경로나
     질문 문장으로 흘러 들어간다(실측 계열: 힌트를 따옴표 없이 준 사고).
     """
-    require_migrated(command)                    # 이관 먼저 — 옛 자리를 읽지 않는다
+    require_knobs()                              # 손잡이 파일이 어긋나면 먼저 멈춘다 (B91 ⑤)
     argv = list(argv)
     allow = FLAG in argv
     while FLAG in argv:

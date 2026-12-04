@@ -218,12 +218,10 @@ def state_line():
     """머리 한 줄 — **지금 어느 상태를 보고 있나**(B78 1b · 요청문 ②).
 
     화면 맨 앞이 자리를 말해야 「어느 폴더의 수를 본 것인가」가 갈리지 않는다.
-    이관 전이면 그 사실도 여기서 말한다 — 수가 0인 이유가 「비었다」가 아니라
-    「아직 옮기지 않았다」일 수 있다.
     """
     from core import paths           # noqa: E402
     from core.llm import gateway
-    from core.state import migrate, registry, store
+    from core.state import registry, store
     from router import discover                                     # noqa: E402
     dts = registry.all_doc_types()
     builtin = sum(1 for v in dts.values() if v.get("status") == "builtin")
@@ -255,9 +253,6 @@ def state_line():
             print(f"  {'⚠' if _warn else '·'} {_m}")
     except _catalog.CatalogError:
         pass                                         # 카탈로그 거부는 bootstrap이 말한다
-    if migrate.needs_migration():
-        print("  ⚠ 이관 전이다 — python run.py platform migrate "
-              "--from <옛 코드 폴더>  (그 전까지 운영 명령은 멈춘다)")
 
 
 def _head_view():
