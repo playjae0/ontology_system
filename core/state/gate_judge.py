@@ -63,28 +63,29 @@ def listing(up, sk=None):
     return out
 
 
-def nearby(surface, up=None, sk=None):
+def nearby(surface, up=None, sk=None, nodes=None):
     """**후보 추림**(B227 ③ — 골격 전체 · 한 함수) — 표기에 가까운 골격 노드 `candidate_top_n`개(`listing` 꼴 · 점수 차례) · 점수 =
     낱말 겹침(이름 · 별칭 — 대소문자 · 띄어쓰기 무시) + 별칭 같음 + 임베딩 유사도(`narrow_choice`가 embed일 때만) + 위 공정 아래 가산
-    (범위 아님) · 겹침 · 별칭 · 임베딩이 다 0이면 뺀다."""
+    (범위 아님) · 겹침 · 별칭 · 임베딩이 다 0이면 뺀다 · `nodes`(`{name, aliases, canonical …}` 목록)가 오면 그 목록에서(쪽 대상 연결 —
+    B228 ① · 위 공정 가산 0)."""
     import re
     from core import matcher
     from core.build import skeleton_review as SR
     from core.llm import embeddings, narrow
     from parser.namefold import key
-    sk = sk or SR._Sk()
+    sk = sk or (SR._Sk() if nodes is None else None)
     words = lambda s: {w for w in re.split(r"[\s_\-/·]+", str(s or "").lower()) if w}      # noqa: E731
     q, qk = words(surface), key(surface or "")
-    below = set(sk.under(sk.by_name[up])) if up in sk.by_name else set()
+    below = set(sk.under(sk.by_name[up])) if sk and up in sk.by_name else set()
     emb = narrow.narrow_choice()[0] == "embed" and surface
-    every = listing(None, sk)
+    every = listing(None, sk) if nodes is None else nodes
     scored = []
     for i, x in enumerate(every):
         names = [x["name"]] + x["aliases"]
         s = max(len(q & words(y)) for y in names) + 2 * any(key(a) == qk for a in x["aliases"])
         s += embeddings.cosine(matcher._vec(surface), matcher._vec(" ".join(names), cand=True)) if emb else 0
         if s > 0:
-            scored.append((-(s + 0.5 * (sk.by_name.get(x["canonical"]) in below)), i, x))
+            scored.append((-(s + 0.5 * bool(sk and sk.by_name.get(x["canonical"]) in below)), i, x))
     return [x for _s, _i, x in sorted(scored)[:matcher.candidate_top_n()]]
 
 

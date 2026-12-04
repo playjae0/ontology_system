@@ -119,6 +119,11 @@ def coord_counts(env):
            "다른 공정 구간": 0, "위 공정 표기": 0, "공유 별칭 건너뜀": 0, "공유 별칭 범위 안 해소": 0}
     if any((p.get("meta") or {}).get("coord_none") for p in pcs):     # 산문 — 물려받지 않고 비운 조각 (B227 ②)
         out["비움"] = sum(1 for p in pcs if (p.get("meta") or {}).get("coord_none"))
+    if any((p.get("meta") or {}).get("coord_from_link") for p in pcs):    # 쪽 대상 연결에서 선 좌표 (B228 ②)
+        out["연결"] = sum(1 for p in pcs if (p.get("meta") or {}).get("coord_from_link"))
+    other = {(p.get("meta") or {}).get("slide") for p in pcs if (p.get("meta") or {}).get("coord_link_other")}
+    if other:                                                          # 덱 쪽은 그대로 — 연결이 다른 공정을 가리키면 보이기만
+        out["덱과 연결이 다른 쪽"] = len(other)
     for p in pcs:
         m = p.get("meta") or {}
         if not p.get("process_ref"):
@@ -127,6 +132,8 @@ def coord_counts(env):
             out["문서 좌표"] += 1
         elif m.get("coord_tag_source") in ("learned", "live"):
             out["태깅"] += 1
+        elif m.get("coord_from_link"):
+            pass                                   # 「연결」 칸이 센다 (B228 ②)
         else:
             out["자기"] += 1                       # 범위 안 해소(scope)도 자기 표기에서 온 좌표다
         if m.get("coord_tag_source") == "scope":

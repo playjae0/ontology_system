@@ -384,26 +384,17 @@ def suggest_doc_coord(filename, nodes, seps="_-. ()[]"):
 
 
 def coord_from_section(pieces, *, layer=None, nodes=None,
-                       ref_field="process_ref", sep=" > ", doc_coord=None, deck=None, prose=False):
-    """산문 조각의 `section`(헤딩 경로)에서 좌표를 세운다 (B43 ④ · B102 ②).
+                       ref_field="process_ref", sep=" > ", doc_coord=None, deck=None, prose=False, link=None):
+    """산문 조각의 `section`(헤딩 경로)에서 좌표를 세운다 (B43 ④ · B102 ②) — 대조는 `scoped_index()` 하나(좌표 태깅과 같은 연산).
 
-    **대조는 `scoped_index()` 하나를 재사용한다** — 좌표 태깅과 같은 연산이다.
-
-    규칙:
-      ①**정확 일치만**(라틴 대소문자 2차 포함) — 추론도 문자열 파싱도 하지 않는다. 일치가 없으면 비운다.
-      ②경로에 일치가 여럿이면 **가장 깊은 것**(뒤쪽).
-      ③**이미 값이 있으면 덮지 않는다** — 어댑터가 낸 좌표가 우선이다.
-      ④**문서 좌표가 있으면** 줄기(문서 좌표 자신 · 조상 · 서브트리) 안의 서브트리 일치만 글 그대로 받는다 · 줄기 **밖**
-        공정 이름 구간(시트명은 글 그대로 · 제목은 골격 이름 제목과 같은 이름 고르기 `struct_rule.heading_name` · 공유
-        별칭은 맞은 노드 전부가 밖일 때만)이 가장 깊은 일치면 **그 공정**(표기 그대로 · `meta.coord_other` = 원 구간 글 —
-        쌍 대조가 「문서 좌표 ↛ 그 공정」으로 보인다 · 덱 · 표와 같은 규칙 — B157) · 조상 표기는 쓰지 않고
-        `meta.coord_ignored`(문서 좌표 그대로) · 공유 별칭은 `meta.coord_shared_skip`. 덱 판단의 공정 목록 칸이 있는
-        조각(B151 — `deck` = 슬라이드마다의 결정 · 그 슬라이드의 `processes`가 목록이면 · 비어 어댑터가 좌표를 싣지 않은 것도)은
-        줄기 밖 구간을 쓰지 않는다(`coord_ignored` — 덱 판단이 정한다).
-      ⑤그래도 비면 **문서 좌표를 물려받는다**(`meta.coord_from_doc`) — 표·산문 같은 함수(`inherit_doc_coord`).
-      ⑥전역 공유 별칭이 범위 안에서 하나면 **그 노드의 canonical**을 쓴다(`scope_pick` — B104 ①).
-      ⑦**산문**(`prose` — B227 ②)은 골격 **전체**에서 대조하고(줄기 밖 이름 구간은 ④ 그대로) 문서 좌표는 공유 별칭만 고르는 힌트(⑥) ·
-        덱 판단 조각은 덱이 정한 그대로(구간 대조 0) · 덱 「공정 없음」 조각은 물려받지 않는다(`meta.coord_none` — 문서 좌표가 있을 때).
+    ①**정확 일치만**(라틴 대소문자 2차 포함 · 없으면 비운다) ②여럿이면 **가장 깊은 것** ③**이미 값이 있으면 덮지 않는다**(어댑터 우선).
+    ④**문서 좌표가 있으면** 줄기(자신 · 조상 · 서브트리) 안의 서브트리 일치만 글 그대로 · 줄기 **밖** 공정 이름 구간(시트명은 글 그대로 ·
+      제목은 `struct_rule.heading_name` · 공유 별칭은 맞은 노드 전부가 밖일 때만)이 가장 깊은 일치면 **그 공정**(`meta.coord_other` — 쌍
+      대조 · B157) · 조상 표기는 `meta.coord_ignored` · 공유 별칭은 `meta.coord_shared_skip` · 덱 판단 조각(B151)은 줄기 밖 구간을 쓰지 않는다.
+    ⑤**연결 좌표**(`link` — 쪽 대상 연결의 블록 · B228 ②): 덱 판단 밖 빈 조각은 그 쪽의 연결 좌표(`meta.coord_from_link` = 근거 표기) ·
+      덱 판단 조각은 그대로(다르면 `meta.coord_link_other`만). ⑥그래도 비면 **문서 좌표를 물려받는다**(`inherit_doc_coord`).
+    ⑦공유 별칭이 범위 안에서 하나면 그 노드의 canonical(`scope_pick` — B104 ①). ⑧**산문**(`prose` — B227 ②)은 골격 **전체**에서 대조
+      (④는 그대로 · 문서 좌표는 공유 별칭 힌트) · 덱 판단 조각은 구간 대조 0 · 덱 「공정 없음」 조각은 `meta.coord_none`(물려받기 0).
     """
     from .struct_rule import chain_items, heading_name
     nodes = nodes if nodes is not None else coord_list(layer)
@@ -411,7 +402,8 @@ def coord_from_section(pieces, *, layer=None, nodes=None,
     idx, shared, _a = (full, full_shared, _f) if prose else scoped_index(nodes, doc_coord)
     near = scoped_index(nodes, doc_coord)[0] if prose and doc_coord else idx     # 산문 — 공유 별칭만 문서 좌표 쪽으로
     stem = _stem(nodes, doc_coord) if doc_coord else None     # 줄기 밖 공정 이름 구간(B157)은 표 · 산문 같다
-    out = []
+    out, many = [], (lambda v: set(v) if isinstance(v, list) else {v} if v else set())   # noqa: E731
+    at = {(e["slide"] if e.get("slide") is not None else e["page"]): e for e in (link or {}).get("pages") or [] if e.get("coord")}
     for p in pieces:
         r = dict(p)
         judged = _deck_judged(r, deck) or isinstance(r.get(ref_field), list)   # 덱 판단의 「공정 없음」 — 줄기 밖 구간을 쓰지 않는다
@@ -448,6 +440,11 @@ def coord_from_section(pieces, *, layer=None, nodes=None,
                 r.setdefault("meta", {})["coord_ignored"] = ignored
             if skipped:
                 r.setdefault("meta", {})["coord_shared_skip"] = skipped
+        lk = at.get(_page_no(r)) if at else None                  # 연결 좌표 — 덱 다음 · 물려받기 앞 (B228 ②)
+        if lk and not r.get(ref_field) and not judged:
+            r[ref_field], r["meta"] = lk["coord"], {**(r.get("meta") or {}), "coord_from_link": lk.get("근거") or []}
+        elif lk and judged and many(lk["coord"]) != many(r.get(ref_field)):
+            r["meta"] = {**(r.get("meta") or {}), "coord_link_other": lk["coord"]}   # 덱과 연결이 다른 쪽 — 보이기만
         if prose and judged and doc_coord and not r.get(ref_field):
             r["meta"] = {**(r.get("meta") or {}), "coord_none": True}   # 덱 「공정 없음」 — 비운다(물려받지 않는다 · 원 조각은 그대로)
         out.append(r)

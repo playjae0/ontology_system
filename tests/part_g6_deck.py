@@ -1026,6 +1026,122 @@ show("B170 리뷰 고침 판독이 있는 덱을 다시 추출하면(호출 보�
      "열쇠 = 보낸 입력 한 손)",
      _run170.get("부름") == 0 and (_run170.get("재사용") or 0) > 0, f"다시 돈 셈 {_run170}")
 
+# ────────────────────────────────────────────────────────────── B228 쪽 문서의 대상 연결
+print("\n■ B228 — 쪽 문서의 대상 연결: 언급 대상 → 골격 · 그래프 후보 → 쪽마다 한 번 판단 · 합친 표기는 여럿에 · 빈 쪽의 공정 좌표는 연결에서")
+import fitz                                                                     # noqa: E402
+from cli import doc_coord as DC228, reading_screen as RS228                     # noqa: E402
+from core.build import link as LK228                                            # noqa: E402
+from core.state import gate_judge as GJ228                                      # noqa: E402
+from parser import reading as PR228                                            # noqa: E402
+from parser.adapters import basic_pdf as PDF228                                 # noqa: E402
+from parser.reader import read as _read228                                      # noqa: E402
+_sk228 = _P.layers("process", "skeleton.json")                                 # 창작 골격 — B227 넷 + 패키징 › A · B 유닛 + 두 공정 아래 같은 이름
+_s = json.loads(_sk228.read_text(encoding="utf-8"))
+for _it in _s["TREE"][0]["조립"]:
+    for _k in ("패키징", "스태킹"):
+        if isinstance(_it, dict) and _k in _it:
+            _it[_k] += (["A 유닛", "B 유닛"] if _k == "패키징" else ["Unloading Unit"]) + ["공용 유닛"]
+_s["TREE"][0]["조립"] += [{"폴딩": ["폴딩 정렬"]}, {"인스펙션": ["치수 Vision Unit"]}]
+_s["ALIASES"] = {k: [a for a in v if a != "폴딩"] for k, v in _s["ALIASES"].items()}
+_sk228.write_text(json.dumps(_s, ensure_ascii=False, indent=2), encoding="utf-8")
+with _quiet():
+    RUN.cmd_bootstrap([])
+_nd228 = TG.closed_list("process")
+PAGES228 = [("측정 결과 보고", "치수 Vision Unit 카메라 교정값은 0.02mm이다.", [("치수 Vision Unit", "설비", [])]),
+            ("공급 속도", "A/B 유닛은 양쪽 공급을 맡는다.", [("A/B 유닛", "설비", ["A 유닛", "B 유닛"])]),
+            ("설비 소개", "A/B 유닛은 한 대의 설비 이름이다.", [("A/B 유닛", "설비", ["A 유닛", "B 유닛"])]),
+            ("인증", "ISO 인증서를 갱신했다.", [("인증서", "문서", [])]),
+            ("점검 주기", "공용 유닛은 주 1회 점검한다.", [("공용 유닛", "설비", [])])]
+_pdf228 = TMP / "B228P.pdf"
+_doc = fitz.open()
+for _t, _b, _o in PAGES228:
+    _doc.new_page().insert_text((72, 72), f"{_t}\n{_b}", fontname="korea", fontsize=11)
+_doc.save(_pdf228)
+_rd228 = {"pages": {str(i): {"figures": [], "relations": [], "summary": [{"text": b, "boxes": [f"P{i}"]}],
+                             "objects": [{"text": x, "what": w, "parts": ps, "boxes": [f"P{i}"]} for x, w, ps in o]}
+                    for i, (_t, b, o) in enumerate(PAGES228, 1)}}
+(_FXR.EXTRACT_HINTS / "B228P@reading.json").write_text(json.dumps(_rd228, ensure_ascii=False), encoding="utf-8")
+_pool = LK228.pool(_nd228)
+
+
+def _nos228(names):
+    """쪽 판단이 보는 후보 번호(연결과 같은 차례 — 이름 · 나눈 이름마다 `nearby`)."""
+    cands = []
+    for nm in names:
+        cands += [c["canonical"] for c in GJ228.nearby(nm, nodes=_pool) if c["canonical"] not in cands]
+    return cands
+
+
+_c2, _c3 = _nos228(["A/B 유닛", "A 유닛", "B 유닛"]), _nos228(["A/B 유닛", "A 유닛", "B 유닛"])
+_no = lambda cs, end: next(i for i, c in enumerate(cs, 1) if c.endswith(end))      # noqa: E731
+(_FXR.EXTRACT_HINTS / "B228P@link.json").write_text(json.dumps({
+    "2": {"대상": [{"표기": "A/B 유닛", "나눔": "그대로", "확신": 0.9, "연결": [
+        {"이름": "A 유닛", "판단": "같다", "번호": _no(_c2, "A 유닛")}, {"이름": "B 유닛", "판단": "같다", "번호": _no(_c2, "B 유닛")},
+        {"이름": "B 유닛", "판단": "같다", "번호": 999}]}]},                       # 후보 밖 번호 — 그 항목만 버림
+    "3": {"대상": [{"표기": "A/B 유닛", "나눔": "하나로", "확신": 0.8, "연결": [{"이름": "A/B 유닛", "판단": "다르다", "번호": None}]}]},
+    "4": {"대상": [{"표기": "인증서", "나눔": "하나로", "확신": 0.9, "연결": [{"이름": "인증서", "판단": "대상 아님", "번호": None}]}]}},
+    ensure_ascii=False), encoding="utf-8")
+
+
+def _p228(coord=None):
+    with _quiet():
+        res = pipeline.parse(PDF228, "B228P", str(_pdf228), closed_list=_nd228, layer="process", reading=RD156.reader(),
+                             link=LK228.linker(), doc_coord=coord)
+    return res.envelope
+
+
+def _refs(env):
+    return [c.get("process_ref") for c in sorted(env["chunks"], key=lambda c: c["meta"]["page"])]
+
+
+_data0 = {p.name: p.read_bytes() for p in _P.data().rglob("*.json")} if _P.data().exists() else {}
+struct_map.invalidate("B228P")
+_e1 = _p228()
+_e2 = _p228()                                            # 같은 판 재인입 — 연결 보존분
+_lk = {p["page"]: p for p in _e1["link"]["pages"]}
+_by = {i: [it["by"] for it in _lk[i]["items"]] for i in _lk}
+show("B228 ⓐ 연결 — 이름 같은 대상은 코드(LLM 0) · 나머지는 힌트 판단 · 후보 밖 번호는 그 항목만 버림 · 합친 표기 쪽은 둘에 · 원래 하나인 쪽은 "
+     "하나에(새 대상) · 대상 아님 · 힌트 없는 공유 이름 쪽은 후보만 · 같은 판 재인입은 연결 호출 0 · 그래프 · 사전 · 큐 바이트 같음",
+     _by == {1: ["코드"], 2: ["판단"], 3: ["판단"], 4: ["판단"], 5: ["후보만"]}
+     and [x["canonical"].rsplit("::", 1)[-1] for x in _lk[2]["items"][0]["links"]] == ["A 유닛", "B 유닛"] and _lk[2]["dropped"] == 1
+     and [x["판단"] for x in _lk[3]["items"][0]["links"]] == ["다르다"] and _lk[4]["items"][0]["links"][0]["판단"] == "대상 아님"
+     and _e1["link"]["수"]["호출"] == 3 and _e2["link"]["수"]["호출"] == 0 and _e2["link"]["수"]["재사용"] == 3
+     and _data0 == {p.name: p.read_bytes() for p in _P.data().rglob("*.json")},
+     f"{_by} · 호출 {_e1['link']['수']['호출']} → {_e2['link']['수']['호출']} · 버림 {_lk[2]['dropped']}")
+_e3 = _p228("폴딩")
+_sub = EX._subtree("인스펙션", _nd228)
+show("B228 ⓑ 좌표 — 제목에 공정 이름 없는 치수 쪽 → 인스펙션(--coord 없이 · --coord 폴딩이어도) · 합친 표기 쪽 → 패키징 · 공유 이름 쪽은 "
+     "link_coord 없음 → 지금 길 · 인증 쪽은 지금 길(--coord면 물려받음 · 없으면 비움) · 추출 후보가 그 좌표로",
+     _refs(_e1) == ["인스펙션", "패키징", None, None, None] and _refs(_e3) == ["인스펙션", "패키징", "폴딩", "폴딩", "폴딩"]
+     and _e1["chunks"][0]["meta"].get("coord_from_link") == ["치수 Vision Unit"] and any(c.endswith("치수 Vision Unit") for c in _sub),
+     f"없음 {_refs(_e1)} · 폴딩 {_refs(_e3)} · {DC228.coord_line(_e3).strip()}")
+_ppt228 = _deck151(TMP / "B228D.pptx", [["폴딩 정렬 점검", "치수 Vision Unit 카메라 교정"]])
+_bx = PR228.boxes(_read228(str(_ppt228)))["pages"][0]
+(_FXR.EXTRACT_HINTS / "B228D@reading.json").write_text(json.dumps({"pages": {"1": {
+    "figures": [], "relations": [], "summary": [{"text": "카메라 교정", "boxes": [_bx["boxes"][0]["id"]]}],
+    "objects": [{"text": "치수 Vision Unit", "what": "설비", "parts": [], "boxes": [_bx["boxes"][0]["id"]]}]}}}, ensure_ascii=False),
+    encoding="utf-8")
+(_FXR.EXTRACT_HINTS / "B228D@deck.json").write_text(json.dumps({"slides": [{"slide": 1, "title": "폴딩 정렬 점검", "section": None,
+    "continues": None, "subject": None, "processes": ["폴딩"], "no_entities": False}], "overview": "점검"}, ensure_ascii=False),
+    encoding="utf-8")
+struct_map.invalidate("B228D")
+with _quiet():
+    _rp = pipeline.parse(PX, "B228D", str(_ppt228), closed_list=_nd228, layer="process", deck=DK.decker(), reading=RD156.reader(),
+                         link=LK228.linker())
+_pc = DC228.coord_counts(_rp.envelope)
+_md228, _t228 = EMD.text("B228P", _e3), io.StringIO()
+with contextlib.redirect_stdout(_t228):
+    RS228.print_table(_e3)
+_old = RS228.parse_fix("옛판 다시", {"reading": {"pages": [{"page": 1, "old": "r-1.1"}, {"page": 2}]}})
+show("B228 ⓒ 보임 — PPT 덱 쪽 좌표 그대로(폴딩) + 「덱과 연결이 다른 쪽 1」 · md 연결 줄 · 판독 표 연결 칸 · 좌표 줄 「연결 n」 · "
+     "`옛판 다시`는 옛 판 쪽만",
+     _rp.envelope["chunks"][0]["process_ref"] == "폴딩" and _pc.get("덱과 연결이 다른 쪽") == 1
+     and "- **연결**: A/B 유닛 → A 유닛(" in _md228 and "인증서 → 대상 아님" in _md228 and "(코드 0 · 판단 1 · 버림 1)" in _md228
+     and "연결" in _t228.getvalue().splitlines()[0] and DC228.coord_counts(_e1).get("연결") == 2 and _old == ("옛판 다시", [1]),
+     f"덱 {_rp.envelope['chunks'][0]['process_ref']} · {_pc} · {[ln for ln in _md228.splitlines() if '**연결**' in ln][:2]}")
+for _f in ("B228P@reading.json", "B228P@link.json", "B228D@reading.json", "B228D@deck.json"):
+    (_FXR.EXTRACT_HINTS / _f).unlink(missing_ok=True)
+
 dts = store.read(store.DOC_TYPES, {})
 dts.pop(DT, None)
 store.write(store.DOC_TYPES, dts)
