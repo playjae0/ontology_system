@@ -37,7 +37,17 @@ LINE_CHARS = 300
 CALL_TOKENS = 40000
 #: **구조 방식**(B132 ⑧ — 사내 손잡이 `structure_mode`): `ladder`(기본 — 사다리 · 시트 확인) · `rules`(코드 사다리 · LLM 0)
 MODE = "ladder"
-MODES = ("rules", "ladder")
+MODES = ("rules", "ladder", "tree")
+#: `tree`(B232 — 시험 운행 · 새 길 `core/build/sheet_tree`)는 `--split-only`에서만 — 인입이 `TRIAL`을 켠다 · 확정은 문서의 `@tree` 자리 ·
+#: `CHOSEN`은 인입 `--structure`가 고른 방식(옵션이 손잡이를 이긴다)
+TRIAL, TREE_KEY, CHOSEN = False, "@tree", None
+TREE_ONLY = "[구조] --structure tree는 시험 운행이라 --split-only와만 — 그래프에 쓰지 않는다"
+
+
+def chosen():
+    """이번 실행의 구조 방식 — 인입 `--structure` · 없으면 손잡이 `structure_mode`(B232 ①)."""
+    from core.state import knobs
+    return CHOSEN or knobs.get("structure_mode")
 #: 보존분의 문서 사다리 자리(시트 이름과 겹치지 않는 열쇠)
 LADDER_KEY = "@사다리"
 
@@ -162,6 +172,9 @@ def structurer():
 
     `fn.key()`가 보존분의 판이다 · 돌려주는 것은 검사가 끝난 구조(제목 · 판단 필요 · 사다리 · 시트 확인의 답) · 층 인자 0(B148 ①)."""
     live = not gateway.use_mock()
+    tree = chosen() == "tree"
+    if tree and not TRIAL:
+        raise SystemExit(f"{TREE_ONLY}\n  ▶ python run.py ingest-file <문서> --split-only --step --structure tree")   # [상태]
 
     def prepare(doc_id, frames, ctx=None):
         DOCL[doc_id] = _ladder(doc_id, frames, live, ctx)
@@ -251,7 +264,22 @@ def structurer():
     fn.adopt = adopt
     fn.ladder_of = lambda doc_id: ladder_now(doc_id) if doc_id in DOCL else None
     fn.edit = _replay                                          # 사람 명령의 재생 (B216 ① — 파서는 core를 모른다 · 주입)
+    fn.tree = _tree_sheet if tree else None                # 새 길 갈래 (B232 — 구조 훅이 사다리 · 보존분 · 후처리 없이 부른다)
     return fn
+
+
+def _tree_sheet(doc_id, frame, labs, seen):
+    """새 길 한 시트(B232) — `tree` 확정(같은 이름표 · 그 시트 힌트 없음)이면 재생(LLM 0) · 아니면 `sheet_tree.ingest`(앞 시트 참고는
+    `seen` 가운데 실행을 시작할 때 `tree` 확정이던 시트만)."""
+    from core.build import sheet_tree as STT
+    from parser.struct_rule import labels_hash
+    conf = confirmed_of(doc_id).get(TREE_KEY) or {}
+    c = conf.get(frame)
+    if c and c.get("labels") == labels_hash(labs) and not STT.hints_of(doc_id, frame):
+        return {**c, "source": "confirmed", "calls": 0, "confirmed": True}
+    ref = STT.REF0.setdefault(doc_id, conf)              # 참고는 실행을 시작할 때의 확정 — 고리 안 확정은 다른 시트를 다시 부르지 않는다
+    return STT.ingest(doc_id, frame, labs, [(f, l, STT.result_of(ref[f]["tree"]["result"])) for f, l in seen
+                                            if f in ref and ref[f].get("labels") == labels_hash(l)])
 
 
 def _replay(doc_id, frame, labs, heads, joins, verbs):
@@ -343,14 +371,20 @@ def confirm(doc_id, frame, st, hints=None):
     from parser.toc import TOC_VERSION
     doc = doc_state(doc_id)
     d = _confirmed_all()
-    d.setdefault(doc_id, {})[frame] = {
-        "labels": st.get("labels"), "mode": st.get("mode"), "headings": st.get("headings") or [],
-        "joins": st.get("joins") or [], "chunks": st.get("chunks") or [], "hints": list(hints or st.get("hints") or []),
-        "prompt_version": st.get("prompt_version"), "toc": TOC_VERSION, "answer": st.get("answer"),
-        "rules": st.get("rules") or [], "doc_hints": doc["hints"], "doc_rules": doc["rules"], "ladder": st.get("ladder"),
-        "ladder_base": (DOCL.get(doc_id) or {}).get("base") or st.get("ladder"),
-        "by": "사람",
-        "at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+    if st.get("mode") == "tree":                          # 새 길 확정 — 방식 칸 · 문서의 `@tree` 자리(지금 길은 시트 이름으로만 읽는다 · B232)
+        d.setdefault(doc_id, {}).setdefault(TREE_KEY, {})[frame] = {
+            "labels": st.get("labels"), "mode": "tree", "headings": st.get("headings") or [], "joins": st.get("joins") or [],
+            "hints": list(hints or []), "prompt_version": st.get("prompt_version"), "tree": st.get("tree"), "by": "사람",
+            "at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+    else:
+        d.setdefault(doc_id, {})[frame] = {
+            "labels": st.get("labels"), "mode": st.get("mode"), "headings": st.get("headings") or [],
+            "joins": st.get("joins") or [], "chunks": st.get("chunks") or [], "hints": list(hints or st.get("hints") or []),
+            "prompt_version": st.get("prompt_version"), "toc": TOC_VERSION, "answer": st.get("answer"),
+            "rules": st.get("rules") or [], "doc_hints": doc["hints"], "doc_rules": doc["rules"], "ladder": st.get("ladder"),
+            "ladder_base": (DOCL.get(doc_id) or {}).get("base") or st.get("ladder"),
+            "by": "사람",
+            "at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
     p = confirmed_path()
     paths.ensure(p)
     store.atomic_write_bytes(p, (json.dumps(d, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))

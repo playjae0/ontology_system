@@ -28,6 +28,9 @@ DECK_HELP = ("   c(ㅊ)는 계속 · q(ㅂ)는 멈춤 · 고침은 「<번호> �
 HELP = ("   c(ㅊ)는 이 시트 확정 · q(ㅂ)는 멈춤 · 명령(LLM 0 — 그 자리에서): 「R5 제목」 · 「R5 제목 아님」 · 「R7 부모 R5」 · 「R5 역할 묶음」 · "
         "「R5 대상」 · 「R3 머리」 · 「R9 붙임 R8」 · 「R10~R60 붙임」 · 「R1~R2 무시」 · 「R10~R40 나눔」 · 「R10 같은 단 R20」 · 「R12 꼴 부모 R3」 · "
         "그 밖의 글은 힌트(LLM이 다시 확인) — 다시 친다")
+TREE_PROMPT = "   [확정 c / 멈춤 q / 고칠 말 그대로 / 명령(비상구)] "
+TREE_HELP = ("   새 길(시험 운행 — B232): c(ㅊ)는 이 시트 확정(새 길 확정) · q(ㅂ)는 멈춤 · 고칠 말을 그대로 치면 그 시트의 힌트 — 그 시트만 새 길로 "
+             "다시 판단(앞 결과 + 그 시트 힌트 전부) · 명령(「R3 머리」 · 「R1~R2 무시」 · 「R7 부모 R5」 …)은 바로 걸린다 — 다시 친다")
 _R = r"[Rr](\d+)"
 #: **명령 꼴**(B216 ① — LLM 0) — 행 명령은 여섯 동사(`structure_edit.WHATS`) · 규칙 명령은 행 번호 규칙(`ladder.row_rule`)
 _CMDS = (
@@ -61,6 +64,10 @@ def _command(res, doc_id, name, cmd, reparse, frames):
     같은 함수) → 기록 → 다시 세움 → 바뀐 수 한 줄 · 걸리면 이유 한 줄 — `(res, 적용?)`."""
     from core.build import ladder as LA, structure_edit as SE
     from parser.struct_rule import FRAME_ROW
+    tree = ST.chosen() == "tree"
+    if tree and "rule" in cmd:                            # 새 길에는 사다리가 없다 — 행 명령만 (B232 ③)
+        print(f"   {cmd['said']} — 버림: 꼴 규칙은 지금 길(사다리)만 — 새 길에는 행 명령(R<n> 부모 R<m> · R<n> 제목 …)")
+        return res, False
     frs = res.report["structure"]["프레임"]
     fr, labs = frs[name], frs[name].get("labels") or []
     fx0 = LA.same_fix(cmd["rule"], labs, fr.get("headings") or []) if "rule" in cmd else None
@@ -88,7 +95,8 @@ def _command(res, doc_id, name, cmd, reparse, frames):
             ST.SUSPENDED.add((doc_id, name))
     else:
         ST.record_fix(doc_id, name, row, fx)
-    ST.recheck(doc_id, frs, (res.envelope or {}).get("source_path"))    # 시트마다 앞 답 위에 지금 사다리로(LLM 0)
+    if not tree:                                          # 새 길은 지금 길 보존분을 다시 세우지 않는다 (B232 ②)
+        ST.recheck(doc_id, frs, (res.envelope or {}).get("source_path"))    # 시트마다 앞 답 위에 지금 사다리로(LLM 0)
     new = reparse()
     if new.ok:
         line, n = _delta(res, new, name, frames)
@@ -237,6 +245,80 @@ def _print_sheet(name, fr, res):
             print("   " + ln)
 
 
+def _print_tree(doc_id, name, fr, res):
+    """새 길 한 시트(B232 ③) — 머리 한 줄 · 머리 · 무시 · 들여쓰기 목차(`✂` 청크 경계 · 역할 대상 · 묶음 · 설명) · 표시(`?` unsure ·
+    `!` 형식 버림 · `~` 일관성 · `코드 분할(크기)`) · 「경계 없음」 · 이전 길 확정 비교 줄."""
+    import re
+    from cli import split_report as SR, structure_compare as CMP
+    from core.build import sheet_tree as STT
+    from parser.struct_rule import BY_CONFIRMED, BY_KEPT, labels_hash
+    t, labs, chunks = fr.get("tree") or {}, fr.get("labels") or [], SR.chunks_of(res.envelope, name)
+    heads = [{**h, "role": "설명" if h.get("role") == "주제" else h.get("role")} for h in fr.get("headings") or []]
+    cuts = {h["row"] for h in heads if h.get("cut")}
+    by = {BY_CONFIRMED: "새 길 확정 재생(LLM 0)", BY_KEPT: "재사용(LLM 0)"}.get(fr.get("by"), f"LLM 호출 {t.get('calls', 0)}")
+    _screen.say(f"   ── 구조 확인(새 길) — 시트 '{name}' · 방식 tree · {by} · 제목 {len(heads)} · 청크 {len(chunks)} · 힌트 "
+                f"{len(fr.get('hints') or [])}", "head")
+    cells = STT.rows_of(fr, labs)
+    ign = [f"R{j['from_row']}~R{j['to_row']}" for j in fr.get("joins") or [] if j.get("what") == "무시"]
+    print(f"   머리 {next((f'R{r}' for r, c in cells.items() if c == '머리'), '없음')} · 무시 {' · '.join(ign) or '없음'}")
+    flag = {}
+    for k, xs in (("?", t.get("unsure")), ("!", t.get("dropped")), ("~", t.get("marks"))):
+        for x in xs or []:
+            for r in x.get("rows") or [x.get("row")]:
+                flag.setdefault(r, []).append(f"{k} {x.get('why') or ''}".strip())
+    starts = [int(m[1]) for c in chunks if (m := CMP._AT.search(str(c.get("source_locator") or "").split("!")[-1]))]
+    own = [max((c for c in cuts if c <= r), default=-1) for r in starts]
+    code = {i + 1 for i in range(1, len(own)) if own[i] == own[i - 1]}
+    for ln, _n in SR.toc_lines(name, {**fr, "headings": heads, "needs": [], "toc0": heads, "changed": [], "answer": None}, chunks):
+        m, c = re.search(r"(\d+)행 ", ln), re.search(r"✂ 청크 (\d+)", ln)
+        ln += ("  " + " · ".join(flag[int(m[1])]) if m and not c and int(m[1]) in flag else "") + (
+            " · 코드 분할(크기)" if c and int(c[1]) in code else "")
+        print("   " + ln)
+    rest = [f"{' · '.join(v)} (R{r})" for r, v in flag.items() if r not in {h["row"] for h in heads}]
+    if rest:
+        print("   표시 — " + " / ".join(rest))
+    if t.get("no_cut"):
+        _screen.say(f"   {STT.NO_CUT}(cut 0 — 다시 물어도 0 · 시트 한 절 — 크기 상한으로만 나눔)", "warn")
+    old = ST.confirmed_of(doc_id).get(name)
+    if old and old.get("labels") == labels_hash(labs):    # 이전 길 확정 — 비교 줄만 (새 길 판단을 건너뛰지 않는다 · B232 ④)
+        oc = STT.rows_of(old, labs)
+        hd = lambda cs: next((f"R{r}" for r, c in cs.items() if c == "머리"), "없음")     # noqa: E731
+        n = lambda cs: sum(1 for c in cs.values() if isinstance(c, tuple))             # noqa: E731
+        print(f"   이전 길 확정 — 머리 {hd(oc)}(새 {hd(cells)}) · 제목 {n(oc)}(새 {n(cells)}) · 다른 줄 "
+              f"{sum(1 for r in cells if cells[r] != oc.get(r))}")
+
+
+def _tree_hint(doc_id, name, fr, val, reparse):
+    """새 길의 말(힌트 — B232 ③) — 그 시트 힌트에 쌓고(문서 힌트에 넣지 않는다) 다시 파싱(그 시트만 새 길로 다시 — 다른 시트는 재사용)."""
+    from core.build import sheet_tree as STT
+    STT.add_hint(doc_id, name, val, base=fr.get("hints") or [])
+    if fr.get("confirmed"):
+        print(f"   새 길 확정을 비켜 둔다 — 시트 '{name}'(c면 새 결과로 덮는다 · q면 그대로)")
+    print(f"   힌트(그 시트) — 시트 '{name}'만 새 길로 다시 판단한다(앞 결과 + 그 시트 힌트 {len(STT.hints_of(doc_id, name))})")
+    u0 = gateway.usage_total()
+    res = reparse()
+    _screen.say(f"   다시 판단 끝 — {_screen.usage_line(u0)}", "aux")
+    return res
+
+
+def _reflect(doc_id, name, before, fr):
+    """반영 줄 — `힌트 n — 바뀐 줄 k · R3 머리 ✓ · R1~R2 무시 ✓` · `R3 머리 ✗(그대로 R1)`."""
+    from core.build import sheet_tree as STT
+    labs = fr.get("labels") or []
+    a, b = STT.rows_of(before, labs), STT.rows_of(fr, labs)
+    hs = STT.hints_of(doc_id, name)
+    print(f"   힌트 {len(hs)} — 바뀐 줄 {sum(1 for r in b if a.get(r) != b[r])}" + "".join(f" · {x}" for x in STT.reflect(hs, fr, labs)))
+
+
+def _md(doc_id, env):
+    """구조 확인 md 한 장 — 지금 길 `split_<doc_id>.md` · 새 길 `split_<doc_id>@tree.md`(나란히 — B232 ④)."""
+    from cli import envelope_md as EM
+    if ST.chosen() != "tree":
+        return EM.write(doc_id, env)
+    body = EM.text(doc_id, env)
+    return None if body is None else EM.save(f"split_{doc_id}@tree.md", body)
+
+
 def gate(res, doc_id, reparse, *, ask=True, layers=None):
     """파싱 끝의 **구조 확인**(B126 ③ · B132 ⑦) — `(res, 계속?)`. `--step`이면 시트마다 전부 보이고(사다리 · 목차 · 판단 필요와 답 ·
     고침 · 청크마다 첫 줄 · 끝 줄 · 경로 — 같은 내용을 `export/split_<doc_id>.md`에) 묻는다: `c` 이 시트 확정(기록 → 재구축 재생) →
@@ -244,6 +326,8 @@ def gate(res, doc_id, reparse, *, ask=True, layers=None):
     확정 기록으로 재생된 시트에 힌트를 주면 그 고리 동안 확정을 비켜 둔다(B127 ③ — 입력의 힌트 = 기록된 힌트 + 이번 힌트)."""
     from core.state.bootstrap import coord_layer
     coord_in = coord_layer() in (layers or [coord_layer()])
+    if ST.chosen() == "tree" and not (res.report or {}).get("structure"):
+        print("   [구조] --structure tree — 이 문서에는 산문 구조 단계가 없다(표 · PPT · PDF) — 그대로 간다")
     try:
         res, go = _gate_loop(res, doc_id, reparse, ask, layers, coord_in)
     finally:
@@ -257,18 +341,18 @@ def md_of(doc_id, res):
     """**구조 확인 md를 쓰는 한 자리**(B141 ① — `--step`이 아니어도 · 배치 · 재구축도 이 길) — 봉투에 구조 블록(엑셀 · Word) · 덱
     블록(PPT)이 있으면 봉투만 읽어 `export/split_<doc_id>.md`(`cli/envelope_md.write` — B143 ④ · B146 ②)와 그 자리 한 줄 · 블록이
     없으면(표 · 고정 규칙) 쓰지 않는다."""
-    from cli import envelope_md as EM
     from core import paths
-    md = EM.write(doc_id, res.envelope)
+    md = _md(doc_id, res.envelope)
     if md:
         _screen.say(f"   구조 확인 md — {paths.show(md)}(목차 · 청크 경계 — 문서마다)", "aux")
     return md
 
 
 def _gate_loop(res, doc_id, reparse, ask, layers, coord_in):
-    from cli import envelope_md as EM, split_report as SR
+    from cli import split_report as SR
+    from core.build import sheet_tree as STT
     from parser.struct_rule import labels_hash
-    pos, said, again = 0, False, False
+    pos, said, again, tree, before = 0, False, False, ST.chosen() == "tree", None
     while True:
         if not res.ok:                       # 고친 뒤 다시 파싱이 실패했다 — 진행하지 않는다
             print("   다시 파싱 실패 — " + "; ".join(f["reason"] for f in res.failures)[:200])
@@ -288,31 +372,36 @@ def _gate_loop(res, doc_id, reparse, ask, layers, coord_in):
                 _screen.say(ln, "warn")
         res.envelope.setdefault("context", {})["structure"] = {**ST.counts(st), "약한": weak}
         frames = list(st.get("프레임") or {})
-        if ask and frames and not said:
+        if ask and frames and not said and not tree:
             said = True
             _screen.say("   " + SR.ladder_usage(st), "aux")       # 사다리 단계의 사용량 — 한 번 (B137 ⑦)
             if SR.toc_field_line(st):
                 print("   " + SR.toc_field_line(st))               # 거른 목차 필드 (B138 ③)
         if not ask or pos >= len(frames):
-            if ask and frames:
+            if ask and frames and not tree:
                 _screen.say("   " + SR.total_usage(st) + f" / {_screen.usage_pair()}", "aux")   # 문서 끝 구조 합계 · 누계 (B137 ⑦ · B139 ⑤)
             return res, True
         name = frames[pos]
         fr = st["프레임"][name]
-        if not again:                        # 걸린 명령 뒤에는 시트를 다시 찍지 않는다(이유 줄 바로 아래에서 다시 친다)
+        if not again and tree:               # 새 길 화면 (B232 ③) — 힌트 뒤면 반영 줄
+            _print_tree(doc_id, name, fr, res)
+            if before is not None:
+                _reflect(doc_id, name, before, fr)
+        elif not again:                      # 걸린 명령 뒤에는 시트를 다시 찍지 않는다(이유 줄 바로 아래에서 다시 친다)
             _print_sheet(name, fr, res)
             for h in (fr.get("answer") or {}).get("hint_status") or []:
                 if h.get("line"):
                     print("   " + h["line"])          # 힌트마다 처리 줄 — 확정 물음 바로 위 (B216 ②)
-        again = False
-        md = EM.write(doc_id, res.envelope)
-        got = _screen.answer(PROMPT, "go", eof=True, other=_sheet_answer, hint=HELP)
+        again, before = False, None
+        md = _md(doc_id, res.envelope)
+        got = _screen.answer(TREE_PROMPT if tree else PROMPT, "go", eof=True, other=_sheet_answer, hint=TREE_HELP if tree else HELP)
         if got is False:
             print("   멈춤 — 구조까지(파싱 산출 parsed/ · 구조 보존분은 남았다 · 그래프 쓰기 0)")
             return res, False
         if got is True:
             if not fr.get("confirmed"):              # 확정 기록 재생 그대로면 다시 쓰지 않는다
-                ST.confirm(doc_id, name, {**fr, "labels": labels_hash(fr.get("labels") or [])}, ST.doc_state(doc_id)["hints"])
+                ST.confirm(doc_id, name, {**fr, "labels": labels_hash(fr.get("labels") or [])},
+                           (STT.hints_of(doc_id, name) or fr.get("hints")) if tree else ST.doc_state(doc_id)["hints"])
             ST.SUSPENDED.discard((doc_id, name))
             print(f"   확정 — 시트 '{name}' · 기록 {ST.confirmed_path().name} · md {md.name if md else '-'}"
                   + (f" · 다음 시트 '{frames[pos + 1]}'" if pos + 1 < len(frames) else ""))
@@ -322,6 +411,9 @@ def _gate_loop(res, doc_id, reparse, ask, layers, coord_in):
         if kind == "cmd":
             res, done = _command(res, doc_id, name, val, reparse, frames)
             again = not done
+            continue
+        if tree:
+            before, res = fr, _tree_hint(doc_id, name, fr, val, reparse)
             continue
         ST.add_doc_hint(doc_id, val)         # 힌트는 문서 규칙 — 그 문서의 모든 시트에 (B130 ④)
         hs = ST.doc_state(doc_id)["hints"]

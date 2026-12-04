@@ -362,10 +362,11 @@ def structure_hook(ask, doc_id, *, kept=None, made=None, tally=None, fixes=None,
     key = ask.key() if callable(getattr(ask, "key", None)) else None
     doc_hints = (ask.doc_state(doc_id).get("hints") or []) if callable(getattr(ask, "doc_state", None)) else []
     LKEY = "@사다리"
+    tree, seen = getattr(ask, "tree", None) if callable(getattr(ask, "tree", None)) else None, []   # 새 길 (B232 — 시험 운행)
 
     def prepare(frames):
         frames = {f: l for f, l in frames.items() if f not in skip}
-        if not frames or not callable(getattr(ask, "prepare", None)):
+        if not frames or not callable(getattr(ask, "prepare", None)) or tree:     # 새 길은 문서 사다리 0 (B232 ②)
             return None
         k = _ladder_key(ask, frames)
         hit = kept.get(LKEY)
@@ -398,9 +399,15 @@ def structure_hook(ask, doc_id, *, kept=None, made=None, tally=None, fixes=None,
         now = ask.ladder_of(doc_id) if callable(getattr(ask, "ladder_of", None)) else None
         asked = False                                         # 이 실행이 부른 판정인가 — 사용량 줄은 그때만 (B137 ⑦)
         by = BY_ASKED                                         # 판단 길 — 구조 블록이 싣는다 (B146 ①)
-        if conf and conf.get("labels") == h and conf.get("toc") != toc.TOC_VERSION:   # 판이 다른 확정도 그대로 씀 — 사람 확정은 다시 덮지 않는다 (B231 ⑧)
+        if not tree and conf and conf.get("labels") == h and conf.get("toc") != toc.TOC_VERSION:   # 판이 다른 확정도 그대로 씀 — 사람 확정은 다시 덮지 않는다 (B231 ⑧)
             tally.setdefault("옛 목차 판", []).append(frame)
-        if conf and conf.get("labels") == h:
+        if tree:                                              # 새 길 — `tree` 확정만 재생 · 보존분(made) 0 · 후처리 둘 0 (B232 ②)
+            st = tree(doc_id, frame, labs, list(seen))
+            seen.append((frame, labs))
+            by = BY_CONFIRMED if (st or {}).get("confirmed") else BY_KEPT if (st or {}).get("reused") else BY_ASKED
+            tally["확정"] = tally.get("확정", 0) + int(by == BY_CONFIRMED)
+            tally["호출"] = tally.get("호출", 0) + int((st or {}).get("calls") or 0)
+        elif conf and conf.get("labels") == h:
             tally["확정"] = tally.get("확정", 0) + 1
             st = {**conf, "source": "confirmed", "calls": 0, "confirmed": True, "ladder_source": "확정"}
             by = BY_CONFIRMED
@@ -423,9 +430,10 @@ def structure_hook(ask, doc_id, *, kept=None, made=None, tally=None, fixes=None,
                          if callable(getattr(ask, "edit", None)) else None)
         lock = {x["row"] for x in labs} if st and (st.get("answer") or {}).get("tree") else set()   # 확정 재생도 답의 나무로
         lock |= {int(k) for k in fixes.get(frame) or {} if str(k).lstrip("-").isdigit()}   # 정한 줄은 규칙이 덮지 않는다 (B225 ②)
-        st = contiguous(st, labs, lock)                       # 제목 범위는 연속이다 — 받은 구조 · 고침 · 확정 전부 한 자리(B195 ①)
-        from parser import struct_lists
-        st = struct_lists.apply(st, labs, fixes.get(frame), FRAME_ROW, keep=lock)   # 형제 꼴 일관성 → 본문 목록(B197 ⑤ · 같은 자리)
+        if not tree:                                          # 새 길은 LLM 결과를 코드가 덮지 않는다 — 사람 고침만 (B232 ②)
+            st = contiguous(st, labs, lock)                   # 제목 범위는 연속이다 — 받은 구조 · 고침 · 확정 전부 한 자리(B195 ①)
+            from parser import struct_lists
+            st = struct_lists.apply(st, labs, fixes.get(frame), FRAME_ROW, keep=lock)   # 형제 꼴 일관성 → 본문 목록(B197 ⑤ · 같은 자리)
         if st is not None:
             tally.setdefault("프레임", {})[frame] = {
                 "labels": labs, "headings": st.get("headings") or [], "toc0": st.get("toc0") or [],
@@ -438,7 +446,8 @@ def structure_hook(ask, doc_id, *, kept=None, made=None, tally=None, fixes=None,
                 "missing": st.get("missing") or [], "rules": st.get("rules") or [], "doc_hints": st.get("doc_hints") or [],
                 "rules_dropped": st.get("rules_dropped") or [], "changed": st.get("changed") or [],
                 "line_edits": st.get("line_edits", 0), "usage": st.get("usage") if asked else None,
-                "confirmed": bool(st.get("confirmed")), "prompt_version": st.get("prompt_version"), "by": by}
+                "confirmed": bool(st.get("confirmed")), "prompt_version": st.get("prompt_version"), "by": by,
+                **({"tree": st["tree"]} if st.get("tree") else {})}
             tally.setdefault("방식", {})[frame] = st.get("mode")
         return st
     fn.prepare = prepare

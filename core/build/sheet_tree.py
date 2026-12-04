@@ -7,8 +7,11 @@
     run_sheet(doc_id, …)         판단(LLM 시트당 한 번 · 형식 위반이 있을 때만 한 번 더 · 같은 열쇠면 재사용) → 검사(버리고 표시만)
     hint_rows(hints, res, rows)  힌트가 말한 행마다 반영 · 안 반영 · 판정 불가
     contract(res, labs)          지금 계약 꼴(`headings` · 무시 붙임 · 역할 「설명」 → 「주제」 — 이 함수 하나)
+    ingest(doc_id, …)            인입의 새 길(B232 — 시험 운행 · `ingest-file … --split-only --structure tree`) — 그 시트 힌트 · `cut` 0이면 한 번 더
+    rows_of · reflect            계약 꼴의 줄마다 칸 · 힌트 반영 줄(그 시트 힌트 — ✓ · ✗)
 
-쓰는 것 0(구조 보존분 · 확정 · 고침 기록 · 그래프) — 비교 명령(`cli/structure_compare.py`)이 결과를 `work/struct_compare/`에만 둔다.
+쓰는 것은 재사용 기록 하나(`work/struct_compare/<doc_id>.json`의 시트 `cache` — 비교 명령과 같은 기록 · 같은 열쇠면 LLM 0) — 구조 보존분 ·
+지금 길 확정 · 그래프 0(새 길 확정은 `core/build/structure.confirm`의 `@tree` 자리).
 mock — 힌트 `<doc_id>@sheet_tree.json`의 그 시트(답 하나 · 또는 `[첫 답, 다시 묻기 답]`) · `<시트>@힌트`는 힌트를 준 실행의 답 · 없으면 판정 없음.
 """
 from __future__ import annotations
@@ -183,10 +186,11 @@ def _mock(doc_id, sheet, k, hinted=False):
     return (got[min(k, len(got) - 1)] if got else None) if isinstance(got, list) else got
 
 
-def ask(doc_id, mat, hints, retry=None, k=0):
-    """판단 한 번 — 실호출(태그 `structure` · 사용량은 `<doc_id>@그림자`) 또는 mock 힌트 · 판정 없음이면 None."""
+def ask(doc_id, mat, hints, retry=None, k=0, before=None):
+    """판단 한 번 — 실호출(태그 `structure` · 사용량은 `<doc_id>@그림자`) 또는 mock 힌트 · 판정 없음이면 None · `before`는 그 시트의
+    앞 결과(힌트로 다시 물을 때 — B232)."""
     data = {"task": "sheet_tree", **{k_: mat[k_] for k_ in ("sheet", "view", "facts", "ref", "chunk")}, "hints": list(hints),
-            **({"retry": retry} if retry else {})}
+            **({"retry": retry} if retry else {}), **({"before": before} if before else {})}
     before = dict(gateway.DOC)
     gateway.set_doc(f"{doc_id}@그림자", before.get("lens"))
     try:
@@ -271,27 +275,111 @@ def contract(res, labs):
             "joins": [{"from_row": a, "to_row": b, "what": "무시"} for a, b in res["ignore"]]}
 
 
-def run_sheet(doc_id, name, labs, hints=(), prev=(), cache=None, again=False):
-    """시트 하나 — 재료 → 판단(형식 위반이 있으면 한 번 더) → 검사 · 표시 · 힌트 대조. `cache` = `{열쇠: 기록}`(같은 열쇠면 LLM 0 ·
-    `again`이면 다시 부른다). 쓰기 0."""
+def result_of(r):
+    """기록(json)의 결과 → 쓰는 꼴(행 열쇠는 정수 · 무시 구간은 쌍) — 재사용 · 확정 재생이 같은 함수."""
+    return r and {**r, "headings": {int(a): h for a, h in r["headings"].items()}, "ignore": [tuple(x) for x in r["ignore"]]}
+
+
+def run_sheet(doc_id, name, labs, hints=(), prev=(), cache=None, again=False, before=None, need_cut=False):
+    """시트 하나 — 재료 → 판단(형식 위반이 있으면 한 번 더 · `need_cut`이면 `cut` 0도 형식 위반으로 한 번 더) → 검사 · 표시 · 힌트 대조.
+    `cache` = `{열쇠: 기록}`(같은 열쇠면 LLM 0 · `again`이면 다시 부른다). 쓰기 0."""
     mat, hints = material(name, labs, prev), list(hints)
     k = key(mat, hints)
     if not again and (cache or {}).get(k):                 # 같은 열쇠 — LLM 0(비교 json의 기록 · 행 열쇠는 정수로 되돌린다)
-        hit, r = cache[k], cache[k].get("result")
-        r = r and {**r, "headings": {int(a): h for a, h in r["headings"].items()}, "ignore": [tuple(x) for x in r["ignore"]]}
-        return {**hit, "result": r, "calls": 0, "reused": 1, "key": k}
+        return {**cache[k], "result": result_of(cache[k].get("result")), "calls": 0, "reused": 1, "key": k}
     rec = {"material": mat["hash"], "key": k, "answers": [], "calls": 0, "reused": 0, "tokens": tokens(mat, hints),
            "prompt_version": gateway.prompt_version(PROMPT), "folds": mat["folds"], "ref": len(mat["ref"])}
-    ans = ask(doc_id, mat, hints)
+    ans = ask(doc_id, mat, hints, before=before)
     if ans is None:
         return {**rec, "result": None, "dropped": [], "needs": [], "marks": [], "hints": []}
     rec["answers"].append(ans)
     res, bad = check(ans, labs)
     if bad:                                              # 다시 묻기는 형식 위반이 있을 때 한 번만
-        again = ask(doc_id, mat, hints, retry=bad, k=1)
+        again = ask(doc_id, mat, hints, retry=bad, k=1, before=before)
         if again is not None:
             rec["answers"].append(again)
             res, bad = check(again, labs)
+    if need_cut and not any(h["cut"] for h in res["headings"].values()):     # 경계 0 — 형식 위반으로 한 번 더 (B232 ②)
+        more = ask(doc_id, mat, hints, retry=[{"row": None, "why": NO_CUT_WHY}], k=len(rec["answers"]), before=before)
+        if more is not None:
+            rec["answers"].append(more)
+            res, bad = check(more, labs)
     rec["calls"] = len(rec["answers"])
     return {**rec, "result": res, "dropped": bad, "needs": sorted({b["row"] for b in bad if b["row"] is not None}),
             "marks": marks(res, labs), "hints": hint_rows(hints, res, labs)}
+
+
+# ---------------------------------------------------------------- 인입의 새 길 (B232 — 시험 운행 · `--split-only` 전용)
+#: 그 시트 힌트(이 프로세스 · 확정하면 확정 기록에 — 문서 힌트에 넣지 않는다) · 그 시트의 앞 결과(힌트로 다시 물을 때 `before`)
+HINTS, LAST = {}, {}
+#: 앞 시트 참고의 바탕 — 이 실행을 시작할 때의 `tree` 확정(문서마다 · 고리 안의 확정이 다른 시트의 입력을 바꿔 다시 부르지 않게)
+REF0 = {}
+NO_CUT_WHY = "cut 0 — 청크 경계가 하나도 없다(형식 위반 — 경계를 정한다)"
+NO_CUT = "경계 없음 — 판단 필요"
+
+
+def add_hint(doc_id, sheet, text, base=()):
+    HINTS.setdefault((doc_id, sheet), list(base)).append(text)
+
+
+def hints_of(doc_id, sheet):
+    return list(HINTS.get((doc_id, sheet)) or [])
+
+
+def ingest(doc_id, name, labs, prev=()):
+    """인입의 한 시트 — 재사용 기록(비교와 같은 기록) → 판단(`cut` 0이면 한 번 더) → 그래도 0이면 시트 한 절(첫 제목 앞 경계 · 크기
+    상한으로만 나눔 · 「경계 없음」) → 계약 꼴 + 새 길 칸(`tree`). 판정 없음이면 None."""
+    from core import paths
+    from core.state import store
+    p = paths.work("struct_compare", f"{doc_id}.json")
+    d = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {"doc_id": doc_id}
+    sh = d.setdefault("sheets", {}).setdefault(name, {})
+    hints = hints_of(doc_id, name)
+    rec = run_sheet(doc_id, name, labs, hints, prev, sh.get("cache") or {}, before=LAST.get((doc_id, name)) if hints else None,
+                    need_cut=True)
+    res = rec.get("result")
+    if res is None:
+        return None
+    if not rec["reused"]:
+        sh["cache"] = {**(sh.get("cache") or {}), rec["key"]: {k: v for k, v in rec.items() if k not in ("calls", "reused")}}
+        store.atomic_write_bytes(paths.ensure(p), (json.dumps(d, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
+    LAST[(doc_id, name)] = res
+    st, no_cut = contract(res, labs), not any(h["cut"] for h in res["headings"].values())
+    if no_cut and st["headings"]:
+        st["headings"][0] = {**st["headings"][0], "cut": True}          # 시트 한 절 — 코드가 단을 고르지 않는다
+    return {**st, "mode": "tree", "source": "hint" if gateway.use_mock() else "live", "calls": rec["calls"],
+            "reused": rec["reused"], "prompt_version": rec["prompt_version"], "hints": hints,
+            "tree": {"result": res, "calls": rec["calls"], "unsure": res["unsure"], "dropped": rec["dropped"], "marks": rec["marks"], "no_cut": no_cut}}
+
+
+def rows_of(st, labs):
+    """계약 꼴(`headings` · `joins`)의 줄마다 칸 `{행: 머리 | 무시 | (제목, 부모, 역할) | 본문}` — 바뀐 줄 · 이전 길 비교 · 반영 대조."""
+    hs = [h for h in (st or {}).get("headings") or [] if h.get("row") != FRAME_ROW]
+    head = next((h["row"] for h in hs if h.get("sig") == PL.TITLE), None)
+    ign = {r for j in (st or {}).get("joins") or [] if j.get("what") == "무시" for r in range(j["from_row"], j["to_row"] + 1)}
+    by = {h["row"]: ("제목", None if h.get("parent") in (head, FRAME_ROW) else h.get("parent"), h.get("role")) for h in hs}
+    return {x["row"]: "머리" if x["row"] == head else "무시" if x["row"] in ign else by.get(x["row"], "본문") for x in body(labs)}
+
+
+def reflect(hints, st, labs):
+    """그 시트 힌트의 반영 조각 — 힌트(`·` · `,`로 나눈 조각)마다 말한 행(`R3` · `3행` · `R1~R2` 구간)과 말(머리 · 무시 · 제목 · 아님 · 역할) → `R3 머리 ✓` ·
+    `R3 머리 ✗(그대로 R1)` · 말이나 행이 없으면 「판정 불가」."""
+    cells, out = rows_of(st, labs), []
+    head = next((r for r, c in cells.items() if c == "머리"), None)
+    for hint in (c.strip() for h in hints for c in re.split(r"[·,;\n]", h) if c.strip()):     # 말 하나에 조각 여럿 — 조각마다
+        word = next((w for w in WORDS + ("무시",) if w in hint), None)
+        m = re.search(r"R\s*(\d+)\s*~\s*R?\s*(\d+)", hint)
+        spans = [(int(m[1]), int(m[2]))] if m else [(r, r) for r in (int(a or b) for a, b in _ROW.findall(hint))]
+        for a, b in spans or [(None, None)]:
+            at = f"R{a}" + (f"~R{b}" if b != a else "") if a is not None else "행 없음"
+            got = [cells.get(r) for r in range(a, b + 1)] if a is not None else []
+            if word is None or not got or None in got:
+                out.append(f"{at} 판정 불가")
+                continue
+            ok = all(c == "머리" if word in ("머리", "주제") else c == "무시" if word == "무시" else isinstance(c, tuple)
+                     if word == "제목" else not isinstance(c, tuple) if word == "아님" else isinstance(c, tuple) and
+                     CONTRACT_ROLE.get(word, word) == c[2] for c in got)
+            now = (f"R{head}" if head else "없음") if word in ("머리", "주제") else (got[0] if isinstance(got[0], str) else
+                                                                              f"제목 {got[0][2] or ''}".strip())
+            out.append(f"{at} {word} " + ("✓" if ok else f"✗(그대로 {now})"))
+    return out
