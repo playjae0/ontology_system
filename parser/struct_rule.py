@@ -398,10 +398,9 @@ def structure_hook(ask, doc_id, *, kept=None, made=None, tally=None, fixes=None,
         now = ask.ladder_of(doc_id) if callable(getattr(ask, "ladder_of", None)) else None
         asked = False                                         # 이 실행이 부른 판정인가 — 사용량 줄은 그때만 (B137 ⑦)
         by = BY_ASKED                                         # 판단 길 — 구조 블록이 싣는다 (B146 ①)
-        old = bool(conf and conf.get("labels") == h and conf.get("toc") != toc.TOC_VERSION)   # 판이 다른 확정 — 다시 판단 (B225 ⑤)
-        if old:
+        if conf and conf.get("labels") == h and conf.get("toc") != toc.TOC_VERSION:   # 판이 다른 확정도 그대로 씀 — 사람 확정은 다시 덮지 않는다 (B231 ⑧)
             tally.setdefault("옛 목차 판", []).append(frame)
-        if conf and conf.get("labels") == h and not old:
+        if conf and conf.get("labels") == h:
             tally["확정"] = tally.get("확정", 0) + 1
             st = {**conf, "source": "confirmed", "calls": 0, "confirmed": True, "ladder_source": "확정"}
             by = BY_CONFIRMED
@@ -427,8 +426,6 @@ def structure_hook(ask, doc_id, *, kept=None, made=None, tally=None, fixes=None,
         st = contiguous(st, labs, lock)                       # 제목 범위는 연속이다 — 받은 구조 · 고침 · 확정 전부 한 자리(B195 ①)
         from parser import struct_lists
         st = struct_lists.apply(st, labs, fixes.get(frame), FRAME_ROW, keep=lock)   # 형제 꼴 일관성 → 본문 목록(B197 ⑤ · 같은 자리)
-        if st is not None and old:
-            st = {**st, "old_toc": True}
         if st is not None:
             tally.setdefault("프레임", {})[frame] = {
                 "labels": labs, "headings": st.get("headings") or [], "toc0": st.get("toc0") or [],
@@ -441,8 +438,7 @@ def structure_hook(ask, doc_id, *, kept=None, made=None, tally=None, fixes=None,
                 "missing": st.get("missing") or [], "rules": st.get("rules") or [], "doc_hints": st.get("doc_hints") or [],
                 "rules_dropped": st.get("rules_dropped") or [], "changed": st.get("changed") or [],
                 "line_edits": st.get("line_edits", 0), "usage": st.get("usage") if asked else None,
-                "confirmed": bool(st.get("confirmed")), "prompt_version": st.get("prompt_version"), "by": by,
-                **({"old_toc": True} if st.get("old_toc") else {})}
+                "confirmed": bool(st.get("confirmed")), "prompt_version": st.get("prompt_version"), "by": by}
             tally.setdefault("방식", {})[frame] = st.get("mode")
         return st
     fn.prepare = prepare
