@@ -298,9 +298,9 @@ _kn = _P.home() / "knobs.json"
 _kn.write_text(json.dumps({"structure_mode": "edit"}), encoding="utf-8")
 _out = _run("show", "knobs")
 _kn.unlink()
-show("ⓗ `structure_mode` 값 둘(rules · ladder) · 옛 값 edit는 명령이 문면으로 멈추고 바꿀 값을 말한다 · 읽는 곳 0이 된 경로 0"
+show("ⓗ `structure_mode` 값 셋(rules · ladder · tree — B232 시험 운행) · 옛 값 edit는 명령이 문면으로 멈추고 바꿀 값을 말한다 · 읽는 곳 0이 된 경로 0"
      "(LLM 청크 구간 · 나눠 부르기 · 규칙 나무 입력)",
-     KN.KNOBS["structure_mode"][2] == "choice:rules|ladder" and ST.MODES == ("rules", "ladder")
+     KN.KNOBS["structure_mode"][2] == "choice:rules|ladder|tree" and ST.MODES == ("rules", "ladder", "tree")
      and '"edit"는 폐기한 값' in _out and '"structure_mode": "ladder"' in _out
      and not any(hasattr(SR, n) for n in ("range_chunks", "check_chunks", "CUT_ROLES"))
      and not any(hasattr(SE, n) for n in ("number_runs", "run_lines", "rules_tree", "ask_edit"))
