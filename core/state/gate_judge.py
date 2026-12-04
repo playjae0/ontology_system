@@ -59,8 +59,33 @@ def listing(up, sk=None):
         n = sk.g.get(i)
         out.append({"no": len(out) + 1, "name": n["canonical"].rsplit(sep, 1)[-1], "canonical": n["canonical"],
                     "path": sk.path(i), "tier": n.get("tier"), "host": sk.path(i).count(" › ") < bottom,   # 그 밑에 잠정 노드가 설 수 있나
-                    "prov": bool(n.get(PROVISIONAL))})                                                  # 잠정 노드(B206 ③ — 화면 「(잠정)」)
+                    "prov": bool(n.get(PROVISIONAL)), "aliases": [a.get("surface") if isinstance(a, dict) else a for a in n.get("aliases") or []]})       # 잠정 노드(B206 ③) · 별칭(B227 ③ 찾기)
     return out
+
+
+def nearby(surface, up=None, sk=None):
+    """**후보 추림**(B227 ③ — 골격 전체 · 한 함수) — 표기에 가까운 골격 노드 `candidate_top_n`개(`listing` 꼴 · 점수 차례) · 점수 =
+    낱말 겹침(이름 · 별칭 — 대소문자 · 띄어쓰기 무시) + 별칭 같음 + 임베딩 유사도(`narrow_choice`가 embed일 때만) + 위 공정 아래 가산
+    (범위 아님) · 겹침 · 별칭 · 임베딩이 다 0이면 뺀다."""
+    import re
+    from core import matcher
+    from core.build import skeleton_review as SR
+    from core.llm import embeddings, narrow
+    from parser.namefold import key
+    sk = sk or SR._Sk()
+    words = lambda s: {w for w in re.split(r"[\s_\-/·]+", str(s or "").lower()) if w}      # noqa: E731
+    q, qk = words(surface), key(surface or "")
+    below = set(sk.under(sk.by_name[up])) if up in sk.by_name else set()
+    emb = narrow.narrow_choice()[0] == "embed" and surface
+    every = listing(None, sk)
+    scored = []
+    for i, x in enumerate(every):
+        names = [x["name"]] + x["aliases"]
+        s = max(len(q & words(y)) for y in names) + 2 * any(key(a) == qk for a in x["aliases"])
+        s += embeddings.cosine(matcher._vec(surface), matcher._vec(" ".join(names), cand=True)) if emb else 0
+        if s > 0:
+            scored.append((-(s + 0.5 * (sk.by_name.get(x["canonical"]) in below)), i, x))
+    return [x for _s, _i, x in sorted(scored)[:matcher.candidate_top_n()]]
 
 
 def beside(up, sk):
@@ -87,7 +112,8 @@ def picks(row):
         x = by.get(c["name"]) or {"name": c["name"].rsplit(catalog.sep(), 1)[-1], "canonical": c["name"], "path": c.get("path") or c["name"]}
         out.append({**x, "why": c.get("why"), "cand": True})
     seen = {x["canonical"] for x in out}
-    out += [{**x, "cand": False} for x in lst + (row.get("beside") or []) if x["canonical"] not in seen and not seen.add(x["canonical"])]
+    out += [{**x, "cand": False} for x in lst + (row.get("beside") or []) + (row.get("found") or [])     # 찾기로 더한 것(B227 ③)
+            if x["canonical"] not in seen and not seen.add(x["canonical"])]
     return [{**x, "n": i} for i, x in enumerate(out, 1)]
 
 
@@ -99,13 +125,15 @@ def version(lst):
 
 
 def find(name, lst):
-    """이름 → 목록 안 canonical들 — 띄어쓰기 · 대소문자 · 전각 · `상위::` 접두 무시(별칭 찾기와 같은 규칙 `namefold.key`)."""
+    """이름 → 목록 안 canonical들 — 띄어쓰기 · 대소문자 · 전각 · `상위::` 접두 무시(별칭 찾기와 같은 규칙 `namefold.key`) · 이름이
+    없으면 별칭(B227 ③). 고를 곳에 없으면 부르는 쪽이 골격 전체(`listing(None)`)로 다시 찾는다."""
     from core.state import catalog
     from parser.namefold import key
     k = key(str(name or "").rsplit(catalog.sep(), 1)[-1])
     full = key(str(name or ""))
     hit = [x["canonical"] for x in lst if key(x["canonical"]) == full]
-    return hit or [x["canonical"] for x in lst if key(x["name"]) == k] if k else []
+    hit = hit or [x["canonical"] for x in lst if key(x["name"]) == k] if k else []
+    return hit or ([x["canonical"] for x in lst if k in {key(a) for a in x.get("aliases") or []}] if k else [])
 
 
 # ---------------------------------------------------------------- 판단 기억
@@ -196,6 +224,9 @@ def judge(rows, *, live=True, hint=None, again=False):
         if r.get("nid") or r.get("done"):
             continue
         lst = listing(r.get("up_name") or r.get("up"), sk)
+        have = {x["canonical"] for x in lst}                # 추린 후보(골격 전체 — 위 공정 밖은 경로로) — 이어지는 번호 (B227 ③)
+        lst += [{**x, "no": len(lst) + j, "near": True} for j, x in enumerate(
+            (y for y in nearby(r.get("surface"), r.get("up_name") or r.get("up"), sk) if y["canonical"] not in have), 1)]
         r["skeleton"] = lst
         up = r.get("up_name") or r.get("up")
         r["beside"], r["up_out"] = beside(up, sk), bool(up) and up not in sk.by_name     # 같은 단 · 위 공정이 골격 밖(B205 ④)

@@ -514,7 +514,7 @@ _rp, _ep, _cp, _mp = _p151("B151P", P151, A151, pick=lambda ref, cands, **_k: (_
 _s7 = _sl(_ep, 7)
 show("B151 ⓓ 공정 걸기(문서 좌표 「노칭」) — 슬라이드 4는 3을 이어 「스태킹」 · 태깅에서 골격에 맞음 · 문서 좌표 밖이라 coord_mismatch에 "
      "그 슬라이드들 · 골격 · 별칭에 없는 「스태킹 공정」은 ⑨ 없는 mock에서 그대로 → orphan_anchor 큐 · ⑨ 주입이면 같은 표기를 한 번 묻고 "
-     "채택은 canonical + 원 표기 meta(목록 조각은 원소마다) · 공정 빈 슬라이드는 문서 좌표를 물려받는다",
+     "채택은 canonical + 원 표기 meta(목록 조각은 원소마다) · 공정 빈 슬라이드는 비움(물려받지 않는다 — 고침 B227 ②)",
      _sl(_ed, 3)["process_ref"] == "스태킹" and _sl(_ed, 4)["process_ref"] == "스태킹"
      and {"슬라이드 3", "슬라이드 4"} <= _mis and _sl(_ed, 5)["process_ref"] == "스태킹 공정"
      and any("스태킹 공정" in json.dumps(q, ensure_ascii=False) for q in _orp)
@@ -522,7 +522,7 @@ show("B151 ⓓ 공정 걸기(문서 좌표 「노칭」) — 슬라이드 4는 3
      and (_sl(_ep, 5)["meta"].get("coord_tag_source"), _sl(_ep, 5)["meta"].get("coord_tag_from")) == ("live", "스태킹 공정")
      and _s7["process_ref"] == ["노칭", "스태킹"]
      and [(x["from"], x.get("source")) for x in _s7["meta"].get("coord_tags") or []] == [("노칭", None), ("스태킹 공정", "live")]
-     and not PDK.mismatch(_ep) and _sl(_ed, 8)["process_ref"] == "노칭" and _sl(_ed, 8)["meta"].get("coord_from_doc"),
+     and not PDK.mismatch(_ep) and not _sl(_ed, 8).get("process_ref") and _sl(_ed, 8)["meta"].get("coord_none"),
      f"3·4 {_sl(_ed, 3)['process_ref']} · {_sl(_ed, 4)['process_ref']} · 어긋남 {sorted(_mis)} · 고아 {len(_orp)} · 물음 {_ASK} · "
      f"7 {_s7['process_ref']} {_s7['meta'].get('coord_tags')} · 8 {_sl(_ed, 8)['process_ref']}")
 # B157 리뷰 고침 — 덱 판단이 「공정 없음」(빈 목록 — 어댑터는 좌표를 싣지 않는다)이라 한 슬라이드는 제목이 줄기 밖 공정 이름이어도 지금 그대로
@@ -532,8 +532,8 @@ _a157 = {"slides": [{"slide": 1, "title": "B157 보고", "section": None, "conti
                     {"slide": 2, "title": "2. 스태킹", "section": None, "continues": None, "subject": None, "processes": [],
                      "no_entities": False}], "overview": "보고"}
 _s157 = _sl(_p151("B157D", _p157, _a157)[1], 2)
-show("B157 리뷰 고침 ⓐ 덱 판단 「공정 없음」 슬라이드(제목 「2. 스태킹」 · 문서 좌표 「노칭」) — 다른 공정 구간을 세우지 않고 문서 좌표를 물려받는다",
-     _s157["process_ref"] == "노칭" and _s157["meta"].get("coord_from_doc") and not _s157["meta"].get("coord_other"),
+show("B157 리뷰 고침 ⓐ 덱 판단 「공정 없음」 슬라이드(제목 「2. 스태킹」 · 문서 좌표 「노칭」) — 다른 공정 구간을 세우지 않고 비운다(고침 B227 ②)",
+     not _s157.get("process_ref") and _s157["meta"].get("coord_none") and not _s157["meta"].get("coord_other"),
      f"{_s157['process_ref']} · {_s157.get('meta', {}).get('coord_other')}")
 # B154 ① 좌표 쌍 다음 줄 — 상위의 출처로(ⓓ의 덱 = 문서 좌표 상위 · 행 상위가 어긋난 표 조각 = 행)
 from cli import coord_queue as CQU154, doc_coord as DC154   # noqa: E402

@@ -384,7 +384,7 @@ def suggest_doc_coord(filename, nodes, seps="_-. ()[]"):
 
 
 def coord_from_section(pieces, *, layer=None, nodes=None,
-                       ref_field="process_ref", sep=" > ", doc_coord=None, deck=None):
+                       ref_field="process_ref", sep=" > ", doc_coord=None, deck=None, prose=False):
     """산문 조각의 `section`(헤딩 경로)에서 좌표를 세운다 (B43 ④ · B102 ②).
 
     **대조는 `scoped_index()` 하나를 재사용한다** — 좌표 태깅과 같은 연산이다.
@@ -402,27 +402,33 @@ def coord_from_section(pieces, *, layer=None, nodes=None,
         줄기 밖 구간을 쓰지 않는다(`coord_ignored` — 덱 판단이 정한다).
       ⑤그래도 비면 **문서 좌표를 물려받는다**(`meta.coord_from_doc`) — 표·산문 같은 함수(`inherit_doc_coord`).
       ⑥전역 공유 별칭이 범위 안에서 하나면 **그 노드의 canonical**을 쓴다(`scope_pick` — B104 ①).
+      ⑦**산문**(`prose` — B227 ②)은 골격 **전체**에서 대조하고(줄기 밖 이름 구간은 ④ 그대로) 문서 좌표는 공유 별칭만 고르는 힌트(⑥) ·
+        덱 판단 조각은 덱이 정한 그대로(구간 대조 0) · 덱 「공정 없음」 조각은 물려받지 않는다(`meta.coord_none` — 문서 좌표가 있을 때).
     """
     from .struct_rule import chain_items, heading_name
     nodes = nodes if nodes is not None else coord_list(layer)
-    idx, shared, _a = scoped_index(nodes, doc_coord)
     full, full_shared, _f = scoped_index(nodes)
-    stem = _stem(nodes, doc_coord) if doc_coord else None
+    idx, shared, _a = (full, full_shared, _f) if prose else scoped_index(nodes, doc_coord)
+    near = scoped_index(nodes, doc_coord)[0] if prose and doc_coord else idx     # 산문 — 공유 별칭만 문서 좌표 쪽으로
+    stem = _stem(nodes, doc_coord) if doc_coord else None     # 줄기 밖 공정 이름 구간(B157)은 표 · 산문 같다
     out = []
     for p in pieces:
         r = dict(p)
-        if not r.get(ref_field) and r.get("section"):
+        judged = _deck_judged(r, deck) or isinstance(r.get(ref_field), list)   # 덱 판단의 「공정 없음」 — 줄기 밖 구간을 쓰지 않는다
+        if not r.get(ref_field) and r.get("section") and not (prose and judged):
             hit, ignored, skipped, other = [], [], [], None
-            judged = _deck_judged(r, deck) or isinstance(r.get(ref_field), list)   # 덱 판단의 「공정 없음」 — 줄기 밖 구간을 쓰지 않는다
             segs = [x.strip() for x in str(r["section"]).split(sep) if x.strip()]
             sheet = (r.get("meta") or {}).get("sheet")
             for i, (seg, item) in enumerate(zip(segs, chain_items(segs, r.get("meta")))):
-                if seg in shared:
+                if seg in shared and prose and scope_pick(seg, near, shared):
+                    hit.append(seg)                            # 산문 — 공유 별칭이 문서 좌표 쪽에서 하나
+                    other = None
+                elif seg in shared:
                     skipped.append(seg)
                 elif seg in idx or fold_hit(seg, idx) is not None:
                     hit.append(seg)
                     other = None                               # 더 깊은 줄기 안 일치가 이긴다
-                elif doc_coord:
+                elif stem:
                     name = None if judged else (seg if i == 0 and seg == sheet else heading_name(seg, item))
                     if name and _outside(nodes, stem, name):
                         other = (seg, name)
@@ -432,7 +438,7 @@ def coord_from_section(pieces, *, layer=None, nodes=None,
                 r[ref_field] = other[1]                        # 줄기 밖 공정 이름 구간 — 그 공정(표기 그대로 · B157 ①)
                 r.setdefault("meta", {}).update(coord_from_section=True, coord_other=other[0])
             elif hit:
-                one = scope_pick(hit[-1], idx, full_shared)      # 범위 안에서 하나인 공유 별칭 (B104 ①)
+                one = scope_pick(hit[-1], near, full_shared)     # 범위 안에서 하나인 공유 별칭 (B104 ①)
                 r[ref_field] = one["canonical"] if one else hit[-1]   # 가장 깊은 일치
                 r.setdefault("meta", {})["coord_from_section"] = True
                 if one:
@@ -442,6 +448,8 @@ def coord_from_section(pieces, *, layer=None, nodes=None,
                 r.setdefault("meta", {})["coord_ignored"] = ignored
             if skipped:
                 r.setdefault("meta", {})["coord_shared_skip"] = skipped
+        if prose and judged and doc_coord and not r.get(ref_field):
+            r["meta"] = {**(r.get("meta") or {}), "coord_none": True}   # 덱 「공정 없음」 — 비운다(물려받지 않는다 · 원 조각은 그대로)
         out.append(r)
     return inherit_doc_coord(out, doc_coord, ref_field)
 
@@ -474,13 +482,13 @@ def _outside(nodes, stem, name):
 
 
 def inherit_doc_coord(pieces, doc_coord, ref_field="process_ref"):
-    """조각 자기 좌표가 비었으면 **문서 좌표를 물려받는다**(B102 ② · 표·산문 같은 함수)."""
+    """조각 자기 좌표가 비었으면 **문서 좌표를 물려받는다**(B102 ② · 표·산문 같은 함수 · 비움 표지 `meta.coord_none`은 제외 — B227 ②)."""
     if not doc_coord:
         return pieces
     out = []
     for p in pieces:
         r = dict(p)
-        if not r.get(ref_field):
+        if not r.get(ref_field) and not (r.get("meta") or {}).get("coord_none"):
             r[ref_field] = doc_coord
             r.setdefault("meta", {})["coord_from_doc"] = True
         out.append(r)

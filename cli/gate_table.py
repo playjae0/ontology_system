@@ -114,15 +114,17 @@ def row_lines(i, r, indent="   "):
     for j, x in enumerate(p for p in ps if p["cand"]):
         out.append(indent + "     " + _screen.pad("고를 곳 ─ " + head if j == 0 else "", 26)
                    + P(f"{_no(x['n'])} {short(x['path'])}" + ("(잠정)" if x.get("prov") else "") + (f" — {x['why']}" if x.get("why") else ""), "prog"))
-    rest = [x for x in ps if not x["cand"]]
+    rest = [x for x in ps if not x["cand"] and not x.get("found")]       # 찾기로 더한 것은 `? <글>` 화면이 보인다
     first = len(rest) == len(ps)                             # 후보가 없으면 첫 묶음 줄이 「고를 곳」 머리를 단다
-    for j, grp in enumerate(([x for x in rest if not x.get("same")], [x for x in rest if x.get("same")])):
+    for j, grp in enumerate(([x for x in rest if not x.get("same") and not x.get("near")], [x for x in rest if x.get("same")],
+                             [x for x in rest if x.get("near")])):
         if not grp:
             continue
-        head = (f"같은 단({up} 옆) " if j else f"위 공정 '{up}'이 골격 밖 — 골격 전체 {len(grp)}: " if r.get("up_out")
-                else f"골격({up or '좌표 층'} 아래) ")
+        head = ("추린 후보(골격 전체) " if j == 2 else f"같은 단({up} 옆) " if j else
+                f"위 공정 '{up}'이 골격 밖 — 골격 전체 {len(grp)}: " if r.get("up_out") else f"골격({up or '좌표 층'} 아래) ")
         out.append(indent + "     " + _screen.pad("고를 곳 ─" if first else "", 26)
-                   + P(head + "  ".join(f"{_no(x['n'])} {x['name']}" + ("(잠정)" if x.get("prov") else "") for x in grp[:SHOW]) + ("  … (? = 전부 번호로)" if len(grp) > SHOW else ""), "aux"))
+                   + P(head + "  ".join(f"{_no(x['n'])} " + (short(x["path"]) if j == 2 else x["name"]) + ("(잠정)" if x.get("prov") else "")
+                                        for x in grp[:SHOW]) + ("  … (? = 전부 번호로)" if len(grp) > SHOW else ""), "aux"))
         first = False
     if r.get("llm") and r.get("llm0"):                    # 판단 기억 — 칸이 잘려도 안내는 한 줄로(B204 ⑥)
         out.append(P(f"{indent}     LLM 0 — 지난 판단({r['llm'].get('at') or '날짜 모름'}) · 새로 보려면 「{AGAIN}」", "aux"))
@@ -151,7 +153,8 @@ def prompt(r):
 
 HELP = ("   말(LLM이 읽는다 — 해석을 보이고 Enter 뒤에 쓴다) 또는 글쇠 — a 그대로 연결(공정 짝 어긋남 줄) · k [번호] 새로 만들기(하위로) · "
         "k <번호> 뒤|앞 같은 단 그 자리에(흐름 끊고) · k <번호> 아래 맨 아래 단 노드 아래 개체로 · "
-        f"m [번호|이름] 같은 것으로 · u 위로(겸 값 줄) · d <사유> 버리기 · {AGAIN} 다시 판단 · ? 고를 곳 전부 · s 건너뛰기 · c 계속 · q 멈춤")
+        f"m [번호|이름] 같은 것으로 · u 위로(겸 값 줄) · d <사유> 버리기 · {AGAIN} 다시 판단 · ? 고를 곳 전부 · ? <글> 골격 전체 찾기 · "
+        "s 건너뛰기 · c 계속 · q 멈춤")
 
 
 def _read(q, ask):
@@ -182,13 +185,14 @@ def _target(i, r, rest):
             return ps[int(rest) - 1]
         print(f"     {rest}번이 고를 곳에 없다 — ?로 목록")
         return None
-    hit = GJ.find(rest, ps)
+    hit = GJ.find(rest, ps) or _more(r, GJ.find(rest, GJ.listing(None)))      # 고를 곳에 없으면 골격 전체(B227 ③)
+    ps = GJ.picks(r)
     if len(hit) == 1:
         return next(x for x in ps if x["canonical"] == hit[0])
     if hit:
-        print(f"     '{rest}'가 여럿 — " + " · ".join(f"{j}.{h}" for j, h in enumerate(hit, 1)) + " — m <전체 이름>으로 다시")
+        print(f"     '{rest}'가 여럿 — " + " · ".join(label(x) for x in ps if x["canonical"] in hit) + " — 번호로 다시")
     else:
-        print(f"     '{rest}'가 {r.get('up_name') or r.get('up') or '좌표 층'} 아래 골격에 없다 — ?로 목록")
+        print(f"     '{rest}'가 골격 전체에 없다 — ? <글>로 찾기")
     return None
 
 
@@ -326,6 +330,28 @@ def _picks(r):
               + ("" if x.get("host") is not False else " · 맨 아래 단(밑에 새로 만들기 0)"))
 
 
+def _more(r, hit):
+    """골격 전체에서 찾은 노드를 그 줄의 고를 곳 뒤에 더한다(`found` — 번호가 이어진다 · B227 ③) · 찾은 canonical 그대로."""
+    from core.state import gate_judge as GJ
+    have = {x["canonical"] for x in GJ.picks(r)}
+    r["found"] = (r.get("found") or []) + [{**x, "found": True} for x in GJ.listing(None) if x["canonical"] in hit and x["canonical"] not in have]
+    return hit
+
+
+def _seek(r, q):
+    """`? <글>` — 골격 전체에서 이름 · 별칭에 그 글이 든 노드와 그 하위를 경로째 번호로(그 번호로 `m` · `k` — B227 ③)."""
+    from core.state import gate_judge as GJ
+    from parser.namefold import key
+    whole, k = GJ.listing(None), key(q)
+    tops = [x["path"] for x in whole if k in key(x["name"]) or any(k in key(a) for a in x["aliases"])]
+    got = _more(r, [x["canonical"] for x in whole if any(x["path"] == p or x["path"].startswith(p + " › ") for p in tops)])
+    if not got:
+        print(f"     '{q}' — 골격 전체에 그 글이 든 이름 · 별칭이 없다")
+    for x in sorted((y for y in GJ.picks(r) if y["canonical"] in got), key=lambda y: y["path"]):
+        print(f"     {_no(x['n'])} {x['name']} — {short(x['path'])} · 단 {x.get('tier') or '—'}"
+              + ("" if x.get("host") is not False else " · 맨 아래 단"))
+
+
 def _one(rows, i, who, ask):
     """**한 줄** — `i/n` + 그 줄(고를 곳 · 동작) → 처분할 때까지 묻는다 · `None` 다음 줄 · `True` 계속 · `False` 멈춤."""
     from core.state import gate_judge as GJ
@@ -342,7 +368,8 @@ def _one(rows, i, who, ask):
             print(f"   {i}/{len(rows)} 건너뜀 — 끝에서 번호로 다시 연다")
             return None
         if text.startswith("?"):
-            _picks(r)
+            q = text[1:].strip()
+            _seek(r, q) if q and not q.isdigit() else _picks(r)          # `? <글>` 골격 전체 찾기 · `?` · `? <번호>` 고를 곳 전부
             continue
         if text == AGAIN:                                 # 다시 판단 — LLM 1 · 기억은 덮지 않는다(사람 말 길)
             GJ.judge([r], live=True, hint="사람이 다시 판단하라고 했다 — 지난 판단을 보지 말고 처음부터")
