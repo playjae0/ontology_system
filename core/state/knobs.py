@@ -103,9 +103,10 @@ KNOBS = {
                            "연결 보강(LLM 지점 ⑫) 실행당 호출 상한 — 재연결 뒤에도 엣지 없는 · 공정에만 붙은 개체를 닫힌 "
                            "후보 안에서 잇는 판정(0이면 끔 · 넘는 대상은 「상한 밖 n」 줄 — 다음 인입 · 재구축이 잇는다)",
                            "인입 마무리 「연결 보강 — 대상 n → 붙음 …」 줄 · python run.py show report <doc_id>"),
-    "structure_mode": ("core.build.structure", ("MODE",), "choice:rules|ladder",
+    "structure_mode": ("core.build.structure", ("MODE",), "choice:rules|ladder|tree",
                        "문서 구조 방식 — ladder(기본 — 계층 사다리 문서당 1 · 시트 확인 시트당 1 · LLM이 판단 · 코드가 적용 · 검사) · "
-                       "rules(코드 사다리 · 구조 LLM 0) · 옛 값 edit · llm은 폐기(ladder로 바꾼다)",
+                       "rules(코드 사다리 · 구조 LLM 0) · tree(새 길 시험 운행 — --split-only에서만 · 인입 --structure가 이긴다) · "
+                       "옛 값 edit · llm은 폐기(ladder로 바꾼다)",
                        "python run.py ingest-file <문서> --split-only --step — 방식을 바꿔 같은 문서를 싸게 비교"),
     "structure_line_chars": ("core.build.structure", ("LINE_CHARS",), "int",
                              "문서 개요(지점 ⑪ 제목 목록 — 슬라이드 · 쪽 제목) 입력의 제목 글자 상한(구조 호출은 골격 보기라 쓰지 않는다)",

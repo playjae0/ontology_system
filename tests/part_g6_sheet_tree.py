@@ -7,6 +7,8 @@
 B231 — 재료(글자 수 · 칸 · 개요n · 번호 없는 긴 줄 접기) · Word · 계약 꼴(청크 꽂힘 · 경계 없음 · 코드 분할) · 새+명령 · 힌트 전후 ·
 청크 분포 · 시트 사이 어긋남 · unsure · 참고는 확정 시트만 · 재사용 · `--again` · 지금 길 ⑧(옛 판 확정 그대로). 시트 둘 더(같은 「가.」가
 다른 깊이 · 번호 없는 긴 줄 덩어리) · 창작 Word(개요 수준 · 굵게 · 번호 목록).
+B232 — 새 길을 인입에 선택지로(`--structure tree` — `--split-only`와만 · 손잡이보다 옵션) · 사다리 0 · 후처리 0 · cut 경계 · 재사용 ·
+말은 그 시트만(반영 줄) · 명령 · tree 확정 · 이전 길 확정 비교 · 기본 길은 tree 확정을 안 읽는다.
 """
 from __future__ import annotations
 
@@ -219,6 +221,55 @@ _after = state_hash()
 show("ⓓ 비교 명령 전 · 뒤 지금 길의 구조 보존분 · 확정 · 고침 · 청크 · 그래프 · 봉투가 같다",
      _before and _before == _after, [k for k in _after if _before.get(k) != _after[k]][:3])
 
+# B232 — 새 길을 인입에 선택지로(`ingest-file … --split-only --step --structure tree`) · 지금 길은 그대로
+from g6_common import _run as _pty                                                     # noqa: E402 — pty 도우미(관문은 tty에서만)
+ING = ("ingest-file", str(DOC), "--doc-type", "b230x", "--allow-mock", "--sheets", "*:read")
+_tmd, _kn = _P.export("split_B230X@tree.md"), _P.home() / "knobs.json"
+_rn = run(*ING, "--structure", "tree")
+_kn.write_text(json.dumps({"structure_mode": "tree"}), encoding="utf-8")
+_rl = run(*ING, "--split-only", "--structure", "ladder")
+_ladder_md = _tmd.exists()
+_now = {k: v for k, v in state_hash().items() if any(x in k for x in ("/struct_maps/", "/parsed/", "/structure_confirmed", "/structure_fixes"))}   # 지금 길 기록
+_rk = run(*ING, "--split-only")                                                         # 손잡이 tree — 옵션 없이
+_kn.unlink()
+show("B232 ⓐ 고르기 — --split-only 없이 tree는 멈춤 문면 · 손잡이 tree면 새 길 · 옵션(ladder)이 손잡이를 이긴다",
+     _rn.returncode and SR.TREE_ONLY in _rn.stdout + _rn.stderr and not _ladder_md and _tmd.exists() and _rk.returncode == 0,
+     (_rn.stdout + _rn.stderr).strip().splitlines()[-2:])
+TJ = _P.work("struct_compare", "B230X@tree.json")
+
+
+def units():
+    return {u["unit"]: u for u in json.loads(TJ.read_text(encoding="utf-8"))["structure"]["units"]}
+
+
+_u = units()
+_c = {n: [c for c in json.loads(TJ.read_text(encoding="utf-8"))["chunks"] if c["meta"].get("frame") == n] for n in _u}
+_kt = T.contract(T.check(HINT["끊긴꼴"][1], LB["끊긴꼴"])[0], LB["끊긴꼴"])["headings"]
+show("B232 ⓑ 새 길 — 문서 사다리 0 · 후처리 둘 0(LLM 결과 그대로) · 청크 경계는 cut · cut 0은 한 번 더 → 「경계 없음」",
+     json.loads(TJ.read_text(encoding="utf-8"))["structure"]["ladder"]["source"] is None and {u["mode"] for u in _u.values()} == {"tree"}
+     and [(h["row"], h["parent"]) for h in _u["끊긴꼴"]["headings"]] == [(h["row"], h["parent"]) for h in _kt]
+     and len(_c["항목열"]) == 2
+     and _u["깊이다름"]["tree"]["no_cut"] and _u["깊이다름"]["tree"]["calls"] == 2, [(h["row"], h["parent"]) for h in _u["끊긴꼴"]["headings"]])
+_r9 = run(*ING, "--split-only", "--structure", "tree")
+show("B232 ⓑ 같은 입력 재실행 LLM 0(재사용) · 지금 길 보존분 · 확정 · 고침 · 봉투 그대로",
+     all(u["by"] == "재사용" for u in units().values() if u.get("tree")) and "호출 0" in _r9.stdout
+     and {k: v for k, v in state_hash().items() if k in _now} == _now, [k for k, v in state_hash().items() if k in _now and _now[k] != v][:3])
+_cf0 = {k: v for k, v in json.loads(SR.confirmed_path().read_text(encoding="utf-8"))["B230X"].items() if k != SR.TREE_KEY}
+_o = _pty(*ING, "--split-only", "--step", "--structure", "tree",
+          answers="c\nc\n3행이 머리 · R1~R2 무시\nc\nR12 제목 아님\nq\n")       # [1/8] · 끊긴꼴 확정 · RFQ요약 말 → 확정 · 항목열 명령 → 멈춤
+_hint = _o.split("힌트(그 시트)")[-1]
+_cf = json.loads(SR.confirmed_path().read_text(encoding="utf-8"))["B230X"]
+show("B232 ⓒ 말 하나 → 그 시트만 다시(다른 시트 호출 0) · 반영 줄 ✓ · 바뀐 줄 · 문서 힌트 그대로 · 명령은 바로 걸림 · 이전 길 확정 비교 줄",
+     re.search(r"구조 끝 — \d+시트 · 호출 1 ", _hint) and re.search(r"힌트 1 — 바뀐 줄 [1-9]\d* · R3 머리 ✓ · R1~R2 무시 ✓", _hint)
+     and {k: v for k, v in _cf.items() if k != SR.TREE_KEY} == _cf0 and "R12 제목 아님 — 적용" in _o
+     and SR.fixes_of("B230X")["항목열"].get(12) and re.search(r"이전 길 확정 — 머리 \S+\(새 \S+\) · 제목 \d+\(새 \d+\) · 다른 줄 \d+", _o),
+     [ln.strip() for ln in _o.splitlines() if "힌트 1 —" in ln or "이전 길 확정" in ln][:2])
+_rt = run(*ING, "--split-only", "--structure", "tree")
+show("B232 ⓓ c → tree 확정(방식 칸 · 그 시트 힌트) · 새 길 다시 돌리면 그 시트 재생(LLM 0) · md 나란히",
+     _cf[SR.TREE_KEY]["RFQ요약"]["mode"] == "tree" and _cf[SR.TREE_KEY]["RFQ요약"]["hints"] == ["3행이 머리 · R1~R2 무시"]
+     and set(_cf[SR.TREE_KEY]) == {"끊긴꼴", "RFQ요약"} and all(units()[n]["by"] == "확정" for n in ("끊긴꼴", "RFQ요약"))
+     and _tmd.exists() and _P.export("split_B230X.md").exists(), sorted(_cf[SR.TREE_KEY]))
+
 # B231 ⓔ 지금 길 ⑧ — 옛 목차 판 확정은 그대로 쓴다(호출 0 · 화면 줄)
 _cf = json.loads(SR.confirmed_path().read_text(encoding="utf-8"))
 _cf["B230X"]["끊긴꼴"]["toc"] = "옛"
@@ -226,6 +277,9 @@ SR.confirmed_path().write_text(json.dumps(_cf, ensure_ascii=False), encoding="ut
 _r8 = run("ingest-file", str(DOC), "--doc-type", "b230x", "--allow-mock", "--sheets", "*:read", "--split-only")
 show("B231 ⓔ 지금 길 ⑧ — 옛 목차 판 확정 시트는 확정 재생 · 「옛 판 확정 — 그대로 씀 1시트」",
      "옛 판 확정 — 그대로 씀 1시트(다시 보려면 그 시트에 힌트)" in _r8.stdout, _r8.stdout.strip().splitlines()[-3:])
+_pu = {u["unit"]: u for u in json.loads(_P.work("parsed", "B230X.json").read_text(encoding="utf-8"))["structure"]["units"]}
+show("B232 ⓓ 지금 길(기본)은 tree 확정을 읽지 않는다",
+     not _pu["RFQ요약"]["confirmed"] and _pu["RFQ요약"]["mode"] != "tree", _pu["RFQ요약"]["by"])
 
 (_FX.EXTRACT_HINTS / "B230X@sheet_tree.json").unlink(missing_ok=True)
 (_FX.EXTRACT_HINTS / "B231W@sheet_tree.json").unlink(missing_ok=True)
