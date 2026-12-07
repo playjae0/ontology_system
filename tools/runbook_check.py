@@ -9,7 +9,7 @@
 **한 벌 실행**(`SEQUENCE` — 런북의 칠 명령 그대로 · mock은 운영 명령에 `--allow-mock`): 빈 mock 상태 폴더(임시 · 레포 쓰기 0) →
 `init`(층 seed `layers/`가 없으면 레포 seed 복사 — 런북 1의 「층 자산」) → 단계 0 `doctor` · `llm-check`(제 폴더) → 단계 1 `bootstrap --dry-run` · `bootstrap` ·
 `export config` · `--json` 둘 → `--diff` · `skeleton-status` · `skeleton-confirm`(답 y) → 단계 3 표본 CP01 · PFMEA01을 `raw/`에 두고 `--dry-run` ·
-`--step`(답 c) · `show report` → 단계 4 `ops review all`(비대화형 — 계획) · `platform queue`(전체 · `coord_mismatch`) · `show report --md` · `show learned` ·
+`--step`(답 c) · `show report` → 단계 4 `ops review all`(비대화형 — 계획) · `show report --rows` · `show report --md` · `show learned` ·
 `show summary` · `export config` 다시 —
 `export config` 뒤에는 지도 `export/config_map.html`을 글 줄로 더한다(표 행 = 칸을 ` | `로 이은 한 줄 · 그림의 선 이름 한 줄씩).
 
@@ -65,8 +65,7 @@ SEQUENCE = (
     (3, ("run.py", "ingest-file", "{raw}/PFMEA01.xlsx", "--doc-type", "pfmea", "--step", "--allow-mock"), "c\n" * 20),
     (3, ("run.py", "show", "report", "PFMEA01"), None),
     (4, ("run.py", "ops", "review", "all", "--actor", "연습"), None),
-    (4, ("run.py", "platform", "queue"), None),
-    (4, ("run.py", "platform", "queue", "coord_mismatch"), None),
+    (4, ("run.py", "show", "report", "PFMEA01", "--rows"), None),
     (4, ("run.py", "show", "report", "PFMEA01", "--md"), None),
     (4, ("run.py", "show", "learned"), None),
     (4, ("run.py", "show", "summary"), None),
@@ -74,7 +73,7 @@ SEQUENCE = (
 )
 SAMPLES = ("CP01.xlsx", "PFMEA01.xlsx")
 #: 명령 · 옵션으로 시작하는 인용은 화면 줄이 아니다
-COMMAND = re.compile(r"^(python |cp |export |cd |ls |\$|--|show |ops |platform |ingest-|rebuild|golden |vectors|bootstrap|skeleton-|"
+COMMAND = re.compile(r"^(python |cp |export |cd |ls |\$|--|show |ops |ingest-|rebuild|vectors|bootstrap|skeleton-|"
                      r"init |register |llm-check|query )")
 MARK = re.compile(r"〔([^〕]+)〕")
 SPAN = re.compile(r"`([^`]+)`")

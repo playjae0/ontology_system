@@ -710,7 +710,7 @@ show("B184 ⓔ `--step` 좌표 단계에서 합침 — 그 골격 노드로 바�
      f"p 거부 {_ok_p} · 합침 R16 → {_an2.get('canonical')} · 잠정 {len(_provs184())}")
 # ────────────────────────────────────────────────────────────── B185 ① 손잡이 모으기 (기본값 = 지금 상수)
 print("\n■ B185 ① — 사람이 바꿀 까닭이 있는 상수는 knobs.json · llm.json으로(적지 않으면 지금 상수 · 같은 뜻은 손잡이 하나)")
-from cli import golden as GD, parse as PS                          # noqa: E402
+from cli import parse as PS                                        # noqa: E402
 from core.query import query as QY                                 # noqa: E402
 from core.state import captures as CPT                             # noqa: E402
 from parser import profile as PPF, render as RND                   # noqa: E402
@@ -719,7 +719,7 @@ from parser.adapters import basic_docx as BDX, basic_ppt as BPP, basic_prose_xls
 
 def _b185():
     return (PS.coord_cap_now(), (BPP.CONTEXT_CHARS, BPX.CONTEXT_CHARS, BDX.CONTEXT_CHARS), PPF.SPARSE_EMPTY_RATIO,
-            gateway.config().get("embed_batch"), RND.MAX_EDGE, CPT._size()[0], GD.default_k())
+            gateway.config().get("embed_batch"), RND.MAX_EDGE, CPT._size()[0], QY.COLLECT_LIMIT)
 
 
 _P.knobs().unlink(missing_ok=True)

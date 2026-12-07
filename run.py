@@ -19,9 +19,6 @@
                                    --allow-duplicate는 duplicate_doc_hold 보류의
                                    ㉡ 해제다(다른 문서로 인정 — 문서 2 §2.7-①)
   python run.py all                bootstrap + 픽스처 계약 JSON 전량 인입
-  python run.py golden init        골든셋 빈 문항 틀 (기준 120건 · 문서 5 §5.5-2)
-  python run.py golden score [--set F] [--k 8] [--json]
-                                  채점 4축 + BM-25 대조군 (LLM 0 — answer()까지만)
   python run.py show bm25 "<질문>" [k]
                                   BM-25 대조군을 직접 본다 (그래프·사전 안 읽는다)
   python run.py viewer [--port N] [--no-browser]
@@ -32,9 +29,6 @@
   python run.py vectors [--only nodes|chunks]
                                   질의 벡터를 만든다 — 바뀐 것만 · LLM 0 · 그래프 터미널과 따로 (cli/vectors.py · B136 ④)
   python run.py ops <연산> ...     I축 4연산 (cli/ops.py로 위임)
-  python run.py gauges             계기판 8종 (cli/platform.py로 위임)
-  python run.py platform <명령>    플랫폼 창구 4′ (cli/platform.py로 위임)
-  python run.py scan <문서> ...    n9 지문 스캔 (cli/scan.py로 위임)
   python run.py parse <명령> ...   파서 n7 (cli/parse.py로 위임 — run·head·build)
                                    run은 `<어댑터.py> <문서> [출력.json] [--doc-id X]` —
                                    doc_id 생략 시 파일명에서 파생(ingest-file과 같은 규칙)
@@ -446,12 +440,6 @@ def cmd_query(args):
     return main(args)
 
 
-def cmd_golden(args):
-    """골든셋 틀·채점 — 위임만 한다(B54)."""
-    from cli.golden import main
-    return main(args)
-
-
 def cmd_viewer(args):
     """검증 뷰어 — 그래프 위에서 질의가 도는지 본다(B52). 위임만 한다."""
     from cli.viewer.server import main
@@ -463,22 +451,6 @@ def cmd_ops(args):
     from cli.ops import _alias_audit, main
     if args and args[0] == "alias-audit":                 # 동의어 점검 — 층 · 행위자를 받지 않는다(B200 ⑦)
         return _alias_audit(list(args[1:]))
-    return main(args)
-
-
-def cmd_gauges():
-    """계기판은 8종 전부가 현행이다(CH5 5.5) — 별도 호출로 계산한다(4′)."""
-    from cli.platform import cmd_gauges as full
-    full()
-
-
-def cmd_platform(args):
-    from cli.platform import main
-    return main(args)
-
-
-def cmd_scan(args):
-    from cli.scan import main
     return main(args)
 
 
@@ -545,9 +517,9 @@ def _dispatch(argv):
         from cli._gate import require_knobs
         require_knobs()
     # **층 자산 관문**(B79 ①) — 상태 루트에 층이 없으면 운영 명령은 멈춘다.
-    # 관문 밖: 관측 창구(`platform`)·연결 확인·상태를 만드는 `init`(층은 사람이
+    # 관문 밖: 연결 확인·상태를 만드는 `init`(층은 사람이
     # 넣는다)·`doctor`(진단이 막히면 무엇이 빠졌는지도 못 본다 — 제 파일이다).
-    if cmd not in ("llm-check", "platform", "init"):
+    if cmd not in ("llm-check", "init"):
         from cli._gate import require_layers
         require_layers(cmd)
     # **mock 관문**(B48) — 여기서 도는 것은 제 모듈 main이 없는 운영 명령뿐이다.
@@ -567,12 +539,7 @@ def _dispatch(argv):
      "query": lambda: cmd_query(sys.argv[2:]),
      # **관측 창구다** — mock 관문 비대상(doctor와 같은 자리). 모드는 화면 배지로 뜬다.
      "viewer": lambda: cmd_viewer(sys.argv[2:]),
-     # **골든셋은 파이프라인이 아니다**(문서 5 §5.5) — 측정 장치라 관문 비대상이다.
-     "golden": lambda: cmd_golden(sys.argv[2:]),
      "ops": lambda: cmd_ops(sys.argv[2:]),
-     "gauges": lambda: cmd_gauges(),
-     "platform": lambda: cmd_platform(sys.argv[2:]),
-     "scan": lambda: cmd_scan(sys.argv[2:]),
      "parse": lambda: cmd_parse(sys.argv[2:]),
      "register": lambda: cmd_register(sys.argv[2:]),
      "ingest-file": lambda: cmd_ingest_batch(sys.argv[2:]),

@@ -190,7 +190,7 @@ show("ⓐ init --fresh --all ⇒ 지금의 클린 — 잔재 0(명령 로그도 
 # ────────────────────────────────────────────────────────────── ⓑ 화면 닫힘 — 읽기
 print("\n■ B109 ② 화면이 닫혀도 — 읽기 명령(진입 갈래 셋)")
 _reads = [("run.py show aliases", "show", _closed(["show", "aliases"])),
-          ("python -m cli.platform queue", "platform", _closed(["queue"], module="cli.platform")),
+          ("python -m cli.register list", "register", _closed(["list"], module="cli.register")),
           ("doctor.py --quick", "doctor", _closed(["--quick"], script="doctor.py"))]
 _rd = [(lbl, rc, _no_tb(err), _stop_line(_last_run_log(cmd))) for lbl, cmd, (rc, err) in _reads]
 show("ⓑ 읽기 명령 파이프 닫힘 — 트레이스백 0 · 종료 코드 141 · 로그에 멈춤 줄(run.py · python -m cli.* · doctor.py)",

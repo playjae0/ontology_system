@@ -188,14 +188,13 @@ finally:
 
 print("\n■ B71 ② — 사내 조건(USE_MOCK=0 · 픽스처 없음 · 등록 산출만)")
 
-with Site() as site:
-    _pf = site.run("platform", "doctypes")
-    show("② platform doctypes — 목록이 등록부뿐이다 (mock 자산 이름 0)",
-         DT in _pf.stdout and not names_in(_pf.stdout),
-         f"섞인 이름 {names_in(_pf.stdout)} · rc={_pf.returncode}")
+#: 지문 대조 함수(인입 · 등록이 부르는 `cli.scan.scan`)의 대조 목록 — doc_type 한 줄씩(명령은 은퇴 B235)
+_SCAN = ("import sys; sys.path.insert(0,'.')\nfrom cli import scan as S\n"
+         f"print('\\n'.join(d['doc_type'] for d in S.scan({str(SAMPLE)!r})['details']))")
 
-    _sc = site.run("scan", str(SAMPLE))
-    show("② scan — 대조 목록이 등록부 어댑터뿐이다",
+with Site() as site:
+    _sc = site.run(py=_SCAN)
+    show("② 지문 대조 — 대조 목록이 등록부 어댑터뿐이다",
          _sc.returncode == 0 and DT in _sc.stdout and not names_in(_sc.stdout),
          f"섞인 이름 {names_in(_sc.stdout)}")
 
@@ -230,7 +229,7 @@ with Site() as site:
     # ── 등록부 결손 — 실물 하나를 지운다(이식에서 빠진 그 상태) ──────────
     _src = site.ad.read_text(encoding="utf-8")
     site.ad.unlink()
-    _miss = site.run("scan", str(SAMPLE))
+    _miss = site.run(py=_SCAN)
     show("② 등록부 결손은 **상태 거부**다 — 이름과 다음 줄이 문면에 있다",
          _miss.returncode != 0
          and DT in (_miss.stdout + _miss.stderr)
@@ -239,14 +238,14 @@ with Site() as site:
     site.ad.write_text(_src, encoding="utf-8")
 
     # ── 픽스처가 **디스크에 있는** 조건 — 레포를 통째로 이식한 모습 ─────
-    _keep = site.run("scan", str(SAMPLE), keep_fixtures=True)
+    _keep = site.run(py=_SCAN, keep_fixtures=True)
     show("② 픽스처가 디스크에 있어도 USE_MOCK=0이면 섞이지 않는다 (이식의 실제 모습)",
          _keep.returncode == 0 and DT in _keep.stdout and not names_in(_keep.stdout),
          f"섞인 이름 {names_in(_keep.stdout)}")
 
     # ── 변이 — 기본 소재지의 mock 가드를 빼면 붉어진다 ────────────────
     # 변이는 **사본 모듈**로 한다(레포 소스를 고치지 않는다 — 병렬 회귀의 다른 스위트가 `cli/scan.py`를 읽는다 · B133):
-    # 가드를 뺀 사본을 그 하위 실행에서만 `cli.scan`으로 끼워 `run.py scan`을 그대로 돈다
+    # 가드를 뺀 사본을 그 하위 실행에서만 `cli.scan`으로 끼워 대조 함수를 그대로 돈다
     _orig = (ROOT / "cli" / "scan.py").read_text(encoding="utf-8")
     _mut = _orig.replace("(ADAPTER_DIRS if gateway.use_mock() else [])", "ADAPTER_DIRS")
     assert _mut != _orig, "가드 문면이 바뀌었다 — 변이 시험이 대상을 못 찾는다"
@@ -257,8 +256,7 @@ with Site() as site:
              f"spec = importlib.util.spec_from_file_location('cli.scan', {str(_mp)!r})\n"
              "m = importlib.util.module_from_spec(spec)\nsys.modules['cli.scan'] = m\nspec.loader.exec_module(m)\n"
              "import cli\ncli.scan = m\n"
-             f"sys.argv = ['run.py', 'scan', {str(SAMPLE)!r}]\n"
-             f"runpy.run_path({str(ROOT / 'run.py')!r}, run_name='__main__')\n")
+             f"print('\\n'.join(d['doc_type'] for d in m.scan({str(SAMPLE)!r})['details']))\n")
     try:
         _bad = site.run(py=_prog, keep_fixtures=True)
     finally:
@@ -266,7 +264,7 @@ with Site() as site:
     show("② 변이 — 기본 소재지의 mock 가드를 빼면 mock 자산이 화면에 돌아온다",
          bool(names_in(_bad.stdout)), f"섞인 이름 {names_in(_bad.stdout)}")
     show("② 되돌리면 다시 0이다",
-         not names_in(site.run("scan", str(SAMPLE), keep_fixtures=True).stdout))
+         not names_in(site.run(py=_SCAN, keep_fixtures=True).stdout))
 
 # ── B79 ① 층 자산 관문 — 상태 루트에 층만 없는 자리 ─────────────────────
 print("\n■ B79 ① — 층 자산 관문")

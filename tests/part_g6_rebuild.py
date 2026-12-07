@@ -52,7 +52,7 @@ from g65_common import _P, done, overlay   # noqa: F401
 from g6_common import DT, RFQ, _register, _run, _unregister   # noqa: E402 — 산문 엑셀 표본 · 등록 · CLI
 
 import run as RUN                                                                    # noqa: E402
-from cli import coord_queue as CQU, doc_coord as DC, ingest as IG, ops_review as OR  # noqa: E402
+from cli import doc_coord as DC, ingest as IG, ops_review as OR  # noqa: E402
 from cli import rebuild as RB                                                        # noqa: E402
 from core.build import ledger as LG, replay as RP                                    # noqa: E402
 from core.graph import GraphStore                                                    # noqa: E402
@@ -184,19 +184,14 @@ show("ⓕ Y가 X 안이면 0(B) · 행에 상위가 있으면 그 상위로만(C
      " ‖ ".join(f"{f}×{l} 어긋난 행 {sorted(ups)} · A → {led.get('B106 카메라 A')}" for f, l, _t, _q2, ups, led, _p in _ff))
 for ln in _lines:
     print(f"      {ln}")
-_qv = _quiet(CQU.show)[1]
 _ack = _run("ops", "coord-ack", "all", X, Y, "--actor", A, "--reason", "B106 쌍 확인")
 _after = [x for d in _envs for x in _q("coord_mismatch", d) if x["payload"].get("upper") == CP.DOC_GROUP]
 _t2, _acked2 = DC.pair_report(_envs["B106FTP"])
-show("ⓕ 큐 화면이 「문서 좌표 'X' ↛ 하위 'Y'」로 묶고 · `ops coord-ack all X Y`(상위 쌍과 같은 열쇠)가 그 쌍을 닫는다 · "
-     "좌표 단계 쌍 표도 확인됨",
-     f"문서 좌표 '{X}' ↛ 하위 '{Y}'" in _qv and f"큐 {len(_envs)}행" in _ack and len(_after) == len(_envs)
+show("ⓕ `ops coord-ack all X Y`(문서 좌표 상위 쌍과 같은 열쇠)가 그 쌍을 닫는다 · 좌표 단계 쌍 표도 확인됨",
+     f"큐 {len(_envs)}행" in _ack and len(_after) == len(_envs)
      and all((x.get("resolution") or {}).get("decision") == CA.DECISION for x in _after)
      and (CP.DOC_GROUP, (X, Y)) in _acked2,
      next((ln.strip() for ln in _ack.splitlines() if ln.startswith("[확인]")), _ack.strip()[:160]))
-for ln in _qv.splitlines():
-    if X in ln and Y in ln:
-        print(f"      {ln.strip()}")
 for _dt in _fdts:
     dts = store.read(store.DOC_TYPES, {})
     dts.pop(_dt, None)

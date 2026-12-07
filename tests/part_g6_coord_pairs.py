@@ -29,7 +29,7 @@ sys_path.insert(0, str(Path(__file__).resolve().parent))
 from g65_common import *          # noqa: F401,F403 — 바닥은 하나다
 from g65_common import _P, done, overlay   # noqa: F401
 
-from cli import coord_queue as CQU, doc_coord as DC, ingest as IG, platform as PF, query as CQ   # noqa: E402
+from cli import doc_coord as DC, ingest as IG, query as CQ   # noqa: E402
 from cli import _screen                                                                       # noqa: E402
 from cli.register import gate as GT, view as RV                                               # noqa: E402
 from core.build import ledger as LG                                                           # noqa: E402
@@ -269,19 +269,22 @@ run_document(_e1)
 
 
 def _grp():
-    return dict(CQU.groups()).get(PAIR) or {}
+    """그 쌍의 큐 실물(`data/review_queue.json` — 쌍 열쇠는 확인 기록과 같은 `pair_of`) — 행 · 열린 · 확인 · 문서 · 기록."""
+    its = [x for x in store.read(store.QUEUE, []) if x.get("kind") == CA.KIND and CP.pair_of(x.get("payload")) == PAIR]
+    if not its:
+        return {}
+    dec = [(x.get("resolution") or {}).get("decision") for x in its]
+    return {"rows": len(its), "open": dec.count(None), "done": dec.count(CA.DECISION), "rec": CA.acked().get(CA.key(*PAIR)),
+            "docs": sorted({x["doc_id"] for x in its if x.get("doc_id")})}
 
 
 def _kind_count():
-    return PF.queue_view()["kinds"]["coord_mismatch"]
+    return sum(1 for x in store.read(store.QUEUE, []) if x.get("kind") == "coord_mismatch" and not x.get("resolution"))
 
 
 _n0 = _kind_count()
 rec, n_ack = CA.ack(*PAIR, "시험", "B105 쌍 확인")
 _g1, _n1 = _grp(), _kind_count()
-_sh = io.StringIO()
-with contextlib.redirect_stdout(_sh):
-    CQU.show()
 run_document(_e1, allow_duplicate=True)                    # 재인입
 _g2r = _grp()
 run_document(_e2)                                          # 다른 문서(산문 · 품질층)의 같은 쌍
@@ -297,9 +300,9 @@ run_document(_e1)
 _g4 = _grp()
 _r, n_un = CA.unack(*PAIR, "시험")
 _g5 = _grp()
-show("ⓓ 쌍 묶음 — 행마다의 항목이 (상위, 하위) 쌍 하나로 · 확인함 → 그 쌍 화면 수 0(목록엔 「확인됨」 · 메모)",
+show("ⓓ 쌍 묶음 — 행마다의 항목이 (상위, 하위) 쌍 하나로 · 확인함 → 그 쌍 열린 수 0 · 기록에 행위자 · 메모",
      _g1.get("open") == 0 and _g1.get("done") == n_ack >= 1 and _n1 == _n0 - n_ack
-     and "확인됨(시험" in _sh.getvalue() and "B105 쌍 확인" in _sh.getvalue(),
+     and (_g1.get("rec") or {}).get("actor") == "시험" and (_g1.get("rec") or {}).get("note") == "B105 쌍 확인",
      f"확인 {n_ack}행 · 화면 수 {_n0} → {_n1} · 기록 docs {rec['docs']}")
 show("ⓓ 재인입 · 다른 문서(산문 × 품질층)의 같은 쌍도 확인됨 · init --fresh 뒤에도 기록이 살아 새 항목이 확인됨 · "
      "취소하면 다시 보인다",

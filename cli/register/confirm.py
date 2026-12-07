@@ -146,8 +146,56 @@ def cmd_confirm_named(doc_type, approved_by, variant=None):
     return cmd_confirm(doc_type, approved_by)
 
 
+def cmd_doctypes():
+    """doc_type 등록부 — **인입·지문 스캔과 같은 실물**을 읽는다(장부는 하나다).
+
+    **실물 유무를 함께 찍는다**(B70 ②) — 등록 산출은 git 추적 밖이라 코드만 옮기면
+    따라오지 않는다. 그때 등록부에는 이름이 있고 파일은 없다: 그 상태가 화면에
+    보이지 않으면 사람은 「등록이 사라졌다」고만 안다.
+    """
+    from core.state.registry import all_doc_types, missing_assets, orphan_reviews
+    from core.llm import gateway
+    reg = all_doc_types()
+    miss = {(m["doc_type"], m["kind"]) for m in missing_assets()}
+    print(f"doc_type 등록부 — {len(reg)}종"
+          + ("" if gateway.use_mock() else "  (USE_MOCK=0 — 등록부만 · 내장 제외)"))
+    for dt, m in sorted(reg.items()):
+        def _mark(kind):
+            rel = m.get(kind)
+            return "—" if not rel else ("✗" if (dt, kind) in miss else "✓")
+
+        print(f"  {dt:<14} status={m.get('status'):<10} 층={m.get('layer')} · "
+              f"adapter {_mark('adapter')} · schema {_mark('schema')} · "
+              f"스키마={m.get('schema')}"
+              + (f" · 어댑터={m['adapter']}" if m.get("adapter") else "")
+              + (f" · 승인={m['approved_by']}" if m.get("approved_by") else ""))
+        for ln in _variant_lines(dt, m):                 # 변형 · 작업 중 자리 (B219 ④)
+            print(ln)
+    if miss:
+        print(f"  ⚠ 실물 없는 등록 {len(miss)}건 — scan·인입이 여기서 멈춘다. "
+              f"이식이면 상태 루트({paths.home()})를 통째로 옮긴다")
+    # **역방향도 본다**(B77 ③) — 승인 산출은 있는데 등록부에 이름이 없는 경우다.
+    # 한쪽만 재면 「옮기다 빠진 것」이 화면에서 사라진다(사내 실측).
+    for o in orphan_reviews():
+        print(f"  ⚠ 등록부 누락(옮기다 빠짐) — " + ("변형 " if "@" in o["doc_type"] else "") + f"'{o['doc_type']}' · 근거 {o['path']}"
+              + (f" (승인 {o['approved_by']})" if o.get("approved_by") else "")
+              + f" · {paths.registry(store.DOC_TYPES)}에 키 없음")
+
+
+def _variant_lines(dt, m):
+    """`list`의 doc_type 줄 아래 — 변형마다(어댑터 실물 ✓/✗ · 승인 · 헤더 수) · 작업 중 자리마다 한 줄(B219 ④)."""
+    from core.state import registry
+    from cli.register import variant as variant_mod
+    out = []
+    for vn, v in sorted((m.get("variants") or {}).items()):
+        p = registry.at(v.get("adapter") or "")
+        n = len(variant_mod.header_labels(p))
+        out.append(f"      변형 {vn:<12} adapter {'✓' if p.is_file() else '✗'} · 승인={v.get('approved_by') or '—'} · 헤더 {n}")
+    return out + [f"      작업 중 {s['name']:<10} review/{s['work']} (확정 전)"
+                  for s in (variant_mod.spots(dt) if m.get("adapter") else []) if s["busy"]]
+
+
 def cmd_list():
-    from cli.platform import cmd_doctypes
     rc = cmd_doctypes()
     # **코드 반입 뒤 할 일**(B88 ③) — 등록은 옛 코드의 관문을 지났다. 지금 코드로 다시 본다.
     print("  코드 반입 뒤: 등록된 doc_type마다 python -m cli.register status <doc_type>"

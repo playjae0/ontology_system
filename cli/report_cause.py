@@ -229,7 +229,7 @@ def causes(mat, layer=None):
                                    f"--doc {mat['doc_id']} --actor <이름>",
                HOLD_REASONS[3][2]: "층 config categories · relation_patterns → python run.py bootstrap · 버린 것은 "
                                    "python run.py show log gate --by-pattern",
-               "불확실": "python run.py platform queue uncertain_match(맞다 ops confirm · 같은 것 ops merge · 아니다 ops obsolete)",
+               "불확실": f"python run.py show report {mat['doc_id']} --rows(맞다 ops confirm · 같은 것 ops merge · 아니다 ops obsolete)",
                }.get(why) or (f"python run.py ingest-file {doc} --doc-type {dt} --coord <그 공정>" if "모호" in why
                               else f"python run.py show report {mat['doc_id']} --trace")
         near = (r.get("nearest") or {}).get("canonical")

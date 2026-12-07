@@ -307,16 +307,17 @@ show("파급 계수로 판정한다 (노드·엣지 둘 다 1 이하 + 연쇄 �
      and not _small({"nodes": 1, "edges": 5, "canonical_chain": []})
      and not _small({"nodes": 1, "edges": 1, "canonical_chain": ["x"]}))
 
-print("\n■ 플랫폼 창구 — 집계 대시보드 (갭 spec-s7-11-85)")
-def _pf(*a):
-    return _sp5.run([sys.executable, "-m", "cli.platform", *a],
-                    capture_output=True, text=True, cwd=str(ROOT), stdin=_sp5.DEVNULL)
+print("\n■ 은퇴 명령 (B229 ① · B235 ①)")
 full_run()
 _sp5.run([sys.executable, str(ROOT / "run.py"), "all"], capture_output=True, cwd=str(ROOT), stdin=_sp5.DEVNULL)
-_d = _pf("dashboard")
-show("platform dashboard — Q7류 집계 + 수정 도구 세트 + 등록 워크플로우 등재",
-     _d.returncode == 0 and "Q7 집계" in _d.stdout
-     and "수정 도구 세트" in _d.stdout and "스키마 등록 워크플로우" in _d.stdout)
+_gone = [_sp5.run([sys.executable, str(ROOT / "run.py"), *c], capture_output=True, text=True, cwd=str(ROOT), stdin=_sp5.DEVNULL)
+         for c in (("ingest", "x.json"), ("platform", "queue"), ("golden", "score"), ("gauges",), ("scan", "x.xlsx"))]
+_help = (ROOT / "run.py").read_text(encoding="utf-8").split('"""')[1]
+show("은퇴 명령은 모르는 명령 길로 간다 · 도움말에 없다 · 모듈이 없다 — ingest(구 이름) · platform · golden · gauges · scan",
+     all("KeyError" in g.stderr for g in _gone)
+     and not any(f"run.py {c}" in _help for c in ("platform", "golden", "gauges", "scan"))
+     and not (ROOT / "cli" / "platform.py").exists() and not (ROOT / "cli" / "golden.py").exists(),
+     [g.stderr.strip().splitlines()[-1:] for g in _gone])
 
 print("\n■ role 배정 실험 · 자재 열 (갭 spec-A-201 · spec-A-103)")
 _r = _sp5.run([sys.executable, str(ROOT / "run.py"), "register", "roles",
@@ -392,20 +393,6 @@ show("④ 거부 셋 — 행위자 없음 · 없는 대상 · 이미 확정",
 show("④ `resolve_item` 호출부가 생겼다 (감사 H12 — 호출 0이던 자리)",
      # 기대 변경(B106 ④) — 확정의 손은 `ops_mark.py`로 갔다(§7 파일 상한 · `ops.confirm` 그대로 보인다)
      "resolve_item(" in (ROOT / "core" / "state" / "ops_mark.py").read_text(encoding="utf-8"))
-# 화면 — 큐가 종결분을 빼고 세고, 항목마다 끝내는 세 줄을 준다
-from cli import platform as _PF74                                  # noqa: E402
-import io as _io74, contextlib as _ctx74                           # noqa: E402
-_b74 = _io74.StringIO()
-with _ctx74.redirect_stdout(_b74):
-    _PF74.cmd_queue("auto_node")
-show("④ 화면이 끝내는 세 줄을 준다 (B61 계약 — 그대로 칠 수 있다)",
-     "ops confirm" in _b74.getvalue() and "ops merge" in _b74.getvalue()
-     and "ops obsolete" in _b74.getvalue()
-     and "<층>" not in _b74.getvalue().split("ops confirm")[1][:40],
-     [l.strip() for l in _b74.getvalue().splitlines() if "ops confirm" in l][:1])
-show("④ 종결분은 계수에서 빠진다 (사람이 끝낸 것이 남은 일로 보이지 않는다)",
-     _PF74.queue_view()["kinds"]["auto_node"] < len(
-         [x for x in store.read(store.QUEUE, []) if x["kind"] == "auto_node"]))
 # ════════════════════════════════════════════════════════════════════
 # B74 ⑤ — ops alias: 사람이 표기를 잇는다
 # ════════════════════════════════════════════════════════════════════

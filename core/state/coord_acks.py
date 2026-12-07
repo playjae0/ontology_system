@@ -135,7 +135,7 @@ def ack(kind, pair, actor, note="", seen=False):
     items = [x for x in store.read(store.QUEUE, []) if x.get("kind") == KIND and key_of(x.get("payload")) == k]
     if not items and not seen:
         raise AckRefused(f"큐에 그 공정 짝이 없다 — {kind} '{pair[0]}' · '{pair[1]}' "
-                         f"(python run.py platform queue {KIND} 의 공정 짝을 그대로 준다)")
+                         f"(인입 `--step` 처분 화면 · python run.py show report <doc_id> --rows 의 공정 짝을 그대로 준다)")
     d = load()
     rec = {"kind": kind, "a": pair[0], "b": pair[1], "actor": actor, "at": _now(), "note": note or "",
            "docs": sorted({x.get("doc_id") for x in items if x.get("doc_id")})}

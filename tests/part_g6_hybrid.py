@@ -37,8 +37,8 @@ from g65_common import *          # noqa: F401,F403 — 바닥은 하나다
 from g65_common import _P, done, overlay   # noqa: F401
 
 from openpyxl import Workbook                           # noqa: E402
-from cli import golden as GD, query as CQ               # noqa: E402
-from cli.platform import orphan_next_lines              # noqa: E402
+from cli import query as CQ                             # noqa: E402
+from cli.ingest_screen import orphan_next_lines         # noqa: E402
 from core.build import ledger as LG                     # noqa: E402
 from core.build.result import hold_reason               # noqa: E402
 from core.query import vectors as V                     # noqa: E402
@@ -289,23 +289,6 @@ show("ⓓ 답 — 5줄 이내(줄 수 표시) · used_facts·used_chunks가 사�
      and re.search(r"^version: a-1\.2", (ROOT / "prompts/4.4_answer.md").read_text(encoding="utf-8"), re.M)
      and re.search(r"^version: l-1\.1", (ROOT / "prompts/4.1_link.md").read_text(encoding="utf-8"), re.M),
      f"{_a['lines']}줄 · 쓴 청크 {_a['used_chunks']} → 표시 {[c['chunk_id'][-10:] for c in _used_c]}")
-
-# ────────────────────────────────────────────────────────────── ⓔ
-print("\n■ B104 ⑤ 채점 — 링킹 사전만 vs 보충 · 문서 검색 doc@k (BM25 대조군 옆)")
-_qs = [{"id": "B104-1", "type": "Q1", "q": "틈새는 어떻게 관리해?", "expected_path": "chunk",
-        "expected_linked": [f"{L1[0].get('layer') or 'process'}:{L1[0]['canonical']}" if L1 else "-"], "expected_docs": ["CP01"]},  # 기대 변경(B153 ② — ⓑ가 닿은 노드를 기대로 · 가짜 임베딩 차례에 묶지 않는다)
-       {"id": "B104-2", "type": "Q1", "q": "육안 점검 교체 주기는?", "expected_path": "chunk",
-        "expected_docs": ["PPT03"]}]
-with Live():
-    _rows = GD.score_set(_qs)
-_agg = GD.aggregate(_rows)
-_ren = GD.render(_agg, _rows, src="B104", is_mock=True, skipped=[], k=8)
-show("ⓔ 링킹 두 칸(사전만 0 → 보충 1) · 문서 검색 doc@k가 근거@k · BM25@k 옆에 계산된다",
-     _agg["linking_dict_recall"] == 0.0 and _agg["linking_recall"] == 1.0 and _agg["doc_n"] == 2
-     and _agg["doc_at_k"] is not None and _agg["bm25_at_k"] is not None
-     and "link사전" in _ren and "link보충" in _ren and "doc@k" in _ren and "bm25@k" in _ren,
-     f"링킹 사전 {_agg['linking_dict_recall']} → 보충 {_agg['linking_recall']} · doc@k {_agg['doc_at_k']} · "
-     f"evid@k {_agg['evidence_at_k']} · bm25@k {_agg['bm25_at_k']}")
 
 # ────────────────────────────────────────────────────────────── ⓕ
 print("\n■ B104 ⑥ 쓰기 0")

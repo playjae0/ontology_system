@@ -138,11 +138,6 @@ show("구축 `python run.py build <parsed.json …>` (§7.1)",
          str(ROOT / "tests/fixtures/parsed/CP01.json")).returncode == 0)
 show("추출 `python -m cli.extract <parsed.json>` (§7.1)",
      _rc("-m", "cli.extract", str(ROOT / "tests/fixtures/parsed/PPT01.json")).returncode == 0)
-show("지문 스캔 `python -m cli.scan <문서>` (§7.1)",
-     _rc("-m", "cli.scan", str(ROOT / "tests/fixtures/raw/CP01.xlsx")).returncode == 0)
-show("플랫폼 관측 `python -m cli.platform ops` · `doctypes` (§7.1)",
-     _rc("-m", "cli.platform", "ops").returncode == 0
-     and _rc("-m", "cli.platform", "doctypes").returncode == 0)
 show("I축 전 연산에 --actor 필수 (§7.1 · 문서 4 §4.7-4)",
      _rc("-m", "cli.ops", "rename", "--layer", "process", "--node", "x",
          "--canonical", "y").returncode != 0)

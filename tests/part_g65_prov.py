@@ -84,15 +84,6 @@ show("①ⓑ(iii) 같은 locator의 두 문서 — 하나를 재인입해도 **�
 show("①ⓑ(iii) 두 문서의 근거가 애초에 갈려 실린다 (locator만이면 한 항목이었다)",
      len({p for p in _b57_before if "#" in p}) == 2, str(sorted(_b57_before)))
 
-# ①ⓒ 계기판 2가 **실파서 꼴** locator에서 값을 낸다.
-from cli.platform import gauges as _b57_gauges                    # noqa: E402
-_b57_g = _b57_gauges()
-_b57_series = _b57_g["2_plateau"]["series"]
-show("①ⓒ 계기판 2가 실파서 꼴 locator에서 None이 아닌 값을 낸다",
-     bool(_b57_series) and all(s.get("doc") for s in _b57_series)
-     and any(s["mentioned"] for s in _b57_series),
-     f"{[(s['doc'], s['mentioned']) for s in _b57_series][:3]}")
-
 # ①ⓓ `doc_locators()`는 삭제됐다 — 접두가 문서를 말하므로 발자국 인덱스가 필요 없다.
 _b57_ing = (ROOT / "core" / "build" / "ingest.py").read_text(encoding="utf-8")
 show("①ⓓ doc_locators()가 삭제됐다 (순감소)",
@@ -182,7 +173,6 @@ show("② process_ref는 여전히 구조 필드다 (unknown_field로 쏟아지�
 
 # ── B57 ③④⑤ ────────────────────────────────────────────────────────────
 from core.build import entry as pipeline_mod                          # noqa: E402
-from cli.platform import gauges                                    # noqa: E402
 from cli.query import answer as R_answer                           # noqa: E402
 
 done()

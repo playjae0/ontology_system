@@ -536,21 +536,18 @@ show("B157 리뷰 고침 ⓐ 덱 판단 「공정 없음」 슬라이드(제목 
      not _s157.get("process_ref") and _s157["meta"].get("coord_none") and not _s157["meta"].get("coord_other"),
      f"{_s157['process_ref']} · {_s157.get('meta', {}).get('coord_other')}")
 # B154 ① 좌표 쌍 다음 줄 — 상위의 출처로(ⓓ의 덱 = 문서 좌표 상위 · 행 상위가 어긋난 표 조각 = 행)
-from cli import coord_queue as CQU154, doc_coord as DC154   # noqa: E402
-_ps154, _qs154, _ts154 = io.StringIO(), io.StringIO(), io.StringIO()
+from cli import doc_coord as DC154   # noqa: E402
+_ps154, _ts154 = io.StringIO(), io.StringIO()
 with contextlib.redirect_stdout(_ps154):
     DC154.pair_screen(_ed)
-with contextlib.redirect_stdout(_qs154):
-    CQU154.show()
 with contextlib.redirect_stdout(_ts154):
     DC154.pair_screen({"doc_id": "B154T", "doc_type": "cp", "source_path": "B154T.xlsx",
                        "records": [{"source_locator": "CP!R4", "process_group": "스태킹", "process_ref": "노칭"}]})
 _nx = lambda b: [ln.strip() for ln in b.getvalue().splitlines() if ln.strip().startswith("▶ 다음 줄(")]   # noqa: E731
-show("B154 ⓐ 좌표 쌍 다음 줄 — 덱(문서 좌표 상위)은 문서 좌표 줄 · 열 매핑 0 · 파싱 화면과 큐 화면이 같은 줄 · 행 상위가 어긋난 표 "
-     "조각은 열 매핑 줄",
-     _nx(_ps154) and _nx(_ps154) == _nx(_qs154) and all("문서 좌표 상위" in x and "열 매핑" not in x for x in _nx(_ps154))
+show("B154 ⓐ 좌표 쌍 다음 줄 — 덱(문서 좌표 상위)은 문서 좌표 줄 · 열 매핑 0 · 행 상위가 어긋난 표 조각은 열 매핑 줄",
+     _nx(_ps154) and all("문서 좌표 상위" in x and "열 매핑" not in x for x in _nx(_ps154))
      and "--coord <상위 공정>" in _nx(_ps154)[0] and _nx(_ts154) and all("열 매핑을 바로잡는다" in x for x in _nx(_ts154)),
-     f"파싱 {_nx(_ps154)[:1]} · 큐 {len(_nx(_qs154))}줄 · 표 {[x[:40] for x in _nx(_ts154)]}")
+     f"파싱 {_nx(_ps154)[:1]} · 표 {[x[:40] for x in _nx(_ts154)]}")
 from cli import report_cause as RC154                      # noqa: E402
 _h154 = RC154.head_count(RC154.material("B151D"))[:2]
 store.append_defect("B151D: 관계 후보 끝점 미해소 — '브래킷' -part_of-> '노칭' @ B151D:b154")   # 관계 끝점 표본(결함 로그의 꼴 그대로)

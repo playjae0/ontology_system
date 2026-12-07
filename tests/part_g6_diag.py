@@ -111,15 +111,12 @@ try:
     _lv = MT.judge("표기", [{"id": "N02", "canonical": "후보 노드 2"}], "Property")      # 고침(B181 ① — 판단 한 자리의 이름)
 finally:
     gateway.chat = _keep
-from cli.platform import auto_next_lines       # noqa: E402
-_nx = auto_next_lines({"payload": {"node_id": "NEW1", "layer": "process",
-                                   "nearest": _ev["nearest"]}})
-show("ⓚ 후보 임베딩 인코딩 = 후보 노드 수(판정 5회와 무관) · 결과 불변 · 불확실의 가장 가까운 후보(판정 · LLM) · "
-     "그 id로 칠 다음 줄(고침 B172 — 옛 기대: 가드가 내린 후보 · by 가드)",
+show("ⓚ 후보 임베딩 인코딩 = 후보 노드 수(판정 5회와 무관) · 결과 불변 · 불확실의 가장 가까운 후보(판정 · LLM)"
+     "(고침 B172 — 옛 기대: 가드가 내린 후보 · by 가드 · B235 — 큐 열람의 다음 줄은 은퇴)",
      MT.ENCODES["후보"] == 20 and _first and how == "임베딩"
      and _ev["nearest"]["by"] == "mock 판정" and _ev["nearest"]["id"] == "N01"
      and _ev["nearest"]["canonical"] == "후보 노드 1" and _ev["emb_top"] == 0.91
-     and _lv.get("nearest_id") == "N02" and "ops merge    process NEW1 N01" in _nx,
+     and _lv.get("nearest_id") == "N02",
      f"후보 인코딩 {MT.ENCODES['후보']} · {_ev['nearest']}")
 
 print("\n■ B99 ⑩ 정합 점검 · 정리 · 스키마 재대조 (층 둘)")

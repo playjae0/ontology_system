@@ -262,8 +262,8 @@ def cmd_confirm(argv):
         raise SystemExit(f"[골격 확정] '{layer}' 층은 골격을 선언하지 않는다 "            # [상태]
                          f"(config.skeleton 없음) — 확정할 것이 없다\n"
                          f"  ▶ 다음 줄:\n"
-                         f"     (층 등록부를 본다)  "
-                         f"python run.py platform registry")
+                         f"     (층을 본다)  "
+                         f"python run.py show tree")
 
     src = seed_path(layer)
     if src is None:
