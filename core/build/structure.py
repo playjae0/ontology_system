@@ -268,18 +268,18 @@ def structurer():
     return fn
 
 
-def _tree_sheet(doc_id, frame, labs, seen):
+def _tree_sheet(doc_id, frame, labs, seen, probe=False):
     """새 길 한 시트(B232) — `tree` 확정(같은 이름표 · 그 시트 힌트 없음)이면 재생(LLM 0) · 아니면 `sheet_tree.ingest`(앞 시트 참고는
-    `seen` 가운데 실행을 시작할 때 `tree` 확정이던 시트만)."""
+    `seen` 가운데 실행을 시작할 때 `tree` 확정이던 시트만) · `probe`면 재생 · 재사용인가만(구조 예고의 셈 — B234 ④ · LLM 0)."""
     from core.build import sheet_tree as STT
     from parser.struct_rule import labels_hash
     conf = confirmed_of(doc_id).get(TREE_KEY) or {}
     c = conf.get(frame)
     if c and c.get("labels") == labels_hash(labs) and not STT.hints_of(doc_id, frame):
-        return {**c, "source": "confirmed", "calls": 0, "confirmed": True}
+        return True if probe else {**c, "source": "confirmed", "calls": 0, "confirmed": True}
     ref = STT.REF0.setdefault(doc_id, conf)              # 참고는 실행을 시작할 때의 확정 — 고리 안 확정은 다른 시트를 다시 부르지 않는다
     return STT.ingest(doc_id, frame, labs, [(f, l, STT.result_of(ref[f]["tree"]["result"])) for f, l in seen
-                                            if f in ref and ref[f].get("labels") == labels_hash(l)])
+                                            if f in ref and ref[f].get("labels") == labels_hash(l)], probe=probe)
 
 
 def _replay(doc_id, frame, labs, heads, joins, verbs):

@@ -23,7 +23,7 @@ import re
 from core.llm import gateway
 from parser import ladder as PL
 from parser import sig as SG
-from parser.struct_rule import CHUNK_OVER, FRAME_ROW
+from parser.struct_rule import FRAME_ROW
 
 PROMPT, TAG = "sheet_tree", "structure"
 #: 역할 — 줄마다 하나(지금 길의 「주제」를 「설명」으로 — 한 낱말 한 뜻 · 그림자 안에서만)
@@ -162,9 +162,8 @@ def _h(v):
 
 
 def material(name, labs, ref=()):
-    from parser.struct_map import CHUNK_MAX_CHARS
     v, folds = view(labs)
-    m = {"sheet": name, "view": v, "facts": facts(labs), "chunk": {"권장": CHUNK_MAX_CHARS, "상한": CHUNK_MAX_CHARS * CHUNK_OVER}}
+    m = {"sheet": name, "view": v, "facts": facts(labs)}           # 크기 칸 0 — 경계는 계층으로 · 크기는 코드가 형제 경계에서 (B234 ②)
     return {**m, "ref": ref_lines(ref), "folds": folds, "hash": _h(m)}
 
 
@@ -186,13 +185,13 @@ def _mock(doc_id, sheet, k, hinted=False):
     return (got[min(k, len(got) - 1)] if got else None) if isinstance(got, list) else got
 
 
-def ask(doc_id, mat, hints, retry=None, k=0, before=None):
-    """판단 한 번 — 실호출(태그 `structure` · 사용량은 `<doc_id>@그림자`) 또는 mock 힌트 · 판정 없음이면 None · `before`는 그 시트의
-    앞 결과(힌트로 다시 물을 때 — B232)."""
-    data = {"task": "sheet_tree", **{k_: mat[k_] for k_ in ("sheet", "view", "facts", "ref", "chunk")}, "hints": list(hints),
+def ask(doc_id, mat, hints, retry=None, k=0, before=None, shadow=True):
+    """판단 한 번 — 실호출(태그 `structure` · 사용량은 비교면 `<doc_id>@그림자` · 인입이면 그 문서 — B234 ④) 또는 mock 힌트 · 판정 없음이면
+    None · `before`는 그 시트의 앞 결과(힌트로 다시 물을 때 — B232)."""
+    data = {"task": "sheet_tree", **{k_: mat[k_] for k_ in ("sheet", "view", "facts", "ref")}, "hints": list(hints),
             **({"retry": retry} if retry else {}), **({"before": before} if before else {})}
     before = dict(gateway.DOC)
-    gateway.set_doc(f"{doc_id}@그림자", before.get("lens"))
+    gateway.set_doc(f"{doc_id}@그림자" if shadow else doc_id, before.get("lens"))
     try:
         return gateway.ask(TAG, PROMPT, data, SCHEMA, mock=lambda: _mock(doc_id, mat["sheet"], k, bool(hints)))
     finally:
@@ -280,30 +279,27 @@ def result_of(r):
     return r and {**r, "headings": {int(a): h for a, h in r["headings"].items()}, "ignore": [tuple(x) for x in r["ignore"]]}
 
 
-def run_sheet(doc_id, name, labs, hints=(), prev=(), cache=None, again=False, before=None, need_cut=False):
-    """시트 하나 — 재료 → 판단(형식 위반이 있으면 한 번 더 · `need_cut`이면 `cut` 0도 형식 위반으로 한 번 더) → 검사 · 표시 · 힌트 대조.
-    `cache` = `{열쇠: 기록}`(같은 열쇠면 LLM 0 · `again`이면 다시 부른다). 쓰기 0."""
+def run_sheet(doc_id, name, labs, hints=(), prev=(), cache=None, again=False, before=None, shadow=True):
+    """시트 하나 — 재료 → 판단(형식 위반이 있으면 한 번 더) → 검사 · 표시 · 힌트 대조. `cache` = `{열쇠: 기록}`(같은 열쇠면 LLM 0 ·
+    `again`이면 다시 부른다 · `again`이 None이면 재사용 여부만 — 부르지 않는다). 쓰기 0."""
     mat, hints = material(name, labs, prev), list(hints)
     k = key(mat, hints)
     if not again and (cache or {}).get(k):                 # 같은 열쇠 — LLM 0(비교 json의 기록 · 행 열쇠는 정수로 되돌린다)
         return {**cache[k], "result": result_of(cache[k].get("result")), "calls": 0, "reused": 1, "key": k}
+    if again is None:
+        return None
     rec = {"material": mat["hash"], "key": k, "answers": [], "calls": 0, "reused": 0, "tokens": tokens(mat, hints),
            "prompt_version": gateway.prompt_version(PROMPT), "folds": mat["folds"], "ref": len(mat["ref"])}
-    ans = ask(doc_id, mat, hints, before=before)
+    ans = ask(doc_id, mat, hints, before=before, shadow=shadow)
     if ans is None:
         return {**rec, "result": None, "dropped": [], "needs": [], "marks": [], "hints": []}
     rec["answers"].append(ans)
     res, bad = check(ans, labs)
     if bad:                                              # 다시 묻기는 형식 위반이 있을 때 한 번만
-        again = ask(doc_id, mat, hints, retry=bad, k=1, before=before)
+        again = ask(doc_id, mat, hints, retry=bad, k=1, before=before, shadow=shadow)
         if again is not None:
             rec["answers"].append(again)
             res, bad = check(again, labs)
-    if need_cut and not any(h["cut"] for h in res["headings"].values()):     # 경계 0 — 형식 위반으로 한 번 더 (B232 ②)
-        more = ask(doc_id, mat, hints, retry=[{"row": None, "why": NO_CUT_WHY}], k=len(rec["answers"]), before=before)
-        if more is not None:
-            rec["answers"].append(more)
-            res, bad = check(more, labs)
     rec["calls"] = len(rec["answers"])
     return {**rec, "result": res, "dropped": bad, "needs": sorted({b["row"] for b in bad if b["row"] is not None}),
             "marks": marks(res, labs), "hints": hint_rows(hints, res, labs)}
@@ -314,7 +310,6 @@ def run_sheet(doc_id, name, labs, hints=(), prev=(), cache=None, again=False, be
 HINTS, LAST = {}, {}
 #: 앞 시트 참고의 바탕 — 이 실행을 시작할 때의 `tree` 확정(문서마다 · 고리 안의 확정이 다른 시트의 입력을 바꿔 다시 부르지 않게)
 REF0 = {}
-NO_CUT_WHY = "cut 0 — 청크 경계가 하나도 없다(형식 위반 — 경계를 정한다)"
 NO_CUT = "경계 없음 — 판단 필요"
 
 
@@ -326,17 +321,21 @@ def hints_of(doc_id, sheet):
     return list(HINTS.get((doc_id, sheet)) or [])
 
 
-def ingest(doc_id, name, labs, prev=()):
-    """인입의 한 시트 — 재사용 기록(비교와 같은 기록) → 판단(`cut` 0이면 한 번 더) → 그래도 0이면 시트 한 절(첫 제목 앞 경계 · 크기
-    상한으로만 나눔 · 「경계 없음」) → 계약 꼴 + 새 길 칸(`tree`). 판정 없음이면 None."""
+def ingest(doc_id, name, labs, prev=(), probe=False):
+    """인입의 한 시트 — 재사용 기록(비교와 같은 기록) → 판단 → 계약 꼴 + 새 길 칸(`tree` — `cut` 0이면 「경계 없음」 · 다시 묻지 않는다 ·
+    청크 조립은 `parser.struct_rule.frame_chunks`의 새 길 갈래 · B234). 판정 없음이면 None · `probe`면 재사용 여부만(LLM 0)."""
+    from core.build.ladder import spent
     from core import paths
     from core.state import store
     p = paths.work("struct_compare", f"{doc_id}.json")
     d = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {"doc_id": doc_id}
     sh = d.setdefault("sheets", {}).setdefault(name, {})
     hints = hints_of(doc_id, name)
-    rec = run_sheet(doc_id, name, labs, hints, prev, sh.get("cache") or {}, before=LAST.get((doc_id, name)) if hints else None,
-                    need_cut=True)
+    u0 = gateway.usage_total()
+    rec = run_sheet(doc_id, name, labs, hints, prev, sh.get("cache") or {}, None if probe else False,
+                    before=LAST.get((doc_id, name)) if hints else None, shadow=False)
+    if probe:
+        return bool(rec)
     res = rec.get("result")
     if res is None:
         return None
@@ -344,12 +343,19 @@ def ingest(doc_id, name, labs, prev=()):
         sh["cache"] = {**(sh.get("cache") or {}), rec["key"]: {k: v for k, v in rec.items() if k not in ("calls", "reused")}}
         store.atomic_write_bytes(paths.ensure(p), (json.dumps(d, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
     LAST[(doc_id, name)] = res
-    st, no_cut = contract(res, labs), not any(h["cut"] for h in res["headings"].values())
-    if no_cut and st["headings"]:
-        st["headings"][0] = {**st["headings"][0], "cut": True}          # 시트 한 절 — 코드가 단을 고르지 않는다
-    return {**st, "mode": "tree", "source": "hint" if gateway.use_mock() else "live", "calls": rec["calls"],
+    hs, mk = res["headings"], list(rec["marks"])
+    for p_ in {h["parent"] for h in hs.values()}:                  # 같은 부모 아래 형제 일부만 경계 — 표시만(조립은 그대로)
+        kids = [r for r, h in hs.items() if h["parent"] == p_]
+        if 0 < sum(hs[r]["cut"] for r in kids) < len(kids):
+            mk.append({"rows": kids, "why": "형제 경계 갈림"})
+    first = min([res["head"]] * (res["head"] is not None) + list(hs) or [None], key=lambda r: r if r is not None else 0)
+    ign = {r for a, b in res["ignore"] for r in range(a, b + 1)}
+    pre = [x["row"] for x in body(labs) if first is not None and x["row"] < first and x["row"] not in ign]
+    mk += [{"rows": pre, "why": "경계 앞 글 — 판단 필요"}] if pre else []
+    return {**contract(res, labs), "mode": "tree", "source": "hint" if gateway.use_mock() else "live", "calls": rec["calls"],
             "reused": rec["reused"], "prompt_version": rec["prompt_version"], "hints": hints,
-            "tree": {"result": res, "calls": rec["calls"], "unsure": res["unsure"], "dropped": rec["dropped"], "marks": rec["marks"], "no_cut": no_cut}}
+            "tree": {"result": res, "calls": rec["calls"], "usage": spent(u0), "unsure": res["unsure"], "dropped": rec["dropped"],
+                     "marks": mk, "no_cut": not any(h["cut"] for h in hs.values())}}
 
 
 def rows_of(st, labs):
@@ -357,7 +363,8 @@ def rows_of(st, labs):
     hs = [h for h in (st or {}).get("headings") or [] if h.get("row") != FRAME_ROW]
     head = next((h["row"] for h in hs if h.get("sig") == PL.TITLE), None)
     ign = {r for j in (st or {}).get("joins") or [] if j.get("what") == "무시" for r in range(j["from_row"], j["to_row"] + 1)}
-    by = {h["row"]: ("제목", None if h.get("parent") in (head, FRAME_ROW) else h.get("parent"), h.get("role")) for h in hs}
+    by = {h["row"]: ("제목", None if h.get("parent") in (head, FRAME_ROW) else h.get("parent"), h.get("role"), bool(h.get("cut")))
+          for h in hs}
     return {x["row"]: "머리" if x["row"] == head else "무시" if x["row"] in ign else by.get(x["row"], "본문") for x in body(labs)}
 
 
@@ -367,7 +374,7 @@ def reflect(hints, st, labs):
     cells, out = rows_of(st, labs), []
     head = next((r for r, c in cells.items() if c == "머리"), None)
     for hint in (c.strip() for h in hints for c in re.split(r"[·,;\n]", h) if c.strip()):     # 말 하나에 조각 여럿 — 조각마다
-        word = next((w for w in WORDS + ("무시",) if w in hint), None)
+        word = next((w for w in ("경계", "청크") + WORDS + ("무시",) if w in hint), None)     # 경계 · 청크 = 그 줄 앞 경계 (B234 ④)
         m = re.search(r"R\s*(\d+)\s*~\s*R?\s*(\d+)", hint)
         spans = [(int(m[1]), int(m[2]))] if m else [(r, r) for r in (int(a or b) for a, b in _ROW.findall(hint))]
         for a, b in spans or [(None, None)]:
@@ -376,7 +383,8 @@ def reflect(hints, st, labs):
             if word is None or not got or None in got:
                 out.append(f"{at} 판정 불가")
                 continue
-            ok = all(c == "머리" if word in ("머리", "주제") else c == "무시" if word == "무시" else isinstance(c, tuple)
+            ok = all(isinstance(c, tuple) and c[3] if word in ("경계", "청크") else c == "머리" if word in ("머리", "주제")
+                     else c == "무시" if word == "무시" else isinstance(c, tuple)
                      if word == "제목" else not isinstance(c, tuple) if word == "아님" else isinstance(c, tuple) and
                      CONTRACT_ROLE.get(word, word) == c[2] for c in got)
             now = (f"R{head}" if head else "없음") if word in ("머리", "주제") else (got[0] if isinstance(got[0], str) else
