@@ -213,7 +213,7 @@ show("④ 다음 줄의 명령이 전부 실재한다 (run.py 명령표 · cli �
      str([r["file"] + ":" + str(r["line"]) + " " + r["cmd"]
           for r in _EX.unknown_next(_rows61)][:3]))
 show("④ 명령 이름의 정본은 run.py의 명령표다 (문면을 읽지 않는다)",
-     {"ingest-file", "register", "scan"} <= _EX.run_commands()
+     {"ingest-file", "register", "show"} <= _EX.run_commands() and "scan" not in _EX.run_commands()
      and "doctor" not in _EX.run_commands(), f"{len(_EX.run_commands())}개")
 # ⓑ **변이** — 없는 명령을 하나 심으면 붉어진다(그리고 되돌린다).
 _src69 = _p61.read_text(encoding="utf-8")

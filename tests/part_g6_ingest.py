@@ -57,8 +57,8 @@ show("② 행 단위 재시도 재료는 그대로 남는다 (items[]에 행마�
      all(len((x["payload"] or {}).get("items") or []) == 3 for x in _oa72),
      str([len((x['payload'] or {}).get('items') or []) for x in _oa72]))
 show("② 큐 kind는 닫힌 목록 그대로다 (집계는 세는 단위만 바꾼다 · 19종 — 기대 변경 B198)",
-     len(PF.QUEUE_KINDS) == 19 and not PF.queue_view()["alien"],
-     str(PF.queue_view()["alien"]))
+     len(QUEUE_KINDS) == 19 and not set(open_kinds()) - set(QUEUE_KINDS),
+     str(set(open_kinds()) - set(QUEUE_KINDS)))
 
 # ② 예고 종수 == 실제 판정 호출 수 (사전 히트 제외)
 from core import matcher as _MT72                                  # noqa: E402
@@ -103,7 +103,8 @@ show("② 요약의 큐 집계가 큐 실물과 같다",
      _sum72.get("큐") == _PL72.doc_queue_summary("B72SUM"))
 
 # ③ orphan_anchor의 다음 줄 — **보류이지 드랍이 아니다**
-_next72 = PF.orphan_next_lines(_oa72[0])
+from cli.ingest_screen import orphan_next_lines as _onl72   # noqa: E402 — 다음 줄 한 자리(B235 — 큐 열람 명령 은퇴)
+_next72 = _onl72(_oa72[0])
 show("③ 다음 줄이 세 줄이다 — alias 추가 · bootstrap · 재인입",
      "skeleton.json" in _next72 and "run.py bootstrap" in _next72
      and "ingest-file" in _next72)

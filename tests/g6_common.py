@@ -21,7 +21,6 @@ sys.path.insert(0, str(ROOT))
 from core.llm import gateway as _iso                              # noqa: E402
 _iso.isolate()   # 시험은 셸 환경과 무관하게 격리 환경에서 돈다 (B111 ① · doctor와 같은 함수 · core의 다른 모듈보다 먼저)
 
-from cli import platform as PF                          # noqa: E402
 from cli import scan as SC                              # noqa: E402
 from cli import _screen as _scr                         # noqa: E402
 from core.state import init, store                                  # noqa: E402
@@ -38,6 +37,22 @@ def show(label, ok, detail=""):
     allok &= bool(ok)
     print(f"  [{'PASS' if ok else 'FAIL'}] {label}" + (f"  — {detail}" if detail else ""))
     return bool(ok)
+
+
+#: 수정 큐 kind — **닫힌 19종**(문서 2 · 문서 7 — 시험이 재는 목록 · 열람 명령은 은퇴 B235)
+QUEUE_KINDS = ("auto_node", "uncertain_match", "orphan_anchor", "orphan_chunk_link", "orphan_attach", "attach_conflict",
+               "unknown_field", "missing_field", "invalid_category", "spec_conflict", "evidence_lost", "structural_proposal",
+               "direction_unverifiable", "coord_mismatch", "parse_failure", "adapter_mismatch",
+               "direction_conflict", "duplicate_doc_hold", "hierarchy_unresolved")
+
+
+def open_kinds():
+    """큐 실물(`data/review_queue.json`)의 열린 항목 kind별 수 — 종결분은 세지 않는다."""
+    n = {}
+    for x in store.read(store.QUEUE, []):
+        if not x.get("resolution"):
+            n[x.get("kind")] = n.get(x.get("kind"), 0) + 1
+    return n
 
 
 def data_hash():

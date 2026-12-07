@@ -522,7 +522,6 @@ def _finish_build(builder, graph, doc_id, notice, _n0, _e0, _a0, extracted):
     metrics = graph.build_end()
     builder.flush()                          # 사전은 그래프 **뒤**에 (B99 ①)
     _RUN["committed"] = True                 # 저장이 끝났다 — 이 뒤의 멈춤은 끝난 문서다(B109 ②)
-    _record_build(doc_id, metrics)
     res = _result(builder, doc_id)
     if notice is not None:
         # **층별 합**(B99 ⑤ — 노드는 카테고리의 home에 산다) · 큐는 **이번 실행이 만든 것**
@@ -711,32 +710,6 @@ def _band_material(metas):
     out["chosen_avg_rows"] = avg
     out["side"] = "short" if avg < lo else ("long" if avg > hi else None)
     return out
-
-
-BUILD_METRICS = "build_metrics.json"
-
-
-def _record_build(doc_id, metrics):
-    """**빌드가 자기 소요를 남긴다** ([정정] 44).
-
-    구판은 계기판 7·8이 `open_graph().build_begin()/build_end()`를 돌려 **`save()`
-    시간**을 쟀다 — 그것은 빌드 소요가 아니라 직렬화 시간이라, 「build 30초 초과 =
-    R10 판정 개시」(문서 7 · 계기판 8)의 재료가 될 수 없었다. 재는 자리는 빌드다.
-
-    **로그이지 큐가 아니다** — 아무도 처리하지 않고 추이만 본다(§5.5 규율 5).
-    규율 5(측정이 재료를 오염시키지 않는다)는 유지된다: 막는 것은 **측정의 자기
-    오염**이지 빌드가 제 소요를 적는 것이 아니다(§5.5 단서).
-    """
-    try:
-        hist = store.read(BUILD_METRICS, [])
-        hist.append({"at": store._now(), "doc_id": doc_id,
-                     "seconds": metrics.get("gauge8_build_seconds"),
-                     "bytes_by_layer": {metrics.get("layer"):
-                                        metrics.get("gauge7_graph_bytes")}})
-        store.write(BUILD_METRICS, hist[-50:])
-    except Exception as e:                                  # noqa: BLE001
-        # 계측 실패가 빌드를 죽이지 않는다 — 남기지 못한 사실만 결함으로 드러낸다.
-        store.append_defect(f"{doc_id}: 빌드 계측 기록 실패 — {type(e).__name__}: {e}")
 
 
 def skeleton_closed_list(layer):

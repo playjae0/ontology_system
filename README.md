@@ -34,8 +34,6 @@ python run.py all                        # 골격 심기 + mock 문서 전량 �
 python run.py query "노칭 다음 공정은?"    # 질의 4단
 python run.py show tree                  # 골격 트리 (텍스트)
 python run.py show node "노칭 정밀도"      # 노드 하나 전부 — 값·출처·연결
-python run.py platform queue             # 수정 큐 (닫힌 19종)
-python run.py gauges                     # 계기판 8종
 python run.py export cypher              # Neo4j용 (파생물 — 진실은 data/의 JSON이다)
 ```
 
@@ -43,8 +41,8 @@ python run.py export cypher              # Neo4j용 (파생물 — 진실은 dat
 어디에 무엇이 떨어지는지는 문서 7 §7.8(산출물 표)과 `docs/가이드/2B_작업가이드.md` §0(실행하면 생기는 폴더)·§5.4(현황·이력 표)가 정본이다 — 옛 `산출물_지도.md`는 `docs/archive/`.
 
 `run.py`가 단일 진입점이고 전 단계가 CLI + 파일 입출력이다 — 플랫폼은 이것을
-subprocess로 부른다. 하위 명령: `bootstrap · ingest · all · query · ops · gauges ·
-platform · scan · parse · register · show · export`.
+subprocess로 부른다. 하위 명령: `bootstrap · ingest · all · query · ops ·
+parse · register · show · export`.
 `init`이 클린의 단일 정의다 — 회귀 규약과 멱등성 판정이 같은 바닥을 쓴다.
 
 ## 환경
@@ -81,8 +79,7 @@ platform · scan · parse · register · show · export`.
    `run.py register generate <이름> <층> <표본...>` → `review` → `confirm --by <승인자>`.
    검수 뷰 HTML이 `review/<이름>/view.html`에 나온다 — 브라우저로 열어 승인한다.
 3. **실문서 인입** → `run.py query`로 답이 서는지 확인
-4. **계기판 첫 측정** — `run.py gauges`. 이 수치가 이후 도입 판정(P7)의 근거가 된다.
-5. **LLM 훅 연결** — 사내 게이트웨이가 서면. 급하지 않다(4번까지 없어도 된다).
+4. **LLM 훅 연결** — 사내 게이트웨이가 서면. 급하지 않다(3번까지 없어도 된다).
 
 ## 구조
 
@@ -91,7 +88,7 @@ run.py          단일 진입점 (전 단계 CLI + 파일)
 doctor.py       사내 이식 점검기
 core/           에이전트 코어 — 인입·추출·판정·게이트·질의·I축 도구  (외부 의존 0)
 parser/         파서 공용 코어 6종 + 구조 지도 + 기본 어댑터        (openpyxl·python-pptx)
-cli/            창구 — query · ops · platform · scan · parse · register
+cli/            창구 — query · ops · parse · register · show
 kit/            어댑터 생성 킷 6종 (외부 전달물 — 사내 반입 폴더)
 layers/         층 선언 — config.json + skeleton.json  (코드 아님, 데이터)
 schemas/        doc_type 매칭 스키마 · 공용 블록

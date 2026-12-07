@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""G6 ② 지문 스캔 — 후보 제안과 확정 전 미실행(S11) · mock 격리(픽스처를 들어내도 돈다)."""
+"""G6 ② 지문 대조 — 후보 제안과 파싱 미실행(S11) · mock 격리(픽스처를 들어내도 돈다)."""
 from __future__ import annotations
 
 import sys
@@ -45,15 +45,7 @@ show("비정형(prose) 어댑터는 대조 대상 아님 — 지정 필수",
 show("**확정 입력 전 파싱 미실행** — 유일 일치여도 자동 라우팅하지 않는다 (P7)",
      not calls, str(calls))
 
-res2, pieces = SC.confirm(ROOT / "tests" / "fixtures" / "raw" / "CP04_unlabeled.xlsx", "cp")
-show("확정 후 정상 파싱 — 10행 → 12 record (복수값 전개 2건)",
-     len(pieces) == 12 and len(calls) == 1,
-     f"{len(pieces)} record · 전개 {sum(1 for p in pieces if '#' in p['source_locator'])}행")
-show("정규화 실증 — 병합 전개(공정구분)·상동 해소(설비)·복수값 분리(관리항목)",
-     all(p["process_group"] == "조립" for p in pieces)
-     and any(p["source_locator"].endswith("R5") and p["설비"] == "주액기" for p in pieces)
-     and {"주액량", "주액 속도"} <= {p["관리항목"] for p in pieces})
-show("스캔·확정이 data/를 건드리지 않는다 (편의 기능 — 그래프·큐 쓰기 0)",
+show("지문 대조가 data/를 건드리지 않는다 (그래프·큐 쓰기 0)",
      before == data_hash())
 
 drift = SC.scan(ROOT / "tests" / "fixtures" / "raw" / "CP02_drift.xlsx")
@@ -61,16 +53,11 @@ dcp = next(d for d in drift["details"] if d["doc_type"] == "cp")
 show("표류 1열 검출 — CP02_drift는 후보가 아니다 (관리항목 → 관리 항목명)",
      not drift["candidates"] and dcp["missing"] == ["관리항목"]
      and dcp["extra"] == ["관리 항목명"], f"누락 {dcp['missing']} · 잉여 {dcp['extra']}")
-try:
-    SC.confirm(ROOT / "tests" / "fixtures" / "raw" / "CP02_drift.xlsx", "cp")
-    show("지문 불일치 확정은 거부된다 (preflight 재사용 — C15)", False)
-except SystemExit as e:
-    show("지문 불일치 확정은 거부된다 (preflight 재사용 — C15)", "불일치" in str(e))
 SC._load = _orig_load
 
 # ============================================================ mock 격리
 print("\n■ mock 격리 — 픽스처를 들어내도 본체가 도는가 (§2-4)")
-# **mock은 걷어낼 대상이 아니라 격리할 대상이다.** 물리적으로 지웠을 때 gauges·scan이
+# **mock은 걷어낼 대상이 아니라 격리할 대상이다.** 물리적으로 지웠을 때 계기판·지문 대조가
 # 죽고 회귀가 붕괴한 것이 실측이고, 원인은 본체가 mock 경로를 **무조건 상수**로
 # 알고 있다는 것이었다 — 분기 안에 있는 참조가 0건이었다.
 import shutil as _sh2, subprocess as _sp3                       # noqa: E402
@@ -106,14 +93,10 @@ try:
     _a = _r("all")
     show("픽스처 없이 all — **조용한 무동작이 아니라 말하고 끝난다**",
          _a.returncode == 0 and "인입할 계약 JSON이 없다" in _a.stdout)
-    _g = _r("gauges")
-    show("픽스처 없이 gauges 정상 (queries.json 무가드 read가 죽던 자리)",
-         _g.returncode == 0 and "저장 크기" in _g.stdout,
-         (_g.stderr or "").strip().splitlines()[-1:] and
-         (_g.stderr or "").strip().splitlines()[-1] or "")
-    _s = _r("scan", str(_tmp3 / "CP04_unlabeled.xlsx"))
-    show("픽스처 없이 scan 정상 (없는 디렉터리를 모듈 로드하다 죽던 자리)",
-         _s.returncode == 0)
+    _s = _sp3.run([sys.executable, "-c", f"from cli import scan as S; S.scan({str(_tmp3 / 'CP04_unlabeled.xlsx')!r})"],
+                  capture_output=True, text=True, cwd=str(ROOT), env=_env3, stdin=_sp3.DEVNULL)
+    show("픽스처 없이 지문 대조 정상 (없는 디렉터리를 모듈 로드하다 죽던 자리)",
+         _s.returncode == 0, (_s.stderr or "").strip()[-160:])
 finally:
     _sh2.rmtree(_tmp3, ignore_errors=True)
     _sp3.run([sys.executable, str(ROOT / "run.py"), "init", "--fresh", "--all"],

@@ -120,12 +120,10 @@ def select(doc, doc_type=None, adapter_paths=None):
                           f"다음: --doc-type <dt> 또는 "
                           f"python -m cli.register generate <dt> <층> <표본...> --revise"}
     # 차이 내역은 **개수만** — 열 이름 전부를 문서마다 늘어놓으면 목록이 읽히지 않는다.
-    # 자세한 내역은 `run.py scan <문서>`가 낸다(같은 대조).
     diffs = [f"{x['label']}(누락 {len(x['missing'])}·잉여 {len(x['extra'])})"
              for x in eligible]
     return {**out, "status": "none", "next": _variant_next(p, eligible),
-            "reason": f"지문 일치 0건 — {' · '.join(diffs)} — "
-                      f"상세: python run.py scan {p}"}
+            "reason": f"지문 일치 0건 — {' · '.join(diffs)}. 다음: --doc-type <dt> 또는 아래 변형 등록 줄"}
 
 
 def _variant_of(adapter):

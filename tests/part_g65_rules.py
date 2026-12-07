@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""G6.5 ④ 규칙과 계측 — 반대 방향은 연달아 적용하지 않는다 · 빌드 소요 · 재등록 승인 누적."""
+"""G6.5 ④ 규칙 — 반대 방향은 연달아 적용하지 않는다 · 재등록 승인 누적."""
 from __future__ import annotations
 
 import sys
@@ -9,8 +9,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from g65_common import *          # noqa: F401,F403 — 바닥은 하나다
 from g65_common import _P, done
 from cli.query import answer as R_answer   # noqa: E402
-from core.build import entry as pipeline_mod   # noqa: E402
-from cli.platform import gauges   # noqa: E402    # noqa: F401 — `*`는 밑줄 이름을 건너뛴다
 
 
 print("\n■ B57 ③ — 방향이 반대인 규칙은 연달아 적용하지 않는다 ([개정] B56-3)")
@@ -70,39 +68,10 @@ show("③ 자기 하위 트리는 그대로 들어온다 (하향 재귀는 살�
 # ③ⓒ 스모크 12문항의 경로 판정은 변하지 않는다.
 _b57_smoke = json.loads((ROOT / "tests" / "fixtures" / "queries.json")
                         .read_text(encoding="utf-8"))["queries"]
-with store.muted_material_logs():
-    _b57_paths = {q["id"]: (q["expected_path"], R_answer(q["q"])["path"])
-                  for q in _b57_smoke}
+_b57_paths = {q["id"]: (q["expected_path"], R_answer(q["q"])["path"]) for q in _b57_smoke}
 show("③ⓒ 스모크 12문항 expected_path 변화 0",
      all(w == g for w, g in _b57_paths.values()),
      str([(i, w, g) for i, (w, g) in _b57_paths.items() if w != g]))
-
-print("\n■ B57 ④ — 빌드가 자기 소요를 남긴다 ([정정] 44)")
-
-_b57_bm = store.read(pipeline_mod.BUILD_METRICS, [])
-show("④ⓐ build_metrics.json에 한 줄씩 쌓인다 (로그이지 큐가 아니다 · 최근 50)",
-     isinstance(_b57_bm, list) and _b57_bm and len(_b57_bm) <= 50
-     and {"at", "doc_id", "seconds", "bytes_by_layer"} <= set(_b57_bm[-1]),
-     f"{len(_b57_bm)}줄 · {_b57_bm[-1]['doc_id']} {_b57_bm[-1]['seconds']}s")
-# ④ⓑ 계기판이 **빌드가 남긴 것**을 읽는다 — `save()` 시간이 아니다.
-_b57_gz = gauges()
-_b57_st = _b57_gz["8_build_seconds"]
-show("④ⓑ 계기판 8이 build_metrics를 출처로 밝힌다 (save() 시간이 아니다)",
-     all("build_metrics" in str(v.get("source", "")) for v in _b57_st.values()),
-     str({k: str(v.get("source"))[:26] for k, v in _b57_st.items()}))
-# **값이 빌드가 잰 것과 같다** — 계기판이 제 수치를 만들지 않는다.
-_b57_secs = {h["doc_id"]: h["seconds"] for h in _b57_bm}
-show("④ⓑ 계기판 8의 값이 빌드가 기록한 소요와 같다 (save() 시간이 아니다)",
-     all(v["s"] in _b57_secs.values() for v in _b57_st.values()),
-     f"계기판 {[v['s'] for v in _b57_st.values()]} · 기록 {sorted(set(_b57_secs.values()))}")
-# ④ⓒ **계기판이 빌드를 다시 돌리지 않는다** — 측정이 제 수치를 만들면 안 된다.
-_b57_n0 = len(store.read(pipeline_mod.BUILD_METRICS, []))
-gauges()
-show("④ⓒ 계기판 호출이 빌드를 다시 돌리지 않는다 (기록이 안 는다)",
-     len(store.read(pipeline_mod.BUILD_METRICS, [])) == _b57_n0,
-     f"{_b57_n0} → {len(store.read(pipeline_mod.BUILD_METRICS, []))}")
-show("④ 계기판에서 build_begin/build_end 호출이 사라졌다",
-     "g.build_begin()" not in (ROOT / "cli" / "platform.py").read_text(encoding="utf-8"))
 
 print("\n■ B57 ⑤ — F1 뒷정리 ([정정] 45)")
 

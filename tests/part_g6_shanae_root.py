@@ -207,7 +207,6 @@ def pipeline(r):
                             "--allow-mock")
     _, q = r.py(QUERIES)
     r.run("export", "html")
-    r.run("golden", "init")
     _, v = r.py(VIEWER)
     rc_doc, doc_out = subprocess.run(
         [sys.executable, str(r.code / "doctor.py"), "--quick"], cwd=str(r.code), env=r.env,

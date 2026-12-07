@@ -140,10 +140,8 @@ show("B4 층 닫힌 목록 밖 카테고리는 invalid_category 큐 + 노드 미
 
 core_src = "\n".join(_p.read_text(encoding="utf-8")
                       for _p in sorted((ROOT / "core" / "build").glob("*.py")))
-from cli.platform import QUEUE_KINDS                          # noqa: E402
-show("B5 invalid_role enqueue가 코드에서 사라진다 — 결함 로그만 (D-30 · 닫힌 20종)",
-     'enqueue("invalid_role"' not in core_src and "invalid_role" not in QUEUE_KINDS
-     and "invalid_role" in core_src,
+show("B5 invalid_role enqueue가 코드에서 사라진다 — 결함 로그만 (D-30)",
+     'enqueue("invalid_role"' not in core_src and "invalid_role" in core_src,
      "결함 로그는 남아 있어야 한다")
 
 fresh()

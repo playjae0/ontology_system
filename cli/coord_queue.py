@@ -1,19 +1,17 @@
 # -*- coding: utf-8 -*-
-"""칸 0.3 — **좌표 어긋남 큐 화면 · 쌍 확인** — `coord_mismatch`를 쌍 단위로 보이고 쌍 단위로 확인한다 (B105 ④).
+"""칸 0.3 — **좌표 쌍 확인 · 다음 줄** — `coord_mismatch`를 쌍 단위로 확인한다 (B105 ④).
 
-    python run.py platform queue coord_mismatch                         쌍 묶음(행 수 · 문서 · 예시 위치 · 확인 여부)
     python run.py ops coord-ack   all "<상위>" "<하위>" --actor <이름> [--reason "<메모>"]
     python run.py ops coord-unack all "<상위>" "<하위>" --actor <이름>          (확인 취소 — 다시 보인다)
 
-큐 항목은 지금처럼 **행마다 하나**다(저장 모양 불변) — 묶는 것은 화면이고, 열쇠는 payload의 쌍
-(`parser.coord_pairs.pair_of` — 확인 기록과 같은 열쇠). 확인은 ②등록 `registry/coord_acks.json`에 남고
-(`core/state/coord_acks`) 그 쌍은 화면 수에서 빠진다(목록에는 「확인됨」으로 남는다). 「골격 수정」은 명령이
-아니라 다음 줄 안내다(seed · `bootstrap` · 재인입 — 골격의 부모·이름 변경은 재구축).
+큐 항목은 **행마다 하나**다(저장 모양 불변) — 열쇠는 payload의 쌍(`parser.coord_pairs.pair_of` — 확인 기록과 같은 열쇠) ·
+확인은 ②등록 `registry/coord_acks.json`에 남는다(`core/state/coord_acks`) · 「골격 수정」은 명령이 아니라 다음 줄 안내다
+(seed · `bootstrap` · 재인입 — 골격의 부모·이름 변경은 재구축).
 """
 from __future__ import annotations
 
 from core import paths
-from core.state import coord_acks as CA, store
+from core.state import coord_acks as CA
 from parser import coord_pairs as CP
 
 
@@ -28,7 +26,7 @@ ROW, DOC = "행", "문서 좌표"
 def next_lines(kinds, doc=None, dt=None):
     """좌표 쌍 **다음 줄 한 자리**(B154 ① — 판정 전 쌍 화면 · 큐 화면이 같이 부른다) — 쌍의 상위가 어디서 왔나(`ROW` · `DOC`)로
     고른다(문서 형태 · doc_type으로 가르지 않는다) · 섞이면 종류마다 한 줄 · `doc` · `dt`가 있으면 그대로 쳐서 도는 꼴로 채운다."""
-    ack = "이대로 두려면 그대로 연결(python run.py platform queue coord_mismatch)"
+    ack = '이대로 두려면 그대로 연결(python run.py ops coord-ack all "<상위>" "<하위>" --actor <이름>)'
     out = []
     if ROW in kinds:
         out.append(f"▶ 다음 줄(행의 상위) — 열이 뒤바뀌었으면 재등록(python -m cli.register generate {dt or '<dt>'} <층> <표본> "
@@ -39,66 +37,6 @@ def next_lines(kinds, doc=None, dt=None):
                    f"{doc or '<문서>'} --doc-type {dt or '<dt>'} --coord <상위 공정>) · 표기가 다른 이름이면 골격 ALIASES + "
                    "python run.py bootstrap · " + ack)
     return out
-
-
-def groups():
-    """`[((종류, 쌍), {rows, docs, locs, open, done, rec})]` — 열린 행이 많은 쌍부터 · 확인된 쌍은 뒤."""
-    acks = CA.acked()
-    out = {}
-    for x in store.read(store.QUEUE, []):
-        if x.get("kind") != CA.KIND:
-            continue
-        k = CP.pair_of(x.get("payload"))
-        e = out.setdefault(k, {"rows": 0, "docs": [], "locs": [], "open": 0, "done": 0, "other": 0,
-                               "doc_upper": 0, "rec": acks.get(CA.key(*k))})
-        e["rows"] += 1
-        e["doc_upper"] += 1 if (x.get("payload") or {}).get("upper") == CP.DOC_GROUP else 0
-        if x.get("doc_id") and x["doc_id"] not in e["docs"]:
-            e["docs"].append(x["doc_id"])
-        loc = str((x.get("payload") or {}).get("provenance") or "").split("#", 1)[-1]
-        if loc and len(e["locs"]) < CP.LOCS:
-            e["locs"].append(loc)
-        dec = (x.get("resolution") or {}).get("decision")
-        if dec is None:
-            e["open"] += 1
-        elif dec == CA.DECISION:
-            e["done"] += 1
-        else:
-            e["other"] += 1
-    return sorted(out.items(), key=lambda kv: (kv[1]["open"] == 0, -kv[1]["open"], -kv[1]["rows"],
-                                               kv[0][0], str(kv[0][1])))
-
-
-def show():
-    """`platform queue coord_mismatch`의 본문 — 쌍 묶음 · 확인 여부 · 다음 줄."""
-    gs = groups()
-    live = [(k, e) for k, e in gs if e["open"]]
-    done = [(k, e) for k, e in gs if not e["open"] and e["rec"]]
-    print(f"\n[{CA.KIND}] 공정 짝 묶음 — 어긋남 {len(live):,}짝({sum(e['open'] for _k, e in live):,}행) · "
-          f"그대로 연결한 짝 {len(done):,}({sum(e['done'] for _k, e in done):,}행) · 큐 항목 {sum(e['rows'] for _k, e in gs):,}")
-    for (kind, pair), e in gs:
-        # 문서 좌표를 상위로 삼은 행(B106 ⑤)은 그 말로 — 섞였으면 둘 다
-        what = (CP.describe(CP.DOC_GROUP, pair) if kind == CP.GROUP and e["doc_upper"] == e["rows"]
-                else (f"상위·문서 좌표 '{pair[0]}' ↛ 하위 '{pair[1]}'" if kind == CP.GROUP and e["doc_upper"]
-                      else CP.describe(kind, pair)))
-        if e["rec"]:
-            r = e["rec"]
-            state = f"확인됨({r['actor']} · {r['at']}" + (f" · {r['note']}" if r.get("note") else "") + ")"
-        else:
-            state = "확인 안 함" if e["open"] else "종결"
-        print(f"  · [{kind}] {what} · {e['rows']:,}행 · 문서 {', '.join(e['docs'][:5])}"
-              f"{' 외' if len(e['docs']) > 5 else ''} · 예 {', '.join(e['locs'])} · {state}"
-              + (f" · 열린 행 {e['open']:,}" if e["open"] and e["rec"] else ""))
-        if e["open"]:
-            print("     ▶ 이대로 둔다(확인함): " + _cmd("coord-ack", kind, pair, ' [--reason "<메모>"]'))
-        elif e["rec"]:
-            print(f"     ▶ 확인 취소: {_cmd('coord-unack', kind, pair)}")
-    kinds = {k for (kind, _p), e in live for k in ((DOC,) if kind == CP.GROUP and e["doc_upper"] == e["rows"]
-                                                   else (ROW, DOC) if kind == CP.GROUP and e["doc_upper"] else (ROW,))}
-    docs = sorted({d for (kind, _p), e in live if kind == CP.GROUP and e["doc_upper"] for d in e["docs"]})
-    reg = store.read(store.DOC_REGISTRY, {}).get(docs[0]) or {} if len(docs) == 1 else {}
-    for ln in next_lines(kinds, paths.from_home(reg["source_path"]) if reg.get("source_path") else None, reg.get("doc_type")):
-        print(f"  {ln}")
 
 
 def run_ops(a):

@@ -72,9 +72,10 @@ try:
     show("② 승인자·등록 시점을 함께 말한다 (누가 언제 등록한 것이 비었나)",
          "홍길동" in _rc70 and "2026-09-15" in _rc70)
     _b70 = _io.StringIO()
+    from cli.register.confirm import cmd_doctypes as _CD70         # doc_type 등록부 화면(`register list` · B235)
     with _ctx.redirect_stdout(_b70):
-        PF.cmd_doctypes()
-    show("② platform doctypes가 실물 유무를 표시한다 (✗가 화면에 뜬다)",
+        _CD70()
+    show("② register list가 실물 유무를 표시한다 (✗가 화면에 뜬다)",
          "adapter ✗" in _b70.getvalue() and "실물 없는 등록" in _b70.getvalue(),
          [l.strip() for l in _b70.getvalue().splitlines() if "b70x" in l][:1])
 finally:

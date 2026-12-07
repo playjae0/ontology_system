@@ -138,11 +138,10 @@ show("구축 `python run.py build <parsed.json …>` (§7.1)",
          str(ROOT / "tests/fixtures/parsed/CP01.json")).returncode == 0)
 show("추출 `python -m cli.extract <parsed.json>` (§7.1)",
      _rc("-m", "cli.extract", str(ROOT / "tests/fixtures/parsed/PPT01.json")).returncode == 0)
-show("지문 스캔 `python -m cli.scan <문서>` (§7.1)",
-     _rc("-m", "cli.scan", str(ROOT / "tests/fixtures/raw/CP01.xlsx")).returncode == 0)
-show("플랫폼 관측 `python -m cli.platform ops` · `doctypes` (§7.1)",
-     _rc("-m", "cli.platform", "ops").returncode == 0
-     and _rc("-m", "cli.platform", "doctypes").returncode == 0)
+show("등록부 조회 `python -m cli.register list` (§7.1 — 플랫폼 창구 은퇴 B235)",
+     _rc("-m", "cli.register", "list").returncode == 0)
+show("은퇴한 진입점 `cli.platform` · `cli.golden`은 모듈이 없다 (§7.1 · B235)",
+     _rc("-m", "cli.platform", "ops").returncode != 0 and _rc("-m", "cli.golden", "score").returncode != 0)
 show("I축 전 연산에 --actor 필수 (§7.1 · 문서 4 §4.7-4)",
      _rc("-m", "cli.ops", "rename", "--layer", "process", "--node", "x",
          "--canonical", "y").returncode != 0)

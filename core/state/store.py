@@ -46,8 +46,7 @@ DATA = paths.data()             # 자리는 core/paths.py가 안다 (B78 1a)
 # (사전·청크·큐·문서 대장·골격 스냅샷·층 등록부·`<층>/graph.json` — 허브 확정 · 표기 대장 B179 ②),
 # 로그·체크포인트·장부는 `work/`다 — 그래서 백업 순위와 `init --fresh`의 범위가
 # 파일 이름이 아니라 **폴더**로 갈린다.
-WORK_FILES = ("gate_rejects.json", "build_metrics.json", "golden_log.json",
-              "defects.log", "link_miss.log", "chunk_truncated.log")
+WORK_FILES = ("gate_rejects.json", "defects.log", "link_miss.log", "chunk_truncated.log")
 
 # data/ 파일 이름 (증분0 §6-7 파일 트리 증분)
 CHUNKS = "chunks.json"
@@ -254,30 +253,8 @@ def append_line(name: str, line: str):
         f.write(line.rstrip("\n") + "\n")
 
 
-@contextlib.contextmanager
-def muted_material_logs():
-    """**측정 중에는 재료 로그 적재를 끈다** (문서 5 §5.5 규율 4).
-
-    측정이 `link_miss`·`chunk_truncated`를 오염시키면 **다음 측정이 제 흔적을 센다**.
-    계기판과 골든셋 채점이 같은 문항으로 `answer()`를 도는 이상 스위치도 하나여야
-    한다 — 두 벌로 두면 한쪽만 고쳐지는 날이 오고, 그날 수치는 조용히 부푼다.
-
-    **끄는 것은 재료 로그뿐이다.** `defects.log`까지 죽이면 측정 중 발생한 결함이
-    조용히 사라져, G5(아무것도 조용히 버리지 않는다)를 측정이 우회하게 된다.
-    """
-    mute = {LINK_MISS, CHUNK_TRUNCATED}
-    global append_line
-    orig = append_line
-    append_line = (lambda name, line, _o=orig:
-                   None if name in mute else _o(name, line))
-    try:
-        yield
-    finally:
-        append_line = orig
-
-
 def append_defect(line: str):
-    """결함 로그 — 처리 대상이 아니라 관측 신호다(계기판 재료)."""
+    """결함 로그 — 처리 대상이 아니라 관측 신호다."""
     append_line(DEFECTS, line)
 
 

@@ -160,12 +160,6 @@ _RT73.retry_orphans()
 _it73c = [x for x in store.read(store.QUEUE, []) if x["kind"] == "orphan_anchor"]
 show("② 상한을 넘으면 더 돌지 않는다 (사람 판정 대기)",
      _it73c[0].get("attempts") == _RT73.ATTEMPT_MAX)
-_qb73 = _io.StringIO()
-with _ctx.redirect_stdout(_qb73):
-    PF.cmd_queue("orphan_anchor")
-show("② 화면이 이력을 말한다 (몇 회 돌았고 끝났는지)",
-     "회 재시도" in _qb73.getvalue() and "사람 판정 대기" in _qb73.getvalue(),
-     [l.strip() for l in _qb73.getvalue().splitlines() if "재시도" in l][:1])
 # ── B77 ③ 상태 거부는 **근거 자리**를 말한다 · 등록 넷의 역방향 ──────────
 # B61 계약에 ④근거가 붙었다: 「무엇을 보고 그렇게 판정했나」. 사내 실측에서
 # `--revise`가 「등록돼 있지 않다」만 말해, 사람이 `review/`·`data/`를 옮기고도
@@ -179,9 +173,10 @@ _orp77.mkdir(parents=True, exist_ok=True)
     json.dumps({"doc_type": "옮기다빠진ZZ", "approved_by": "시험자"},
                ensure_ascii=False), encoding="utf-8")
 _b77 = _io.StringIO()
+from cli.register.confirm import cmd_doctypes as _CD77            # noqa: E402 — doc_type 등록부 화면(`register list` · B235)
 try:
     with _ctx.redirect_stdout(_b77):
-        PF.cmd_doctypes()
+        _CD77()
 finally:
     shutil.rmtree(_orp77, ignore_errors=True)
 show("③ 승인 산출만 있고 등록부에 없는 이름을 화면이 낸다 (역방향 대조)",

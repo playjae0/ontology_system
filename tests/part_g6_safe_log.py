@@ -163,10 +163,10 @@ _c3, _o3 = _run("generate", "b99gen", "quality", str(RAW / "TOC01.xlsx"), "--all
 _t3 = _screen_in_log(_o3, "register")
 _ilog = Path(sorted(glob.glob(str(_logs / "ingest-file_*.log")))[-1]).read_text(encoding="utf-8")
 _ENTRY = [(None, ["show", "knobs"], "show"), ("cli.export", [], "export"),
-          ("cli.extract", [], "extract"), ("cli.golden", [], "golden"),
+          ("cli.extract", [], "extract"),
           ("cli.ingest", [], "ingest-dir"), ("cli.llmcheck", [], "llm-check"),
-          ("cli.ops", [], "ops"), ("cli.parse", [], "parse"), ("cli.platform", [], "platform"),
-          ("cli.query", [], "query"), ("cli.scan", [], "scan"), ("cli.show", [], "show"),
+          ("cli.ops", [], "ops"), ("cli.parse", [], "parse"),
+          ("cli.query", [], "query"), ("cli.show", [], "show"),
           ("cli.skeleton", [], "skeleton-confirm"), ("cli.register", [], "register")]
 _miss_e = []
 for mod, argv, name in _ENTRY:

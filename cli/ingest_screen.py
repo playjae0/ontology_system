@@ -1,12 +1,6 @@
 # -*- coding: utf-8 -*-
-"""칸 3.1 — 인입 **화면**: 값 줄 · 진행 줄 · 단계 예고 · 실패 블록 (B81 ①③④).
-
-`cli/ingest.py`에서 떼어냈다(B82 — 855행). 가르는 선은 **흐름과 화면**이다:
-저쪽은 「무엇을 어떤 순서로 부르나」이고 여기는 「그 결과를 사람에게 어떻게 보이나」다.
-바뀌는 이유가 다르다 — 앞은 파이프라인이, 뒤는 사람이 읽는 방식이 바꾼다.
-
-**화면은 대장의 투영이다**(B81 ①) — 값 줄의 재료는 판정 대장 행이고 여기서 새로
-계산하지 않는다. 색은 값의 결과에만 붙는다(B176)(`cli/_screen.py`).
+"""칸 3.1 — 인입 **화면**: 값 줄 · 진행 줄 · 단계 예고 · 실패 블록 · 보류 다음 줄 (B81 ①③④ — `cli/ingest.py`는 흐름 · 여기는 화면).
+**화면은 대장의 투영이다**(B81 ①) — 값 줄의 재료는 판정 대장 행이고 여기서 새로 계산하지 않는다 · 색은 값의 결과에만(B176 · `cli/_screen.py`).
 """
 from __future__ import annotations
 
@@ -29,12 +23,8 @@ HELD_TAG = "P51"                               # 인입 보류 — 중복·미�
 
 
 def fail_rows(failures):
-    """`ParseResult.failures` → 화면 줄의 재료 `[{tag, kind, reason}]`.
-
-    **결함 전건을 편다** — validator는 `detail.defects`에 여러 건을 담는다. 한 줄로
-    합쳐 300자에서 자르면 두 번째 결함이 화면에서 사라지고, 사람은 하나를 고친 뒤
-    같은 명령을 다시 쳐서 다음 것을 만난다(골격 ②와 같은 병).
-    """
+    """`ParseResult.failures` → 화면 줄의 재료 `[{tag, kind, reason}]` — **결함 전건을 편다**(validator의 `detail.defects`
+    여럿을 한 줄로 합쳐 자르면 둘째 결함이 화면에서 사라진다)."""
     rows = []
     for f in failures or []:
         tag = FAIL_TAGS.get(f.get("kind"), "P01")
@@ -71,13 +61,28 @@ def fail_block(doc, doc_id, rows, *, doc_type=None, queued=0):
     return "\n".join(out)
 
 
-def _orphan_next(doc_id):
-    """`orphan_anchor`가 있으면 **다음 줄**을 큐 줄 옆에 붙인다 (B72 ③).
+def orphan_next_lines(item, layer=None):
+    """`orphan_anchor`의 **다음 줄** — 골격 표기를 잇는 세 줄(B72 ③ · B61 계약 — 그대로 칠 수 있게 인입 기록의 실경로 · doc_type).
+    보류이지 드랍이 아니다 — 다음 줄은 `init --fresh`가 아니라 `bootstrap` · 좌표 태깅 LLM 후보는 사람 재료로만 붙인다."""
+    pl = item.get("payload") or {}
+    surface, lay, cand = pl.get("surface") or pl.get("key") or "<표기>", layer or pl.get("layer") or "<층>", pl.get("llm_candidate")
+    reg = store.read(store.DOC_REGISTRY, {}).get(item.get("doc_id") or "") or {}
+    doc = paths.from_home(reg["source_path"]) if reg.get("source_path") else f"<{item.get('doc_id') or '문서'}>"
+    dt = reg.get("doc_type") or "<dt>"
+    if pl.get("candidates"):            # 표기 모호(B104 ①) — 별칭을 더해도 풀리지 않는다: 범위를 주면 그 안에서 하나로 풀린다
+        return "\n".join([f"     ▶ 다음 줄 — 표기 모호: '{surface}'를 골격 노드 여럿({' · '.join(pl['candidates'])})이 "
+                          "나눠 갖는다 · 문서 좌표를 주면 그 범위 안에서 하나로 풀린다:",
+                          f"        python run.py ingest-file {doc} --doc-type {dt} --coord <그 공정>",
+                          "        (또는 문서의 표기를 골격 canonical로 — 별칭을 더해도 풀리지 않는다)"])
+    return "\n".join([f"     ▶ 다음 줄 — 골격 표기를 잇는다" + (f" (LLM 후보: {cand} — 사람이 판단한다)" if cand else "") + ":",
+                      f"        {paths.layers(lay, 'skeleton.json')}  ALIASES[\"<골격 canonical>\"]에 \"{surface}\" 추가",
+                      "        python run.py bootstrap                 ← 그래프·사전을 지우지 않는다 · alias만 붙는다",
+                      f"        python run.py ingest-file {doc} --doc-type {dt}   ← 재인입이 보류분을 붙인다",
+                      "        (골격에 없는 공정이면 seed에 노드를 더한다 — 골격 팩 · 사람 판단)"])
 
-    화면은 한 벌이다 — 문면의 자리는 `cli/platform.py::orphan_next_lines` 하나이고
-    `platform queue orphan_anchor`가 같은 것을 낸다.
-    """
-    from cli.platform import orphan_next_lines
+
+def _orphan_next(doc_id):
+    """`orphan_anchor`가 있으면 **다음 줄**을 큐 줄 옆에 붙인다 (B72 ③ — 문면의 자리는 `orphan_next_lines` 하나)."""
     items = [x for x in store.read(store.QUEUE, [])
              if x.get("kind") == "orphan_anchor"
              and (doc_id is None or x.get("doc_id") == doc_id)]
