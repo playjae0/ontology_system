@@ -214,6 +214,19 @@ def _roles_of_copy(hint):
     return {fr: [{**x, "role": old.get(x.get("role"), x.get("role"))} for x in rows] for fr, rows in hint.items()}
 
 
+def _tree_answer(rows, tree):
+    """같은 나무를 새 길(B236 — 산문 구조 `sheet_tree`)의 mock 답으로 — 행은 글을 차례로 찾고 · 부모는 앞의 얕은 단 · 잎 제목에서 청크가
+    시작한다(옛 사본은 이 파일을 읽지 않는다 — 두 사본이 같은 구조를 보게)."""
+    found, last, heads = {}, 0, []
+    for i, x in enumerate(tree):
+        r = next(n for n, t in enumerate(rows, 1) if n > last and t == x["text"])
+        last = found[i] = r
+        heads.append({"row": r, "parent": next((found[j] for j in range(i - 1, -1, -1) if tree[j]["depth"] < x["depth"]), None),
+                      "role": x["role"] if x.get("role") in ("대상", "묶음") else "설명", "name": x.get("name"),
+                      "cut": i + 1 == len(tree) or tree[i + 1]["depth"] <= x["depth"], "why": "네 벌"})
+    return {"head": None, "ignore": [], "headings": heads, "hint_status": [], "unsure": []}
+
+
 def _value(word, cat, text):
     """값(B120 ① — 지시문 「그 항목에 건 값 · 원문 글자 그대로」의 창작 대역): 사양 말 뒤의 「숫자+단위」 · 없으면 키 없음."""
     m = re.search(re.escape(word) + r"\S*\s*(\d[\d.,]*\s*[A-Za-z%]+)", text or "") if cat == "Property" else None
@@ -252,6 +265,8 @@ def _prose(quiet):
         if did in PROSE_STRUCTURE:
             (fixtures.EXTRACT_HINTS / f"{did}@structure.json").write_text(
                 json.dumps(_roles_of_copy(PROSE_STRUCTURE[did]), ensure_ascii=False), encoding="utf-8")
+            (fixtures.EXTRACT_HINTS / f"{did}@sheet_tree.json").write_text(json.dumps(
+                {f: _tree_answer(sheets[f], t) for f, t in PROSE_STRUCTURE[did].items()}, ensure_ascii=False), encoding="utf-8")
         env = pipeline.parse(BX, did, str(path), sheet_roles=roles, closed_list=[], **_structure_kw()).envelope
         hints = {}
         for c in env.get("chunks") or []:

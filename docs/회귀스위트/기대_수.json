@@ -3,75 +3,75 @@
  "suites": {
   "test_g1_g2": {
    "n": 86,
-   "secs": 5
+   "secs": 4
   },
   "test_places": {
    "n": 32,
-   "secs": 10
+   "secs": 9
   },
   "test_g3": {
    "n": 77,
-   "secs": 1
+   "secs": 2
   },
   "test_query": {
    "n": 101,
-   "secs": 14
+   "secs": 17
   },
   "test_ops": {
    "n": 62,
-   "secs": 4
+   "secs": 6
   },
   "test_intake": {
    "n": 100,
-   "secs": 18
+   "secs": 20
   },
   "test_ingest_view": {
    "n": 80,
-   "secs": 35
+   "secs": 36
   },
   "test_coord": {
    "n": 101,
-   "secs": 14
+   "secs": 15
   },
   "test_catalog": {
    "n": 104,
-   "secs": 28
+   "secs": 31
   },
   "test_safety": {
    "n": 36,
-   "secs": 56
+   "secs": 63
   },
   "test_judge": {
    "n": 111,
-   "secs": 23
+   "secs": 26
   },
   "test_build": {
    "n": 84,
-   "secs": 24
+   "secs": 29
   },
   "test_rebuild": {
    "n": 52,
-   "secs": 23
+   "secs": 24
   },
   "test_g6_rehearsal": {
    "n": 18,
-   "secs": 6
+   "secs": 7
   },
   "test_structure": {
-   "n": 195,
-   "secs": 49
+   "n": 120,
+   "secs": 47
   },
   "test_g6_capture": {
    "n": 12,
-   "secs": 24
+   "secs": 26
   },
   "test_g6_close": {
    "n": 41,
-   "secs": 40
+   "secs": 41
   },
   "test_contract": {
    "n": 70,
-   "secs": 14
+   "secs": 15
   },
   "test_p1_core6": {
    "n": 44,
@@ -91,23 +91,23 @@
   },
   "test_p1_media": {
    "n": 23,
-   "secs": 7
+   "secs": 5
   },
   "test_p2": {
    "n": 69,
-   "secs": 4
+   "secs": 6
   },
   "test_p3_register": {
    "n": 113,
-   "secs": 30
+   "secs": 32
   },
   "test_p3_prompt": {
    "n": 60,
-   "secs": 1
+   "secs": 2
   },
   "test_p3_gate": {
    "n": 79,
-   "secs": 4
+   "secs": 5
   },
   "test_p3_view": {
    "n": 32,
@@ -115,11 +115,11 @@
   },
   "test_p3_recover": {
    "n": 38,
-   "secs": 1
+   "secs": 2
   },
   "test_p3_screen": {
    "n": 52,
-   "secs": 8
+   "secs": 7
   },
   "test_p3_ledger": {
    "n": 46,
@@ -127,11 +127,11 @@
   },
   "test_p3_flow": {
    "n": 69,
-   "secs": 11
+   "secs": 12
   },
   "test_2a_gateway": {
    "n": 78,
-   "secs": 10
+   "secs": 11
   },
   "test_viewer": {
    "n": 62,
@@ -1546,6 +1546,14 @@
    "from": 43,
    "to": 42,
    "why": "명령 넷 은퇴(B235) — 명령 자체를 재던 어서션 지움"
+  },
+  {
+   "at": "2026-12-07",
+   "head": "5c03ab7",
+   "suite": "test_structure",
+   "from": 195,
+   "to": 120,
+   "why": "B236 옛 길(문서 사다리 · 시트 확인 · 목차 초안 · 비교 명령)을 재던 조각 셋을 지웠다(part_g6_split · toc_cases · struct_path) · 사다리 조각은 읽기 재료만 남김 · 새 길 조각은 B236 완료판정으로 다시 씀"
   }
  ]
 }
