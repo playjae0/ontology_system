@@ -699,3 +699,28 @@ test_g6의 «유일 일치여도 자동 라우팅하지 않는다(P7)» 어서�
 
 **허브가 정할 것**: A · B · C 중 하나 · B면 네 벌 C 기준을 어떻게 바꿀지 · 요약 ↔ 맞춤표 결함을 어느 회차에 고칠지.
 - **해소**(B228 — 사용자 확정 2026-12-04 · hub_220): **A**(덱 「공정 없음」 조각만 비움 · 사람이 준 `--coord`는 물려받음) — D-312 ① 확정 · 요약 ↔ 맞춤표 어긋남은 B228 ⓪이 재었다(23).
+
+### 24. B229 ① 은퇴 명령 넷 중 셋 반 — 아직 부르는 곳이 있다 · 문서 1 P-4 (B229 · D-314)
+
+**① 근거 원문**
+- 요청문 B229 ①: 「`golden` · `gauges` · `platform`(`platform migrate` 포함) · `scan` 명령과 `ingest`(구 이름)를 … 뺀다」 · 「밖에서 부르는 것이 표에 있으면 지우지 않고 남김」 · 원칙 「대체됐다고 본 것이 아직 일하고 있으면 지우지 않고 「남김 — 까닭」」 · 「고쳐도 되는 자리」 밖 변경은 FAIL.
+- 문서 1 P-4: 「플랫폼 화면 목록에서 계기판과 Q7류 집계 대시보드를 빼지 않는다」 · P-3: 「큐는 … kind별 조회 … API 형태로 노출 가능해야 한다」.
+- 부르는 곳(고쳐도 되는 자리 밖): `platform queue` — 런북 단계 4(`tools/runbook_check.py`가 잰다) · `cli/coord_queue.py` · `cli/report_cause.py` · `core/state/coord_acks.py` · `core/state/knobs.py`의 다음 줄 · `platform registry` — `cli/skeleton.py` · `platform doctypes|ops` — 가이드 2B 다섯 줄 · `golden score` — `core/state/knobs.py` 손잡이 셋의 「보는 자리」 · `scan` — `cli/ingest_select.py` 인입 미선택 사유 「상세: python run.py scan <문서>」 · 가이드 `scan --form`(형태 판정표 — 다른 화면 없음) · `gauges` — `cli/doctor_view.py` 다음 줄.
+- 지운 것: `ingest`(구 이름) · `platform migrate` · `platform build|query|graph|extract|accuracy` — 부르는 곳 0.
+
+**② 선택지**
+- **가** 남김 확정 — `golden` · `scan` · `gauges` · `platform`(queue · doctypes · registry · ops · gauges · dashboard)은 산다 · 명세는 그대로.
+- **나** 다음 회차에 자리를 넓혀 은퇴 — 부르는 자리(위 목록 · 코드 일곱 파일의 다음 줄 문면 · 런북 · `runbook_check`)를 그 회차 「고쳐도 되는 자리」에 넣고 다음 줄을 다른 화면으로 돌린다(큐는 `show queue` 신설 등) · `gauges` · `dashboard`는 문서 1 P-4 개정이 먼저(허브).
+- **다** `golden` · `scan`만 다음 회차에 은퇴(손잡이 화면 셋 · 인입 미선택 사유 한 줄을 고칠 자리로) · `platform` · `gauges`는 남김.
+
+**③ 귀결**
+- **가**: 코드 0 · 화면 다음 줄이 그대로 칠 수 있다.
+- **나**: 순감이 커지나(`cli/platform.py` 약 400행 · `cli/golden.py` 354 · `cli/scan.py` 명령 몫 약 130) 큐를 보는 화면을 새로 세워야 한다 — 새 명령 · 런북 개정 · 문서 1 개정.
+- **다**: `golden.py` 명령 몫 · `scan.py` 명령 몫이 빠진다 — `gauges`가 `golden.load` · `GOLDEN`을 쓰므로 그 둘은 계기판 옆으로 옮긴다.
+
+**허브가 정할 것**: 가 · 나 · 다 가운데 하나와 그 회차.
+
+**허브 처분(2026-12-07 · hub_226)**: **나** — 사용자 「golden · scan 안 쓴다」 · 「queue · gauges 쓴 적 없다」. 은퇴 회차를 따로 낸다(해석 R1 뒤 · 엑셀 갈아타기와 묶을 수 있음): 부르는 곳을 import만이 아니라 **화면 다음 줄 · 런북 · 가이드 · `runbook_check`까지** 대조해 그 회차 「고쳐도 되는 자리」에 넣는다 · `scan`의 함수 넷(인입이 씀)은 남김 · `platform registry` · `doctypes` · `ops`는 다음 줄이 가리키는 자리를 그 회차에서 다시 잰다 · 문서 1 P-4 개정은 허브 몫. 이 항목은 그 회차 마감 때 archive로.
+
+**회차(2026-12-07 · hub_228)**: 사용자 「platform 자체를 아예 안 쓴다(플랫폼은 별도 레포)」 · 「golden · gauges 지우자」 → **B235**(`platform` · `golden` · `gauges` 명령 통째 · `scan` 명령 몫 · 읽는 곳이 계기판뿐인 쓰기 · 문서 5 §5.5 은퇴) — B234 다음 같은 세션.
+- **해소**(B235 — 처분 「나」 이행 · `platform` · `golden` · `gauges` · `scan` 명령 은퇴 · 화면 다음 줄 0 · 문서 1 P-3 · P-4는 허브 몫 `docs/안건/B235_명세패치_문서1.md`).

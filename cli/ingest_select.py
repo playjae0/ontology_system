@@ -123,7 +123,7 @@ def select(doc, doc_type=None, adapter_paths=None):
     diffs = [f"{x['label']}(누락 {len(x['missing'])}·잉여 {len(x['extra'])})"
              for x in eligible]
     return {**out, "status": "none", "next": _variant_next(p, eligible),
-            "reason": f"지문 일치 0건 — {' · '.join(diffs)}"}
+            "reason": f"지문 일치 0건 — {' · '.join(diffs)}. 다음: --doc-type <dt> 또는 아래 변형 등록 줄"}
 
 
 def _variant_of(adapter):

@@ -719,14 +719,14 @@ from parser.adapters import basic_docx as BDX, basic_ppt as BPP, basic_prose_xls
 
 def _b185():
     return (PS.coord_cap_now(), (BPP.CONTEXT_CHARS, BPX.CONTEXT_CHARS, BDX.CONTEXT_CHARS), PPF.SPARSE_EMPTY_RATIO,
-            gateway.config().get("embed_batch"), RND.MAX_EDGE, CPT._size()[0], QY.COLLECT_LIMIT)
+            gateway.config().get("embed_batch"), RND.MAX_EDGE, CPT._size()[0])
 
 
 _P.knobs().unlink(missing_ok=True)
 KN.apply()
 _d185 = _b185()
-_P.knobs().write_text(json.dumps({"coord_tag_cap": 7, "image_context_chars": 42, "profile_sparse_empty_ratio": 0.3,
-                                  "collect_limit": 5}), encoding="utf-8")
+_P.knobs().write_text(json.dumps({"coord_tag_cap": 7, "image_context_chars": 42, "profile_sparse_empty_ratio": 0.3}),
+                     encoding="utf-8")
 os.environ.update(EMBED_BATCH="5", IMAGE_MAX_EDGE="777")
 KN.apply()
 _v185 = _b185()
@@ -735,9 +735,9 @@ for _k in ("EMBED_BATCH", "IMAGE_MAX_EDGE"):
     os.environ.pop(_k, None)
 KN.apply()
 show("B185 ⓐ 새 손잡이 — knobs.json의 값을 쓰는 자리가 읽는다(coord_tag_cap · image_context_chars — 세 어댑터 한 값 · "
-     "profile_sparse_empty_ratio) · llm.json 쪽(EMBED_BATCH · IMAGE_MAX_EDGE — 파서 렌더와 core 캡처 같은 값) · 골든셋 k = collect_limit · "
+     "profile_sparse_empty_ratio) · llm.json 쪽(EMBED_BATCH · IMAGE_MAX_EDGE — 파서 렌더와 core 캡처 같은 값) · "
      "적지 않으면 지금 상수",
-     _d185 == (PS.COORD_CAP, (1500,) * 3, 0.7, None, 1600, 1600, QY.COLLECT_LIMIT) and _v185 == (7, (42,) * 3, 0.3, 5, 777, 777, 5)
+     _d185 == (PS.COORD_CAP, (1500,) * 3, 0.7, None, 1600, 1600) and _v185 == (7, (42,) * 3, 0.3, 5, 777, 777)
      and _b185() == _d185,
      f"기본 {_d185} · 적은 값 {_v185}")
 # ────────────────────────────────────────────────────────────── B186 ⓔ 두 끝이 같은 노드인 엣지 — 세우지 않고 관문 거부로 기록(문서 1 J32)
