@@ -193,3 +193,26 @@ def tree_hint(did, sheet, rows, tree):
     d[sheet] = tree_answer(rows, tree)
     p.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
     return p
+
+
+def label_hint(did, path, sheets=None):
+    """원본의 줄 이름표로 산문 구조 mock 답을 짓는다 — 번호 꼴이 선 줄은 맨 위 제목(역할 설명 · 그 줄에서 청크 시작) · 엑셀은 `sheets`의
+    시트(없으면 전부) · Word는 본문 하나(B236 — 판정 없는 표본이 구조 블록을 갖게)."""
+    from core.state import fixtures as _fx
+    from parser.reader import read
+    from parser.struct_rule import labels
+    raw = read(str(path))
+    if str(path).lower().endswith(".docx"):
+        from parser.adapters import basic_docx as BD
+        lines = BD._lines(raw)
+        frames = {BD.FRAME: labels(BD.FRAME, lines, BD._rows(raw, lines), BD._marks(raw), False, BD._mats(raw))}
+    else:
+        from parser.adapters import basic_prose_xlsx as BX
+        frames = {p["name"]: p["labs"] for p in (BX._prep(sh) for sh in raw.get("sheets") or []) if p
+                  and (sheets is None or p["name"] in sheets)}
+    ans = {f: {"head": None, "ignore": [], "hint_status": [], "unsure": [],
+               "headings": [{"row": x["row"], "parent": None, "role": "설명", "name": None, "cut": True, "why": "시험"}
+                            for x in labs if x.get("row") and x.get("sig")]} for f, labs in frames.items()}
+    p = _fx.EXTRACT_HINTS / f"{did}@sheet_tree.json"
+    p.write_text(json.dumps(ans, ensure_ascii=False), encoding="utf-8")
+    return p

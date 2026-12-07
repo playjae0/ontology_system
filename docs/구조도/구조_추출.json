@@ -10,8 +10,8 @@
    ],
    "단계": "인입",
    "주체": "자산",
-   "bytes": 80543,
-   "금지": 84,
+   "bytes": 61928,
+   "금지": 69,
    "표행": 7,
    "조항": [
     "B46",
@@ -99,7 +99,7 @@
    ],
    "단계": "인입",
    "주체": "기계",
-   "bytes": 21573,
+   "bytes": 21440,
    "금지": 26,
    "표행": 22,
    "조항": [
@@ -477,7 +477,7 @@
    ],
    "단계": "저장",
    "주체": "기계",
-   "bytes": 55522,
+   "bytes": 53115,
    "금지": 53,
    "표행": 11,
    "조항": [
@@ -528,8 +528,7 @@
     "registry/schemas/<dt>.json",
     "schemas/blocks.json",
     "tests/fixtures/extract_hints/{doc_id}.json",
-    "work/register/<dt>/",
-    "work/struct_compare/<doc_id>.md"
+    "work/register/<dt>/"
    ],
    "코드": [
     "core/dictionary.py",
@@ -551,7 +550,7 @@
    ],
    "단계": "인입",
    "주체": "LLM",
-   "bytes": 20084,
+   "bytes": 19809,
    "금지": 18,
    "표행": 0,
    "조항": [
