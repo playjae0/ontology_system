@@ -170,14 +170,10 @@ def print_split_notes(report):
         n = structure_mod.counts(st)
         roles = " · ".join(f"{k} {v}" for k, v in n["역할"].items())
         _screen.say(f"   구조 — 시트 {n['시트']} · 제목 {n['제목']}" + (f"({roles})" if roles else "")
-                    + (f" · 사다리 {n['사다리']}" if n.get("사다리") else "")
-                    + (f" · 판단 필요 {n['판단 필요']}" if n.get("판단 필요") else "")
-                    + (f" · 답 빠짐 {n['답 빠짐']}" if n.get("답 빠짐") else "")
                     + f" · LLM 호출 {n['호출']} · 재사용 {n['재사용']}"
-                    + (f" · 버림 {n['버림']}" if n["버림"] else "") + (f" · 실패 {n['실패']}" if n["실패"] else "")
                     + (f" · 사람 고침 {n['고침']}" if n["고침"] else ""), "head")
-        if n.get("옛 목차 판"):                     # 목차 판이 다른 확정 — 그대로 썼다 (B231 ⑧)
-            _screen.say(f"   옛 판 확정 — 그대로 씀 {n['옛 목차 판']}시트(다시 보려면 그 시트에 힌트)", "warn")
+        if n["판정 없음"]:                          # 판정 없음 — 고정 규칙 그대로(LLM 0 · 표시 — B236 ①)
+            _screen.say(f"   판정 없음 {n['판정 없음']}시트 — 고정 규칙 그대로: {' · '.join(st['판정 없음'])}", "warn")
     dk = ((report or {}).get("deck") or {}).get("수")
     if dk:                                          # 덱 구조 끝 줄 (B125 ③)
         _screen.say(f"   덱 구조 — 슬라이드 {dk['슬라이드']} · 제목 초안과 다름 {dk['제목다름']} · 이어짐 {dk['이어짐']} · "
@@ -345,7 +341,7 @@ def run_parse(adapter_path, doc_id, doc, out=None, coord_cap=CAP_DEFAULT,
     돌려주는 것은 `(ParseResult, 쓴 경로 또는 None)`이다.
     """
     coord_cap = coord_cap_now(coord_cap)
-    out = out or str(PARSED_DIR / f"{doc_id}.json")
+    out = str(PARSED_DIR / f"{doc_id}.json") if out is None else out     # `False`면 쓰지 않는다(그 시트만 다시 세우기 — B236)
     # LLM 지점(④·⑦·⑨·⑪)의 실호출 경로는 **주입**한다 — 파서는 core를 import하지
     # 않는다(A1). mock이면 None이 오고 파서가 §7.1 대체를 쓴다.
     _notice, _progress = coord_screen(doc_id)
@@ -361,7 +357,6 @@ def run_parse(adapter_path, doc_id, doc, out=None, coord_cap=CAP_DEFAULT,
         inj["reading"].event = ev
         res = pipeline.parse(load_adapter(adapter_path), doc_id, doc, **inj,
                              structure_fixes=structure_mod.fixes_of(doc_id),     # 사람의 구조 고침 (B119 ③)
-                             structure_confirmed=structure_mod.confirmed_of(doc_id),   # 구조 확인의 확정 시트 (B126 ③)
                              layer=coord_layer(),
                              coord_notice=_notice, coord_cap=coord_cap,
                              progress=_progress, sheet_roles=sheet_roles,
@@ -536,12 +531,12 @@ def main(argv):
     if not argv:
         raise SystemExit(__doc__)                                         # [사용법]
     cmd, rest = argv[0], list(argv[1:])
-    if cmd == "compare":                   # 구조 비교 — 비교용 그림자(B230 · 지금 길에 쓰지 않는다)
-        from cli.structure_compare import main as compare
-        return compare(rest) or 0
     if cmd == "run":                       # 운영 파싱 — mock 관문 대상(B48)
         rest = require_live_or_allow(rest, command="parse run")
-    return {"run": cmd_run, "head": cmd_head, "build": cmd_build}[cmd](rest) or 0
+    fns = {"run": cmd_run, "head": cmd_head, "build": cmd_build}
+    if cmd not in fns:                                                    # 모르는 명령(B236 — `compare`는 지웠다)
+        raise SystemExit(f"[parse] 모르는 명령: {cmd} — 있는 것: {' · '.join(fns)}\n{__doc__}")   # [사용법]
+    return fns[cmd](rest) or 0
 
 
 if __name__ == "__main__":

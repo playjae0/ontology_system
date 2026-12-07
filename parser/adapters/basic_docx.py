@@ -123,7 +123,7 @@ def extract(raw, struct_map_fn=None, structure_fn=None) -> list[dict]:
         rows = _rows(raw, lines)
         labs = struct_rule.labels(FRAME, lines, rows, _marks(raw), False, _mats(raw))
         if structure_fn is not None and callable(getattr(structure_fn, "prepare", None)):
-            structure_fn.prepare({FRAME: labs})             # 문서 사다리 — 본문 하나 (B132 ③ · 엑셀과 같은 길)
+            structure_fn.prepare({FRAME: labs})             # 문서의 이름표 — 본문 하나 (B132 ③ · B236 · 엑셀과 같은 길)
         out = struct_rule.frame_chunks(
             FRAME, lines, rows, _locator, ADAPTER["expects"]["section_sep"],
             {}, structure_fn=structure_fn, marks_fn=lambda: _marks(raw), sheet=False,

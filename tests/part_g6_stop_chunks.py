@@ -51,7 +51,7 @@ for _d, _e in _HINTED.items():
 #: 구축 안) · 층에 무관한 자리라 층은 둘을 나눠 든다 — 층 호환은 층 어휘 정적 점검 + 네 벌이 잰다 (B121 ②ⓒ)
 CASES = {"표 · process": (FX / "raw" / "CP01.xlsx", None, [], None),
          # 기대 변경(B132 — 산문은 시트마다 구조 확인 관문 · 표본은 산문 시트 셋): 선택 · 구조 확인 ×3 · 파싱 · 좌표 · 추출 예고 → 추출 결과에서 q
-         "산문 · quality": (TMP / "B110SQ.xlsx", QDT, ["--sheets", SH, "--coord", "노칭"], "c\n" * 7 + "q\n")}
+         "산문 · quality": (TMP / "B110SQ.xlsx", QDT, ["--sheets", SH, "--coord", "노칭"], "c\n" * 4 + "q\n")}   # 기대 변경(B236 — 판정 없는 시트는 구조 확인 관문 0 · 고정 규칙 그대로)
 TS = ("created", "at", "first_seen", "last_seen", "last_tried", "last_fp", "attempts", "obsoleted_at", "confirmed_at",
       "parsed_at", "first_ingested_at", "ingested_at", "updated_at", "last_hit")
 

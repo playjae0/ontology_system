@@ -1,18 +1,18 @@
 # -*- coding: utf-8 -*-
-"""칸 2.4 · ⑪ — **시트 목차 — 비교용 그림자(B230) — 지금 길에 쓰지 않는다** · 갈아타면 옛 길(`core/build/ladder.py` 시트 확인 · 문서
-사다리 · `parser/struct_rule.py` 후처리 둘 · `prompts/2.4_ladder.md`)을 지우는 회차 · 접으면 이 셋(이 파일 · `prompts/2.4_sheet_tree.md` ·
-`cli/structure_compare.py`)을 지우는 회차.
+"""칸 2.4 · ⑪ — **산문 구조(엑셀 산문 · Word) — 시트마다 LLM 한 번**(B230 · B232 · B234 — B236부터 유일한 길 · 옛 문서 사다리 · 시트 확인 ·
+후처리 · 비교 도구는 지웠다).
 
-    material(labs, ref)          재료 — 줄 보기(초안 결론 0 · 글자 수 · 칸 수 · 서식 · 번호 없는 긴 줄 덩어리 접기) · 묶음 사실 · 확정 시트 참고
-    run_sheet(doc_id, …)         판단(LLM 시트당 한 번 · 형식 위반이 있을 때만 한 번 더 · 같은 열쇠면 재사용) → 검사(버리고 표시만)
-    hint_rows(hints, res, rows)  힌트가 말한 행마다 반영 · 안 반영 · 판정 불가
-    contract(res, labs)          지금 계약 꼴(`headings` · 무시 붙임 · 역할 「설명」 → 「주제」 — 이 함수 하나)
-    ingest(doc_id, …)            인입의 새 길(B232 — 시험 운행 · `ingest-file … --split-only --structure tree`) — 그 시트 힌트 · `cut` 0이면 한 번 더
-    rows_of · reflect            계약 꼴의 줄마다 칸 · 힌트 반영 줄(그 시트 힌트 — ✓ · ✗)
+    material(name, labs, ref)    재료 — 줄 보기(초안 결론 0 · 글자 수 · 칸 수 · 서식 · 번호 없는 긴 줄 덩어리 접기) · 묶음 사실 · 반복 줄 사실 ·
+                                 앞 판단(참고 — 규칙 아님 · 열쇠 밖)
+    run_sheet(doc_id, …)         판단(형식 위반이 있을 때만 한 번 더 · 같은 열쇠면 재사용) → 검사(버리고 표시만)
+    contract(res, labs)          계약 꼴(`headings` · 무시 붙임 · 역할 「설명」 → 「주제」 — 이 함수 하나)
+    ingest(doc_id, …)            인입의 한 시트 — 그 시트 힌트 · 「경계 없음」 · 표시(형제 경계 갈림 · 경계 앞 글)
+    prev_of · repeats · spread   앞 판단(사람 확정 > 이번 실행의 앞 시트 LLM — 옛 길 확정은 그 시트의 맨 앞) · 반복 줄 · 번지기 대상
+    rows_of · reflect · split    계약 꼴의 줄마다 칸 · 힌트 반영 줄(✓ · ✗) · 시트 사이 처분 갈림(표시만)
 
-쓰는 것은 재사용 기록 하나(`work/struct_compare/<doc_id>.json`의 시트 `cache` — 비교 명령과 같은 기록 · 같은 열쇠면 LLM 0) — 구조 보존분 ·
-지금 길 확정 · 그래프 0(새 길 확정은 `core/build/structure.confirm`의 `@tree` 자리).
-mock — 힌트 `<doc_id>@sheet_tree.json`의 그 시트(답 하나 · 또는 `[첫 답, 다시 묻기 답]`) · `<시트>@힌트`는 힌트를 준 실행의 답 · 없으면 판정 없음.
+쓰는 것은 재사용 기록 하나(`work/struct_maps/<doc_id>@structure.json`의 시트 `cache` — 기본 fresh가 남긴다 — 열쇠는 그 시트 재료 · 지시문 판 · 그 시트 힌트 · 앞 판단 0) ·
+확정은 `core/build/structure.confirm`의 `@tree` 자리. mock — 힌트 `<doc_id>@sheet_tree.json`의 그 시트(답 하나 · 또는 `[첫 답, 다시 묻기 답]`) ·
+`<시트>@힌트`는 힌트를 준 실행의 답 · 없으면 판정 없음(고정 규칙 그대로).
 """
 from __future__ import annotations
 
@@ -32,6 +32,10 @@ ROLES = ("대상", "묶음", "설명")
 CONTRACT_ROLE = {"설명": "주제"}
 #: 긴 줄(보기 글자 상한 초과)의 앞 글자 수 · 접는 덩어리의 최소 줄 수(번호 꼴 없는 긴 줄이 이만큼 이어지면 한 줄)
 LONG_HEAD, FOLD_MIN = 20, 3
+#: 줄 보기 글자 상한(사내 손잡이 `structure_view_chars` — 넘는 줄은 앞 `LONG_HEAD`자 + 「…총 n자」)
+VIEW_CHARS = 60
+#: 반복 줄 하나에 싣는 앞 시트 판단 수(⒜ — 참고 한 줄의 길이)
+REF_MAX = 6
 #: 힌트의 말 → 그 행에 바라는 결과(대조만 · 「주제」는 머리 — 사람의 말)
 WORDS = ("머리", "주제", "제목", "아님", "대상", "묶음", "설명")
 _ROW = re.compile(r"R\s*(\d+)|(\d+)\s*행")
@@ -132,10 +136,28 @@ def facts(labs):
     return out
 
 
-def ref_lines(prev):
-    """앞 시트 참고 — `prev` = `[(시트, 이름표, 결과)]`(사람이 확정한 시트만 — 부르는 쪽) · 서명마다 정한 깊이 · 역할 분포 한 줄(참고 — 규칙 아님)."""
-    out = []
-    for name, labs, res in prev:
+def _n(t):
+    return " ".join(str(t or "").split())
+
+
+def disp(res, labs):
+    """결과의 줄마다 처분 낱말 `{행: 머리 | 무시 | 제목 | 경계 앞 | 본문}`(반복 줄 · 처분 갈림의 한 손)."""
+    hs, ign = res["headings"], {r for a, b in res["ignore"] for r in range(a, b + 1)}
+    first = min([r for r in [res["head"], *hs] if r is not None] or [None], key=lambda r: r if r is not None else 0)
+    return {x["row"]: "머리" if x["row"] == res["head"] else "무시" if x["row"] in ign else "제목" if x["row"] in hs
+            else "경계 앞" if first is not None and x["row"] < first else "본문" for x in body(labs)}
+
+
+def ref_lines(prev, labs=()):
+    """앞 판단(참고 — 규칙 아님) — `prev` = `[(시트, 이름표, 결과, 출처)]` · ⒜ 이 시트의 반복 줄을 앞 시트에서 어떻게 정했나(같은 글의 줄마다)
+    ⒝ 시트마다 서명별 깊이 · 역할 분포 한 줄."""
+    out, mine = [], {_n(x.get("text")): x for x in body(labs)}
+    for t, x in mine.items():
+        got = [f"'{n}'({by}) R{y['row']} {disp(r, l)[y['row']]}" for n, l, r, by in prev for y in body(l) if _n(y.get("text")) == t and t]
+        if got:
+            out.append(f"앞 판단(참고 — 규칙 아님) · R{x['row']} 「{_t(x)[:LONG_HEAD]}」 — " + " · ".join(got[:REF_MAX]))
+    for name, labs_, res, by_ in prev:
+        labs = labs_
         sig = {x["row"]: x.get("sig") for x in body(labs)}
         by = {}
         for r, h in res["headings"].items():
@@ -143,7 +165,7 @@ def ref_lines(prev):
             d = depth(res, r)
             e["d"][d] = e["d"].get(d, 0) + 1
             e["r"][h["role"]] = e["r"].get(h["role"], 0) + 1
-        out += [f"참고 — 규칙 아님 · 확정 시트 '{name}' 「{SG.show(s) if s != '-' else '-'}」 깊이 "
+        out += [f"앞 판단(참고 — 규칙 아님) · 시트 '{name}'({by_}) 「{SG.show(s) if s != '-' else '-'}」 깊이 "
                 + " · ".join(f"{d}:{n}" for d, n in sorted(e["d"].items())) + " · 역할 "
                 + " · ".join(f"{k} {n}" for k, n in e["r"].items()) for s, e in by.items()]
     return out
@@ -161,15 +183,16 @@ def _h(v):
     return hashlib.sha256(json.dumps(v, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()[:16]
 
 
-def material(name, labs, ref=()):
+def material(name, labs, ref=(), doc_id=None, old=()):
+    """재료 — 줄 보기 · 사실(묶음 사실 + 반복 줄 사실) · 앞 판단(`old` 옛 길 확정 줄이 맨 앞 · 참고 — 열쇠 밖)."""
     v, folds = view(labs)
-    m = {"sheet": name, "view": v, "facts": facts(labs)}           # 크기 칸 0 — 경계는 계층으로 · 크기는 코드가 형제 경계에서 (B234 ②)
-    return {**m, "ref": ref_lines(ref), "folds": folds, "hash": _h(m)}
+    m = {"sheet": name, "view": v, "facts": facts(labs) + repeat_facts(doc_id, name, labs)}   # 크기 칸 0 (B234 ②)
+    return {**m, "ref": list(old) + ref_lines(ref, labs), "folds": folds, "hash": _h(m)}
 
 
 def key(mat, hints):
-    """재사용 열쇠 — 재료 해시 · 지시문 판 · 그 시트 힌트 · 참고 요약 해시."""
-    return _h([mat["hash"], gateway.prompt_version(PROMPT), list(hints), _h(mat["ref"])])
+    """재사용 열쇠 — 그 시트 재료 해시 · 지시문 판 · 그 시트 힌트(앞 판단 0 — 한 시트 힌트가 다른 시트를 다시 부르지 않는다 · B236 ②)."""
+    return _h([mat["hash"], gateway.prompt_version(PROMPT), list(hints)])
 
 
 def tokens(mat, hints):
@@ -193,7 +216,11 @@ def ask(doc_id, mat, hints, retry=None, k=0, before=None, shadow=True):
     before = dict(gateway.DOC)
     gateway.set_doc(f"{doc_id}@그림자" if shadow else doc_id, before.get("lens"))
     try:
-        return gateway.ask(TAG, PROMPT, data, SCHEMA, mock=lambda: _mock(doc_id, mat["sheet"], k, bool(hints)))
+        if gateway.use_mock():
+            return _mock(doc_id, mat["sheet"], k, bool(hints))
+        return gateway.chat([{"role": "system", "content": gateway.prompt(PROMPT)},
+                             {"role": "user", "content": json.dumps(data, ensure_ascii=False)}],
+                            json_schema=SCHEMA, point="structure")    # 호출 지점 이름은 글자로(칸 대장 L칸 대조 — TAG와 같다)
     finally:
         gateway.set_doc(before.get("doc_id"), before.get("lens"))
 
@@ -279,17 +306,17 @@ def result_of(r):
     return r and {**r, "headings": {int(a): h for a, h in r["headings"].items()}, "ignore": [tuple(x) for x in r["ignore"]]}
 
 
-def run_sheet(doc_id, name, labs, hints=(), prev=(), cache=None, again=False, before=None, shadow=True):
+def run_sheet(doc_id, name, labs, hints=(), prev=(), cache=None, again=False, before=None, shadow=True, old=()):
     """시트 하나 — 재료 → 판단(형식 위반이 있으면 한 번 더) → 검사 · 표시 · 힌트 대조. `cache` = `{열쇠: 기록}`(같은 열쇠면 LLM 0 ·
     `again`이면 다시 부른다 · `again`이 None이면 재사용 여부만 — 부르지 않는다). 쓰기 0."""
-    mat, hints = material(name, labs, prev), list(hints)
+    mat, hints = material(name, labs, prev, doc_id, old), list(hints)
     k = key(mat, hints)
     if not again and (cache or {}).get(k):                 # 같은 열쇠 — LLM 0(비교 json의 기록 · 행 열쇠는 정수로 되돌린다)
         return {**cache[k], "result": result_of(cache[k].get("result")), "calls": 0, "reused": 1, "key": k}
     if again is None:
         return None
     rec = {"material": mat["hash"], "key": k, "answers": [], "calls": 0, "reused": 0, "tokens": tokens(mat, hints),
-           "prompt_version": gateway.prompt_version(PROMPT), "folds": mat["folds"], "ref": len(mat["ref"])}
+           "prompt_version": gateway.prompt_version(PROMPT), "folds": mat["folds"], "ref": mat["ref"]}
     ans = ask(doc_id, mat, hints, before=before, shadow=shadow)
     if ans is None:
         return {**rec, "result": None, "dropped": [], "needs": [], "marks": [], "hints": []}
@@ -305,12 +332,14 @@ def run_sheet(doc_id, name, labs, hints=(), prev=(), cache=None, again=False, be
             "marks": marks(res, labs), "hints": hint_rows(hints, res, labs)}
 
 
-# ---------------------------------------------------------------- 인입의 새 길 (B232 — 시험 운행 · `--split-only` 전용)
-#: 그 시트 힌트(이 프로세스 · 확정하면 확정 기록에 — 문서 힌트에 넣지 않는다) · 그 시트의 앞 결과(힌트로 다시 물을 때 `before`)
+# ---------------------------------------------------------------- 인입 (B232 · B234 · B236 — 산문 구조의 유일한 길)
+#: 그 시트 힌트(이 프로세스 · 확정하면 확정 기록에) · 그 시트의 앞 결과(힌트로 다시 물을 때 `before`)
 HINTS, LAST = {}, {}
-#: 앞 시트 참고의 바탕 — 이 실행을 시작할 때의 `tree` 확정(문서마다 · 고리 안의 확정이 다른 시트의 입력을 바꿔 다시 부르지 않게)
-REF0 = {}
+#: 이 프로세스의 문서 시트 이름표 `{doc_id: {시트: 이름표}}`(반복 줄 사실 — 문서 전체 · 문서 차례) · 시트 판단 `{doc_id: {시트: (이름표, 결과,
+#: 출처)}}`(앞 판단의 재료) · 번지기 `{(doc_id, 시트): [앞 판단 …]}`(사람이 고른 다시 보기 — 그 시트 한 번 · 다시 부른다)
+FRAMES, SEEN, SPREAD = {}, {}, {}
 NO_CUT = "경계 없음 — 판단 필요"
+BY_HUMAN, BY_LLM, BY_OLD = "사람 확정", "LLM", "옛 길 확정"
 
 
 def add_hint(doc_id, sheet, text, base=()):
@@ -321,19 +350,70 @@ def hints_of(doc_id, sheet):
     return list(HINTS.get((doc_id, sheet)) or [])
 
 
-def ingest(doc_id, name, labs, prev=(), probe=False):
-    """인입의 한 시트 — 재사용 기록(비교와 같은 기록) → 판단 → 계약 꼴 + 새 길 칸(`tree` — `cut` 0이면 「경계 없음」 · 다시 묻지 않는다 ·
-    청크 조립은 `parser.struct_rule.frame_chunks`의 새 길 갈래 · B234). 판정 없음이면 None · `probe`면 재사용 여부만(LLM 0)."""
-    from core.build.ladder import spent
+def set_doc(doc_id, frames):
+    """문서의 시트 이름표를 싣는다(한 시트만 다시 세울 때도 — 합친다 · 문서 차례는 처음 그대로)."""
+    FRAMES.setdefault(doc_id, {}).update(frames)
+
+
+def repeats(doc_id):
+    """같은 글(공백 정규화)이 둘 이상 시트에 있는 줄 `{글: {시트: [행 …]}}`(코드 · LLM 0)."""
+    by = {}
+    for f, labs in (FRAMES.get(doc_id) or {}).items():
+        for x in body(labs):
+            if _n(x.get("text")):
+                by.setdefault(_n(x.get("text")), {}).setdefault(f, []).append(x["row"])
+    return {t: fs for t, fs in by.items() if len(fs) > 1}
+
+
+def repeat_facts(doc_id, name, labs):
+    """반복 줄 사실 — `R1 「설비상세사양」 — 이 문서 9시트 중 9시트에 같은 글(같은 행)`."""
+    rep, n, out = repeats(doc_id), len(FRAMES.get(doc_id) or {}), []
+    for x in body(labs):
+        fs = rep.get(_n(x.get("text"))) or {}
+        if name in fs:
+            rows = sorted({r for v in fs.values() for r in v})
+            out.append(f"R{x['row']} 「{_t(x)[:LONG_HEAD]}」 — 이 문서 {n}시트 중 {len(fs)}시트에 같은 글("
+                       + ("같은 행" if rows == [x["row"]] else "행 " + " · ".join(f"R{r}" for r in rows)) + ")")
+    return out
+
+
+def prev_of(doc_id, name):
+    """앞 판단 — 문서 차례로 이 시트 앞의 판단(사람 확정 먼저 · 그다음 이번 실행의 LLM) + 번지기로 실린 판단(맨 앞) `[(시트, 이름표, 결과, 출처)]`."""
+    order, seen = list(FRAMES.get(doc_id) or {}), SEEN.get(doc_id) or {}
+    mine = order.index(name) if name in order else len(order)
+    got = [(f, *seen[f]) for f in order[:mine] if f in seen]
+    return list(SPREAD.pop((doc_id, name), [])) + sorted(got, key=lambda g: g[3] != BY_HUMAN)
+
+
+def old_lines(old, labs):
+    """옛 길 확정(그 시트 · 사람)을 앞 판단 한 줄로(참고 — 규칙 아님 · B236 ③) — 머리 · 무시 · 제목(부모 · 역할)."""
+    if not old:
+        return []
+    hs = [h for h in old.get("headings") or [] if h.get("row") != FRAME_ROW]
+    head = next((h["row"] for h in hs if h.get("sig") == PL.TITLE), None)
+    ign = [f"R{j['from_row']}~R{j['to_row']}" for j in old.get("joins") or [] if j.get("what") == "무시"]
+    rows = [f"R{h['row']}" + (f"(부모 R{h['parent']} · " if h.get("parent") not in (None, FRAME_ROW, head) else "(")
+            + f"역할 {h.get('role') or '-'})" for h in hs if h["row"] != head]
+    return [f"{BY_OLD}(사람 · 참고 — 규칙 아님) — 머리 {f'R{head}' if head else '없음'} · 무시 {' · '.join(ign) or '없음'} · 제목 "
+            + (" ".join(rows) or "없음")]
+
+
+def ingest(doc_id, name, labs, prev=(), probe=False, again=False, old=None):
+    """인입의 한 시트 — 재사용 기록 → 판단 → 계약 꼴 + 새 길 칸(`tree` — `cut` 0이면 「경계 없음」 · 다시 묻지 않는다 · 청크 조립은
+    `parser.struct_rule.frame_chunks`). 판정 없음이면 None · `probe`면 재사용 여부만(LLM 0) · `again`이면 다시 부른다(번지기) · `old`는
+    그 시트의 옛 길 확정(앞 판단 맨 앞)."""
     from core import paths
     from core.state import store
-    p = paths.work("struct_compare", f"{doc_id}.json")
+    from parser import struct_map
+    if probe and again:                                    # 번지기로 다시 부를 시트 — 예고에 재사용으로 세지 않는다
+        return False
+    p = struct_map.keep_dir() / f"{doc_id}@structure.json"     # 구조 보존 자리(주입 — 리허설은 임시 루트 · 기본 fresh가 남긴다)
     d = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {"doc_id": doc_id}
     sh = d.setdefault("sheets", {}).setdefault(name, {})
     hints = hints_of(doc_id, name)
     u0 = gateway.usage_total()
-    rec = run_sheet(doc_id, name, labs, hints, prev, sh.get("cache") or {}, None if probe else False,
-                    before=LAST.get((doc_id, name)) if hints else None, shadow=False)
+    rec = run_sheet(doc_id, name, labs, hints, prev, sh.get("cache") or {}, None if probe else again,
+                    before=LAST.get((doc_id, name)) if hints else None, shadow=False, old=old_lines(old, labs))
     if probe:
         return bool(rec)
     res = rec.get("result")
@@ -343,19 +423,26 @@ def ingest(doc_id, name, labs, prev=(), probe=False):
         sh["cache"] = {**(sh.get("cache") or {}), rec["key"]: {k: v for k, v in rec.items() if k not in ("calls", "reused")}}
         store.atomic_write_bytes(paths.ensure(p), (json.dumps(d, ensure_ascii=False, indent=1) + "\n").encode("utf-8"))
     LAST[(doc_id, name)] = res
+    SEEN.setdefault(doc_id, {})[name] = (labs, res, BY_LLM)
     hs, mk = res["headings"], list(rec["marks"])
     for p_ in {h["parent"] for h in hs.values()}:                  # 같은 부모 아래 형제 일부만 경계 — 표시만(조립은 그대로)
         kids = [r for r, h in hs.items() if h["parent"] == p_]
         if 0 < sum(hs[r]["cut"] for r in kids) < len(kids):
             mk.append({"rows": kids, "why": "형제 경계 갈림"})
-    first = min([res["head"]] * (res["head"] is not None) + list(hs) or [None], key=lambda r: r if r is not None else 0)
-    ign = {r for a, b in res["ignore"] for r in range(a, b + 1)}
-    pre = [x["row"] for x in body(labs) if first is not None and x["row"] < first and x["row"] not in ign]
+    pre = [r for r, w in disp(res, labs).items() if w == "경계 앞"]
     mk += [{"rows": pre, "why": "경계 앞 글 — 판단 필요"}] if pre else []
     return {**contract(res, labs), "mode": "tree", "source": "hint" if gateway.use_mock() else "live", "calls": rec["calls"],
             "reused": rec["reused"], "prompt_version": rec["prompt_version"], "hints": hints,
             "tree": {"result": res, "calls": rec["calls"], "usage": spent(u0), "unsure": res["unsure"], "dropped": rec["dropped"],
-                     "marks": mk, "no_cut": not any(h["cut"] for h in hs.values())}}
+                     "marks": mk, "no_cut": not any(h["cut"] for h in hs.values()), "ref": rec.get("ref") or []}}
+
+
+def spent(before):
+    """`gateway.usage_total()` 스냅샷 이후의 사용량 — `{calls, prompt, completion, total}`(그 단계에서 정해진 몫 · 화면 한 줄의 재료)."""
+    now = gateway.usage_total()
+    d = {k: int(now.get(k, 0) or 0) - int((before or {}).get(k, 0) or 0)
+         for k in ("calls", "prompt_tokens", "completion_tokens", "total_tokens")}
+    return {"calls": d["calls"], "prompt": d["prompt_tokens"], "completion": d["completion_tokens"], "total": d["total_tokens"]}
 
 
 def rows_of(st, labs):
@@ -391,3 +478,36 @@ def reflect(hints, st, labs):
                                                                               f"제목 {got[0][2] or ''}".strip())
             out.append(f"{at} {word} " + ("✓" if ok else f"✗(그대로 {now})"))
     return out
+
+
+def _cells(fr):
+    """구조 셈 한 시트의 줄마다 처분 낱말(머리 · 무시 · 제목 · 경계 앞 · 본문) — 계약 꼴 + 표시 「경계 앞 글」."""
+    labs = fr.get("labels") or []
+    pre = {r for m in (fr.get("tree") or {}).get("marks") or [] if str(m.get("why") or "").startswith("경계 앞") for r in m.get("rows") or []}
+    return {r: "경계 앞" if r in pre else "제목" if isinstance(c, tuple) else c for r, c in rows_of(fr, labs).items()}
+
+
+def split_lines(frames):
+    """**시트 사이 처분 갈림**(표시 — 고치지 않는다 · B236 ②) — 같은 반복 줄의 처분이 시트마다 다르면 한 줄
+    `R1 「설비상세사양」 — 시트 사이 처분 갈림(무시 6 · 머리 2 · 경계 앞 1)` · `frames` = 구조 셈의 시트 칸."""
+    by = {}
+    for f, fr in frames.items():
+        cells = _cells(fr)
+        for x in body(fr.get("labels") or []):
+            if _n(x.get("text")) and x["row"] in cells:
+                by.setdefault(_n(x.get("text")), []).append((f, x["row"], cells[x["row"]]))
+    out = []
+    for t, xs in by.items():
+        if len({f for f, _r, _w in xs}) > 1 and len({w for _f, _r, w in xs}) > 1:
+            n = {}
+            for _f, _r, w in xs:
+                n[w] = n.get(w, 0) + 1
+            out.append(f"R{xs[0][1]} 「{t[:LONG_HEAD]}」 — 시트 사이 처분 갈림(" + " · ".join(f"{w} {k}" for w, k in n.items()) + ")")
+    return out
+
+
+def spread_of(name, before, after, frames):
+    """**번지기 대상**(B236 ②) — 힌트로 고친 결과가 반복 줄의 처분을 바꿨으면 그 글이 있는 다른 시트 `[시트 …]`(문서 차례 · 없으면 빈 목록)."""
+    a, b = _cells({**before, "labels": after.get("labels")}), _cells(after)
+    moved = {_n(x["text"]) for x in body(after.get("labels") or []) if a.get(x["row"]) != b.get(x["row"]) and _n(x.get("text"))}
+    return [f for f, fr in frames.items() if f != name and moved & {_n(y.get("text")) for y in body(fr.get("labels") or [])}]

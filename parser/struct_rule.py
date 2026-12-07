@@ -16,7 +16,7 @@ import itertools
 import json
 
 from . import ladder as PL
-from . import struct_map, toc
+from . import struct_map
 
 def frame_paths(pieces):
     """시트마다 「고정 규칙 / 통째」 — 재료는 조각의 `meta`다(새 계산 0 · 어댑터가 `split_path`로 무엇으로 잘랐는지 말한다)."""
@@ -38,7 +38,7 @@ def frame_chunks(name, lines, rows, locator, sep, base_meta, *, structure_fn=Non
     rows · 줄 표시(`marks_fn`)만 댄다. 자르는 것은 `struct_map.split`, 레벨은 `choose_level` —
     구조가 섰으면 **설비 · 유닛 · 사양 묶음 줄 아래에서는 반드시 자른다**(같은 유닛 아래 청크가 전부 경로에 그 유닛을 든다).
     `base_meta`는 포맷의 표시(엑셀의 `content_column` 등)다. `sheet`면 이름표 0행이 시트 이름이다(Word는 없다) · `labs`는 어댑터가
-    먼저 만든 이름표(문서 사다리를 시트보다 먼저 세울 때 — 같은 것을 다시 만들지 않는다) · `mats`는 줄의 읽기 재료(B132 ①).
+    먼저 만든 이름표(문서의 시트 이름표를 시트보다 먼저 실을 때 — 같은 것을 다시 만들지 않는다) · `mats`는 줄의 읽기 재료(B132 ①).
     """
     path, why, info, st = "heading", None, {}, None
     if structure_fn is not None:
@@ -51,14 +51,6 @@ def frame_chunks(name, lines, rows, locator, sep, base_meta, *, structure_fn=Non
             path = PATH_STRUCT
             if st.get("failed"):
                 why = f"구조 호출 실패 — 초안 {st['failed'][:120]}"
-    joins = [j for j in (st or {}).get("joins") or [] if not j.get("what")]
-    parts = [j for j in (st or {}).get("joins") or [] if j.get("what") == "나눔"]
-    rows0 = rows
-    cut = {h["row"] for h in (st or {}).get("headings") or [] if h.get("cut") and h["row"] != FRAME_ROW} if info else set()
-    if cut:                                         # 절이 청크다(LLM `cut` — B225 ③) — 경계는 절 제목 앞만 · 다른 제목은 절 안의 글
-        rows = [{**r, "level": 1 if r["row"] in cut else 3} if r.get("heading") else r for r in rows]
-    if joins and info:
-        rows = _demote_joins(rows, joins)            # 붙임 구간 안쪽 제목은 자르는 자리가 아니다 (B126 ②)
     frame_info = _chain_item(info[FRAME_ROW], name) if info.get(FRAME_ROW) else None
     if not any(r["heading"] for r in rows):
         # **헤딩 0건 — 통째로 낸다.** 빈 산출도, 지어낸 분할도 만들지 않는다.
@@ -75,31 +67,18 @@ def frame_chunks(name, lines, rows, locator, sep, base_meta, *, structure_fn=Non
             "text": "\n".join(t for _r, t in lines),
             "meta": meta,
         }]
-    if (st or {}).get("mode") == "tree":            # 새 길 — 청크는 계층으로 · 청크 위 제목은 경로로만 (B234 ①)
-        return _tree_chunks(name, lines, rows0, info, locator, sep, base_meta, frame_info)
-    smap = {"rows": rows}
+    if st is not None:                              # 구조 — 청크는 계층으로 · 청크 위 제목은 경로로만 (B234 ① · B236 — 유일한 길)
+        return _tree_chunks(name, lines, rows, info, locator, sep, base_meta, frame_info)
+    smap = {"rows": rows}                           # 판정 없음 — 고정 규칙 그대로(목차 위의 크기 구간 — B118)
     stats = struct_map.level_stats(smap, lines)
-    pick, reason, oor = (1, "절(LLM)", False) if cut else struct_map.choose_level(stats)   # 목차 위의 크기 구간(B118 — B132 ⑥ 그대로)
+    pick, reason, oor = struct_map.choose_level(stats)
     smap.update({"레벨_분포": stats, "분할_레벨": pick,
                  "분할_레벨_사유": reason, "분할_레벨_구간밖": oor})
-    text_of = dict(lines)
     out = []
-    keep = {n for j in joins for n, _t in lines if j["from_row"] <= n <= j["to_row"]} if joins else None
-    keep = {n for n, _t in lines} if cut else keep      # 절은 붙임처럼 — 권장값의 n배까지 한 청크 · 넘으면 형제 줄 앞에서
-    # 사람 붙임(구조 확인의 명령 — B216 ①)은 그 범위가 한 청크 — 범위 첫 줄과 끝 다음 줄에서 자른다
-    cuts = {r for j in joins if j.get("by") for r in (j["from_row"], next((n for n, _t in lines if n > j["to_row"]), None))}
-    cuts |= {r for j in parts for r in [j["from_row"], next((n for n, _t in lines if n > j["to_row"]), None)]
-             + [x["row"] for x in rows if x.get("heading") and j["from_row"] < x["row"] <= j["to_row"]]}   # 나눔 — 제목 줄 앞에서 따로
-    for c in struct_map.split(smap, lines, locator, sep, heads=bool(info), keep_rows=keep, cuts=cuts,
-                              keep_cap=struct_map.CHUNK_MAX_CHARS * CHUNK_OVER if keep else None,
-                              keep_split=lambda body: _sibling_parts(body, rows0)):
-        hs = c.pop("_heads", None)
+    for c in struct_map.split(smap, lines, locator, sep, heads=False):
+        c.pop("_heads", None)
         meta = {**(c.get("meta") or {}), "split_path": path, "frame": name, **base_meta,
                 "split_level": pick, "section_path": c.get("section") or name}
-        if info:
-            meta["structure"] = [_chain_item(info.get(r) or {}, text_of[r].strip(), r) for r in hs or []]
-        if frame_info:
-            meta["structure_frame"] = frame_info
         out.append({**c, "section": c.get("section") or name, "meta": meta})
     return out
 
@@ -115,7 +94,7 @@ TARGET_ROLES = ("대상",)
 UNIT_ROLES = ("대상",)
 SIG_STRUCT = "구조"
 PATH_STRUCT = "structure"
-#: 붙임 구간(시트 확인의 고침 `붙임`)이 크기 권장값(`struct_map.CHUNK_MAX_CHARS`)의 몇 배까지 한 청크인가 — 넘는 구간만 형제 줄
+#: 청크가 크기 권장값(`struct_map.CHUNK_MAX_CHARS`)의 몇 배까지 한 청크인가 — 넘는 청크만 형제 줄
 #: 앞에서 나눈다(사내 손잡이 `structure_chunk_over` · 창작 기본값 · 자르는 자리의 값이라 구조 보존분에 싣지 않는다)
 CHUNK_OVER = 3
 #: 이름표의 0행 — 프레임(시트) 이름 그 자체(시트가 대상일 때의 역할 · 대상)
@@ -202,20 +181,6 @@ def labels_hash(labs):
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
 
 
-def draft_structure(labs):
-    """고정 규칙 초안을 구조의 꼴로 — 역할 없음 · 부모 = 앞의 더 얕은 초안 제목(판정이 없을 때 · 고침의 바탕)."""
-    out, stack = [], []
-    for x in labs:
-        lv = x.get("draft") or 0
-        if x["row"] == FRAME_ROW or not lv:
-            continue
-        while stack and stack[-1][0] >= lv:
-            stack.pop()
-        out.append({"row": x["row"], "parent": stack[-1][1] if stack else None, "role": None, "name": None})
-        stack.append((lv, x["row"]))
-    return out
-
-
 def apply_fixes(st, fixes, labs, edit=None):
     """사람의 고침(등록 단 · `{행: {role, name} | {role: "본문"}}`)을 구조 위에 — 결정적(재구축이 같은 고침을 쓴다).
 
@@ -224,7 +189,7 @@ def apply_fixes(st, fixes, labs, edit=None):
     {행: 고침})` → `(제목, 붙임)`이 여섯 동사의 검사 그대로 건다(옛 고침 다음)."""
     if not fixes:
         return st
-    st = dict(st or {"headings": draft_structure(labs), "source": "draft"})
+    st = dict(st)
     heads = {h["row"]: dict(h) for h in st.get("headings") or []}
     order = [x["row"] for x in labs]
     verbs = {int(k): fx for k, fx in fixes.items() if isinstance(fx, dict) and fx.get("what")}
@@ -249,32 +214,6 @@ def apply_fixes(st, fixes, labs, edit=None):
     return st
 
 
-def contiguous(st, labs, lock=()):
-    """구조의 부모를 **제목 범위 연속**으로(`toc.contiguous` — 위에서 아래로 한 번) · 이미 닫힌 제목을 부모로 받은 줄은 열린 더미가
-    정한 부모로 서고 판단 필요 한 줄(「연속」)을 단다 — 구조 확인 md · 화면 · 청크 경로(`toc_chains`) · 단(`structure_rows`)이 같은 부모를 본다 ·
-    `lock`(LLM 나무 · 사람 고침 · 확정의 줄)은 부모를 바꾸지 않고 판단 필요 한 줄만 (B225 ②)."""
-    if not st or not st.get("headings"):
-        return st
-    order = {x["row"]: i for i, x in enumerate(labs)}
-    heads = sorted((dict(h) for h in st["headings"]), key=lambda h: order.get(h.get("row"), len(order)))
-    fixed, closed = toc.contiguous([h["row"] for h in heads], {h["row"]: h.get("parent") for h in heads}, top=(None, FRAME_ROW))
-    if not closed:
-        return st
-    for h in heads:
-        h["parent"] = h.get("parent") if h["row"] in lock else fixed[h["row"]]
-    needs = [dict(n) for n in st.get("needs") or []]
-    at = {n.get("row"): n for n in needs}
-    for r, p, q in closed:
-        q = f"{q}행" if q is not None else "맨 위"
-        why = (f"연속: {r}행의 부모 {p}행은 이미 닫혔다 — 정한 나무 그대로(연속이면 {q} 아래)" if r in lock else
-               f"연속: {r}행의 부모 {p}행은 이미 닫혔다 — 열린 제목 {q} 아래에 섰다")
-        if r in at:
-            at[r]["why"] = f"{at[r].get('why') or ''} · {why}"
-        else:
-            needs.append({"row": r, "kind": "ⓒ", "tag": "연속", "why": why})
-    return {**st, "headings": heads, "needs": needs}
-
-
 def structure_rows(lines, st):
     """검사된 구조 → `(rows, info)` — rows는 고정 규칙과 같은 꼴(단 = 부모 사슬의 깊이 · 신호 `구조`) ·
     info는 `{행: {row, parent, role, name, depth}}`(0행 = 시트 자신) · 제목 행은 `parent`도 싣는다(경로는 부모 사슬 — 단 차례가
@@ -295,12 +234,6 @@ def structure_rows(lines, st):
              **({"parent": info[n].get("parent") if info[n].get("parent") != FRAME_ROW else None} if n in depth else {})}
             for n, _t in lines]
     return rows, info
-
-
-def _demote_joins(rows, joins):
-    """붙임(`[{from_row, to_row}]`) — 구간 첫 줄 뒤의 제목은 자르는 자리에서 뺀다(글은 그 청크 본문에 남는다)."""
-    inner = {r["row"] for r in rows for j in joins if j["from_row"] < r["row"] <= j["to_row"]}
-    return [{**r, "heading": False, "level": 0} if r["row"] in inner and r.get("heading") else r for r in rows]
 
 
 def _sibling_parts(body, rows):
@@ -373,123 +306,38 @@ def _chain_item(h, text, row=None):
     return out
 
 
-def uncategorized(x):
-    """사람 기록(확정 시트 — 나무 · 사다리 바탕 · 답 · 규칙)에서 `category` 칸을 걷은 사본(B148 ③ — 기록은 지우지 않고 그 칸을 읽지 않는다 ·
-    카테고리는 그래프 단계의 목차 노드화가 층마다 정한다)."""
-    if isinstance(x, dict):
-        return {k: uncategorized(v) for k, v in x.items() if k != "category"}
-    if isinstance(x, list):
-        return [uncategorized(v) for v in x]
-    return x
+def structure_hook(ask, doc_id, *, tally=None, fixes=None, skip=()):
+    """어댑터에 건넬 **구조 훅** — `fn.prepare(frames)`(문서의 시트 이름표 — 시트보다 먼저 한 번 · 반복 줄 사실) + 시트마다 `fn(frame, labels)`.
 
-
-def _ladder_key(ask, frames):
-    """문서 사다리 보존의 열쇠 — 판 + 시트마다 이름표(문서 힌트는 넣지 않는다 — 힌트는 시트 확인이 사다리 고침으로 되말한다 ·
-    사다리를 다시 묻지 않는다 · 문서당 1)."""
-    key = ask.key() if callable(getattr(ask, "key", None)) else None
-    return {"key": key, "labels": {f: labels_hash(l) for f, l in sorted(frames.items())}}
-
-
-def structure_hook(ask, doc_id, *, kept=None, made=None, tally=None, fixes=None, skip=(), confirmed=None, ctx=None):
-    """어댑터에 건넬 **구조 훅** — `fn.prepare(frames)`(문서 사다리 — 시트보다 먼저 한 번 · B132 ③) + 시트마다 `fn(frame, labels)`.
-
-    `ask(doc_id, frame, labels)` → 검사가 끝난 구조 `{headings: [{row, parent, role, name}], needs, ladder, calls, failed?}`
-    또는 None(판정 없음). `ask.key()`가 판(지시문 · config · 방식)을 말한다 · `skip`(`ref` 시트)은 부르지 않는다. 보존분(같은 이름표 ·
-    같은 판 · 같은 문서 힌트 · 같은 사다리)이면 그것(호출 0) · 사다리도 문서 단위로 같다(`"@사다리"`). 사람의 고침(`fixes[frame]` —
-    등록 단)은 그 위에 덮는다 · **확정 시트**(`confirmed[frame]` — 구조 확인에서 사람이 확정 · B126 ③)는 같은 이름표 · 같은 목차
-    판이면 그것이 이긴다(LLM 0) · 실패한 판정은 보존하지 않는다(다음 인입이 다시 묻는다)."""
-    kept, fixes = kept or {}, fixes or {}
+    `ask(doc_id, frame, labels, seen)` → 검사가 끝난 구조(`{headings, joins, mode: "tree", calls, reused?, confirmed?, tree}`) 또는 None(판정
+    없음 — 고정 규칙 그대로 · 표시). `skip`(`ref` 시트)은 부르지 않는다. 사람의 고침(`fixes[frame]` — 등록 단)은 그 위에 덮는다."""
+    fixes = fixes or {}
     tally = tally if tally is not None else {}
-    key = ask.key() if callable(getattr(ask, "key", None)) else None
-    doc_hints = (ask.doc_state(doc_id).get("hints") or []) if callable(getattr(ask, "doc_state", None)) else []
-    LKEY = "@사다리"
-    tree, seen = getattr(ask, "tree", None) if callable(getattr(ask, "tree", None)) else None, []   # 새 길 (B232 — 시험 운행)
+    seen = []
 
     def prepare(frames):
         frames = {f: l for f, l in frames.items() if f not in skip}
-        if not frames or not callable(getattr(ask, "prepare", None)) or tree:     # 새 길은 문서 사다리 0 (B232 ②)
-            return None
-        k = _ladder_key(ask, frames)
-        hit = kept.get(LKEY)
-        conf = [uncategorized((confirmed or {}).get(f) or {}) for f in frames]
-        if all(c.get("labels") == labels_hash(frames[f]) and c.get("ladder_base")
-               for f, c in zip(frames, conf)):                # 시트 전부 확정 — 확정 기록의 사다리(LLM 0 · 재구축 재생 · 목차 판 무관 B222 ④)
-            d = ask.adopt(doc_id, {"base": conf[0]["ladder_base"], "source": "확정", "counts": PL.doc_counts(frames)})
-            tally["사다리_길"] = BY_CONFIRMED
-        elif hit and hit.get("ladder_key") == k:
-            d = ask.adopt(doc_id, hit)
-            tally["재사용"] = tally.get("재사용", 0) + 1
-            tally["사다리_길"] = BY_KEPT
-        else:
-            d = ask.prepare(doc_id, frames, ctx) if getattr(ask, "takes_ctx", False) else ask.prepare(doc_id, frames)
-            tally["사다리_길"] = BY_ASKED
-            tally["호출"] = tally.get("호출", 0) + int(d.get("calls") or 0)
-            if made is not None and not d.get("failed"):
-                made[LKEY] = {k2: v for k2, v in d.items() if k2 != "calls"} | {"ladder_key": k}
-        tally["사다리"] = d.get("source")
-        tally["사다리_꼴"] = d.get("base")
-        tally["사다리_사용"] = d.get("usage") or {}                 # 사다리 갈래의 사용량 (B137 ⑦)
-        return d
+        if frames and callable(getattr(ask, "prepare", None)):
+            ask.prepare(doc_id, frames)
+        return None
 
     def fn(frame, labs):
         if frame in skip:
             return None
-        h = labels_hash(labs)
-        hit = kept.get(frame)
-        conf = uncategorized((confirmed or {}).get(frame))     # 확정 기록 — 나무 · 역할 · 이름은 그대로 · 카테고리 칸은 읽지 않는다 (B148 ③)
-        now = ask.ladder_of(doc_id) if callable(getattr(ask, "ladder_of", None)) else None
-        asked = False                                         # 이 실행이 부른 판정인가 — 사용량 줄은 그때만 (B137 ⑦)
-        by = BY_ASKED                                         # 판단 길 — 구조 블록이 싣는다 (B146 ①)
-        if not tree and conf and conf.get("labels") == h and conf.get("toc") != toc.TOC_VERSION:   # 판이 다른 확정도 그대로 씀 — 사람 확정은 다시 덮지 않는다 (B231 ⑧)
-            tally.setdefault("옛 목차 판", []).append(frame)
-        if tree:                                              # 새 길 — `tree` 확정만 재생 · 보존분(made) 0 · 후처리 둘 0 (B232 ②)
-            st = tree(doc_id, frame, labs, list(seen))
-            seen.append((frame, labs))
-            by = BY_CONFIRMED if (st or {}).get("confirmed") else BY_KEPT if (st or {}).get("reused") else BY_ASKED
-            tally["확정"] = tally.get("확정", 0) + int(by == BY_CONFIRMED)
-            tally["호출"] = tally.get("호출", 0) + int((st or {}).get("calls") or 0)
-        elif conf and conf.get("labels") == h:
-            tally["확정"] = tally.get("확정", 0) + 1
-            st = {**conf, "source": "confirmed", "calls": 0, "confirmed": True, "ladder_source": "확정"}
-            by = BY_CONFIRMED
-        elif (hit and hit.get("labels") == h and hit.get("key") == key
-              and (hit.get("doc_hints") or []) == doc_hints and hit.get("ladder") == now):   # 사다리 · 문서 힌트가 바뀌면 다시
-            tally["재사용"] = tally.get("재사용", 0) + 1
-            st = hit
-            by = BY_KEPT
-            if callable(getattr(ask, "drift", None)):
-                ask.drift(hit)                                # 판 그대로 · 문면만 바뀜이면 한 줄 (B135 ③)
-        else:
-            st = ask(doc_id, frame, labs, ctx=ctx) if getattr(ask, "takes_ctx", False) else ask(doc_id, frame, labs)
-            asked = True
-            if st is not None:
-                tally["호출"] = tally.get("호출", 0) + int(st.get("calls") or 0)
-                st = {**st, "labels": h, "key": key}
-                if made is not None and not st.get("failed"):
-                    made[frame] = st
+        st = ask(doc_id, frame, labs, list(seen))
+        seen.append((frame, labs))
+        if st is None:                                        # 판정 없음 — 고정 규칙 그대로(LLM 0 · 표시 — B236 ①)
+            tally.setdefault("판정 없음", []).append(frame)
+            return None
+        by = BY_CONFIRMED if st.get("confirmed") else BY_KEPT if st.get("reused") else BY_ASKED
+        tally["확정"] = tally.get("확정", 0) + int(by == BY_CONFIRMED)
+        tally["호출"] = tally.get("호출", 0) + int(st.get("calls") or 0)
         st = apply_fixes(st, fixes.get(frame), labs, edit=(lambda hs, js, vs: ask.edit(doc_id, frame, labs, hs, js, vs))
                          if callable(getattr(ask, "edit", None)) else None)
-        lock = {x["row"] for x in labs} if st and (st.get("answer") or {}).get("tree") else set()   # 확정 재생도 답의 나무로
-        lock |= {int(k) for k in fixes.get(frame) or {} if str(k).lstrip("-").isdigit()}   # 정한 줄은 규칙이 덮지 않는다 (B225 ②)
-        if not tree:                                          # 새 길은 LLM 결과를 코드가 덮지 않는다 — 사람 고침만 (B232 ②)
-            st = contiguous(st, labs, lock)                   # 제목 범위는 연속이다 — 받은 구조 · 고침 · 확정 전부 한 자리(B195 ①)
-            from parser import struct_lists
-            st = struct_lists.apply(st, labs, fixes.get(frame), FRAME_ROW, keep=lock)   # 형제 꼴 일관성 → 본문 목록(B197 ⑤ · 같은 자리)
-        if st is not None:
-            tally.setdefault("프레임", {})[frame] = {
-                "labels": labs, "headings": st.get("headings") or [], "toc0": st.get("toc0") or [],
-                "needs": st.get("needs") or [],
-                "ladder": st.get("ladder"), "ladder_source": st.get("ladder_source"), "failed": st.get("failed"),
-                "shape_dropped": st.get("shape_dropped") or [],
-                "source": st.get("source"), "fixed": st.get("fixed", 0), "mode": st.get("mode"),
-                "edits": st.get("edits") or [], "edits_dropped": st.get("edits_dropped") or [],
-                "joins": st.get("joins") or [], "hints": st.get("hints") or [], "answer": st.get("answer"),
-                "missing": st.get("missing") or [], "rules": st.get("rules") or [], "doc_hints": st.get("doc_hints") or [],
-                "rules_dropped": st.get("rules_dropped") or [], "changed": st.get("changed") or [],
-                "line_edits": st.get("line_edits", 0), "usage": st.get("usage") if asked else None,
-                "confirmed": bool(st.get("confirmed")), "prompt_version": st.get("prompt_version"), "by": by,
-                **({"tree": st["tree"]} if st.get("tree") else {})}
-            tally.setdefault("방식", {})[frame] = st.get("mode")
+        tally.setdefault("프레임", {})[frame] = {
+            "labels": labs, "headings": st.get("headings") or [], "joins": st.get("joins") or [], "hints": st.get("hints") or [],
+            "source": st.get("source"), "fixed": st.get("fixed", 0), "mode": "tree", "confirmed": bool(st.get("confirmed")),
+            "prompt_version": st.get("prompt_version"), "by": by, **({"tree": st["tree"]} if st.get("tree") else {})}
         return st
     fn.prepare = prepare
     return fn
@@ -504,34 +352,23 @@ _UNIT_KEYS = ("unit", "chunks", "chunk_paths")
 def block(tally, chunks):
     """**구조 블록**(B146 ① — 봉투 최상위 `structure` · 덱 블록과 같은 결) — 파싱의 구조 셈(`report["structure"]`)을 봉투에 옮긴다.
 
-    `{"ladder": {source, base, usage, by}, "toc_field_lines"?, "old_toc"?, "units": [단위 …]}` · 단위(시트 · Word 구획)마다
-    `unit`(이름) · 목차 나무와 판단 기록(셈의 시트 칸 그대로 — 제목 줄 `headings` · 초안 `toc0` · 이름표 `labels` · 판단 필요 ·
-    사다리 · 출처 `source` · 판단 길 `by` · 지시문 판 · 고침 · 버림 · 붙임 · 힌트 · 규칙 · 사용량 · 확정) + **청크 경계**(`chunks` —
-    그 단위의 청크 위치 · `chunk_paths` — 청크마다 목차 경로). 청크 칸은 바꾸지 않는다(문서 해시 밖 — 추출 재사용 그대로)."""
-    frames = (tally or {}).get("프레임") or {}
-    if not frames:
+    `{"units": [단위 …], "unjudged"?: [시트 …]}` · 단위(시트 · Word 구획)마다 `unit`(이름) · 셈의 시트 칸 그대로(제목 줄 `headings` · 이름표
+    `labels` · 붙임 · 출처 · 판단 길 `by` · 지시문 판 · 고침 · 힌트 · 확정 · 새 길 칸 `tree`) + **청크 경계**(`chunks` — 그 단위의 청크 위치 ·
+    `chunk_paths` — 청크마다 목차 경로) · `unjudged`는 판정 없음(고정 규칙 그대로)인 시트. 청크 칸은 바꾸지 않는다(문서 해시 밖)."""
+    frames, none = (tally or {}).get("프레임") or {}, list((tally or {}).get("판정 없음") or [])
+    if not frames and not none:
         return None
     units = []
     for frame, fr in frames.items():
         cs = [c for c in chunks or [] if (c.get("meta") or {}).get("frame") == frame]
         units.append({"unit": frame, **fr, "chunks": [c.get("source_locator") for c in cs],
                       "chunk_paths": {c.get("source_locator"): (c.get("meta") or {}).get("section_path") for c in cs}})
-    out = {"ladder": {"source": tally.get("사다리"), "base": tally.get("사다리_꼴"), "usage": tally.get("사다리_사용") or {},
-                      "by": tally.get("사다리_길")}, "units": units}
-    if tally.get("목차 필드"):
-        out["toc_field_lines"] = tally["목차 필드"]
-    if tally.get("옛 목차 판"):
-        out["old_toc"] = list(tally["옛 목차 판"])
-    return out
+    return {"units": units, **({"unjudged": none} if none else {})}
 
 
 def tally_of(blk):
     """구조 블록 → 구조 셈 꼴(`split_report`가 읽는 꼴 — 봉투만으로 md를 찍는다 · B146 ②) · 블록이 없으면 None."""
-    if not blk or not blk.get("units"):
+    if not blk or not (blk.get("units") or blk.get("unjudged")):
         return None
-    lad = blk.get("ladder") or {}
-    st = {"사다리": lad.get("source"), "사다리_꼴": lad.get("base"), "사다리_사용": lad.get("usage") or {},
-          "프레임": {u["unit"]: {k: v for k, v in u.items() if k not in _UNIT_KEYS} for u in blk["units"]}}
-    if blk.get("toc_field_lines"):
-        st["목차 필드"] = blk["toc_field_lines"]
-    return st
+    return {"프레임": {u["unit"]: {k: v for k, v in u.items() if k not in _UNIT_KEYS} for u in blk.get("units") or []},
+            **({"판정 없음": list(blk["unjudged"])} if blk.get("unjudged") else {})}

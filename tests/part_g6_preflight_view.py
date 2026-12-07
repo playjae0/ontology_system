@@ -245,8 +245,7 @@ def main(argv):
         return 0
     gateway.set_doc("B139U")
     SCR.stage_reset()
-    with gateway.branch("구조 사다리"):
-        gateway._account("structure", {"usage": {"prompt_tokens": 100, "completion_tokens": 10, "total_tokens": 110}})
+    gateway._account("structure", {"usage": {"prompt_tokens": 100, "completion_tokens": 10, "total_tokens": 110}})
     gateway._account("structure", {"usage": {"prompt_tokens": 200, "completion_tokens": 20, "total_tokens": 220}})
     print(SCR._stage_end())
     gateway._account("extract", {"usage": {"prompt_tokens": 700, "completion_tokens": 70, "total_tokens": 770}})
@@ -264,10 +263,10 @@ _u9 = [_sp.run([sys.executable, "-c", _U9] + a, cwd=str(ROOT), env={**os.environ
                text=True, stdin=_sp.DEVNULL, timeout=120) for a in ([], ["none"])]
 _e9 = re.findall(r"└ [\d.]+초 · 이 단계 호출 (\d+) · 입력 ([\d,]+) · 출력 ([\d,]+) / 누계 호출 (\d+) · 입력 ([\d,]+)", _u9[0].stdout)
 _j9 = json.loads(_u9[0].stdout.strip().splitlines()[-1]) if _u9[0].returncode == 0 else {}
-show("B139 ⓔ 토큰 — 단계 끝 줄마다 이 단계 · 누계(누계는 쌓인다) · 끝 표 갈래(구조 사다리 · 시트 확인 · 추출 · 임베딩) 합 = 게이트웨이 누계 · "
+show("B139 ⓔ 토큰 — 단계 끝 줄마다 이 단계 · 누계(누계는 쌓인다) · 끝 표 갈래(산문 구조 · 추출 · 임베딩 — B236 갈래 하나) 합 = 게이트웨이 누계 · "
      "LLM을 부른 명령은 공통 진입이 끝 줄 + 끝 표(표준 오류) · 부르지 않은 명령은 0",
      [(int(c), int(t)) for c, _i, _o, t, _ti in _e9] == [(2, 2), (2, 4)] and _j9.get("by") == _j9.get("tb") == [4, 1000, 100]
-     and _j9.get("갈래") == sorted(["구조 사다리", "시트 확인", "추출", "임베딩"])
+     and _j9.get("갈래") == sorted(["산문 구조", "추출", "임베딩"])
      and "■ 명령 끝 — LLM 사용량 — 이 명령 호출 4" in _u9[0].stderr and "LLM 끝 표(이 명령)" in _u9[0].stderr
      and "■ 명령 끝" not in _u9[1].stderr,
      f"단계 끝 {_e9} · 합 {_j9} · 끝 줄 {[ln for ln in _u9[0].stderr.splitlines() if '명령 끝' in ln][:1]} · {_u9[0].stderr[-300:]}")

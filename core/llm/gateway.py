@@ -49,7 +49,6 @@
 from __future__ import annotations
 
 import base64
-import contextlib
 import json
 import os
 import re
@@ -79,7 +78,7 @@ POINTS = {
     "answer": "⑧답변 생성",
     "coord_tag": "⑨좌표 태깅 (골격 칸 — 같은지 판단 · 판정 지시문 · 같다 · 다르다 · 애매)",
     "sheet_role": "⑩시트 역할 판정 (prose/ref + 이유 — 시트 이름 · 표본 줄만 · 층 어휘 0)",
-    "outline": "⑪문서 구조 · 목차 노드화 (사다리 · 시트 확인 · 덱 — 층 0 · 목차 노드화 — 제목마다 이 층의 노드 · 카테고리)",
+    "outline": "⑪문서 구조 · 목차 노드화 (산문 구조 · 덱 — 층 0 · 목차 노드화 — 제목마다 이 층의 노드 · 카테고리)",
     "reinforce": "⑫연결 보강 (엣지 없는 개체 — 닫힌 후보 안에서 소속·관계 + 근거 문장)",
 }
 
@@ -560,24 +559,13 @@ def usage_by(doc_id=None):
     return out
 
 
-#: **갈래 이름**(B139 ⑤ — 끝 표의 줄) — 태그 · 지점의 짧은 이름 · 한 지점 안에서 갈리는 호출(⑪ — 구조 사다리 · 시트 확인 ·
-#: 목차 노드화 · 덱)은 태그가 가르고 태그 하나 안에서 또 갈리면 호출부가 `branch(이름)`으로 말한다(구조 사다리)
+#: **갈래 이름**(B139 ⑤ — 끝 표의 줄) — 태그 · 지점의 짧은 이름 · 한 지점 안에서 갈리는 호출(⑪ — 산문 구조 · 목차 노드화 · 덱)은
+#: 태그가 가른다
 BRANCHES = {"extract": "추출", "judge": "판정", "embed": "임베딩", "image_summary": "그림 요약", "generate": "생성", "interview": "문답",
             "link": "질의 링킹", "struct_map": "구조 지도", "answer": "답변", "coord_tag": "좌표 태깅", "sheet_role": "시트 역할",
-            "outline": "목차 노드화", "structure": "시트 확인", "deck": "덱", "reading": "쪽 판독", "interpret": "쪽 해석", "reinforce": "보강", "chat": "사전 점검"}
-_BRANCH = []
+            "outline": "목차 노드화", "structure": "산문 구조", "deck": "덱", "reading": "쪽 판독", "interpret": "쪽 해석", "reinforce": "보강", "chat": "사전 점검"}
 #: 갈래 × 문서별 누계 — `{(갈래, 지점, doc_id): {calls, prompt, completion}}`(`_account`가 `USAGE_BY`와 같은 자리에서 센다)
 USAGE_BRANCH = {}
-
-
-@contextlib.contextmanager
-def branch(name):
-    """그 안의 호출을 갈래 `name`으로 센다(태그 하나 안의 갈래 — 구조 사다리)."""
-    _BRANCH.append(name)
-    try:
-        yield
-    finally:
-        _BRANCH.pop()
 
 
 def usage_table(doc_id=None, docs=None):
@@ -625,7 +613,7 @@ def _account(point, raw, quiet=False):
         b["prompt"] += int(u.get("prompt_tokens") or 0)
         b["completion"] += int(u.get("completion_tokens") or 0)
         b["max"] = max(b["max"], int(u.get("total_tokens") or 0))
-    br = USAGE_BRANCH.setdefault((_BRANCH[-1] if _BRANCH else BRANCHES.get(point, pl), pl, DOC["doc_id"]),
+    br = USAGE_BRANCH.setdefault((BRANCHES.get(point, pl), pl, DOC["doc_id"]),
                                  {"calls": 0, "prompt": 0, "completion": 0})
     br["calls"] += 1
     if isinstance(u, dict):
