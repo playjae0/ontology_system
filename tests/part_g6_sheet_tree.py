@@ -7,6 +7,7 @@
 B231 — 재료(글자 수 · 칸 · 개요n · 번호 없는 긴 줄 접기) · Word · 계약 꼴(청크 꽂힘 · 경계 없음 · 코드 분할) · 새+명령 · 힌트 전후 ·
 청크 분포 · 시트 사이 어긋남 · unsure · 참고는 확정 시트만 · 재사용 · `--again` · 지금 길 ⑧(옛 판 확정 그대로). 시트 둘 더(같은 「가.」가
 다른 깊이 · 번호 없는 긴 줄 덩어리) · 창작 Word(개요 수준 · 굵게 · 번호 목록).
+B234 — 새 길 청크 조립(경로 · 자기 글 · 경계 앞 글) · 크기는 코드 · cut 0 다시 묻기 0 · 힌트는 그 시트만 · 화면.
 B232 — 새 길을 인입에 선택지로(`--structure tree` — `--split-only`와만 · 손잡이보다 옵션) · 사다리 0 · 후처리 0 · cut 경계 · 재사용 ·
 말은 그 시트만(반영 줄) · 명령 · tree 확정 · 이전 길 확정 비교 · 기본 길은 tree 확정을 안 읽는다.
 """
@@ -245,11 +246,11 @@ def units():
 _u = units()
 _c = {n: [c for c in json.loads(TJ.read_text(encoding="utf-8"))["chunks"] if c["meta"].get("frame") == n] for n in _u}
 _kt = T.contract(T.check(HINT["끊긴꼴"][1], LB["끊긴꼴"])[0], LB["끊긴꼴"])["headings"]
-show("B232 ⓑ 새 길 — 문서 사다리 0 · 후처리 둘 0(LLM 결과 그대로) · 청크 경계는 cut · cut 0은 한 번 더 → 「경계 없음」",
+show("B232 ⓑ 새 길 — 문서 사다리 0 · 후처리 둘 0(LLM 결과 그대로) · 청크 경계는 cut · cut 0은 다시 묻지 않고 「경계 없음」(B234 ②)",
      json.loads(TJ.read_text(encoding="utf-8"))["structure"]["ladder"]["source"] is None and {u["mode"] for u in _u.values()} == {"tree"}
      and [(h["row"], h["parent"]) for h in _u["끊긴꼴"]["headings"]] == [(h["row"], h["parent"]) for h in _kt]
      and len(_c["항목열"]) == 2
-     and _u["깊이다름"]["tree"]["no_cut"] and _u["깊이다름"]["tree"]["calls"] == 2, [(h["row"], h["parent"]) for h in _u["끊긴꼴"]["headings"]])
+     and _u["깊이다름"]["tree"]["no_cut"] and _u["깊이다름"]["tree"]["calls"] == 1, [(h["row"], h["parent"]) for h in _u["끊긴꼴"]["headings"]])
 _r9 = run(*ING, "--split-only", "--structure", "tree")
 show("B232 ⓑ 같은 입력 재실행 LLM 0(재사용) · 지금 길 보존분 · 확정 · 고침 · 봉투 그대로",
      all(u["by"] == "재사용" for u in units().values() if u.get("tree")) and "호출 0" in _r9.stdout
@@ -260,7 +261,7 @@ _o = _pty(*ING, "--split-only", "--step", "--structure", "tree",
 _hint = _o.split("힌트(그 시트)")[-1]
 _cf = json.loads(SR.confirmed_path().read_text(encoding="utf-8"))["B230X"]
 show("B232 ⓒ 말 하나 → 그 시트만 다시(다른 시트 호출 0) · 반영 줄 ✓ · 바뀐 줄 · 문서 힌트 그대로 · 명령은 바로 걸림 · 이전 길 확정 비교 줄",
-     re.search(r"구조 끝 — \d+시트 · 호출 1 ", _hint) and re.search(r"힌트 1 — 바뀐 줄 [1-9]\d* · R3 머리 ✓ · R1~R2 무시 ✓", _hint)
+     re.search(r"힌트 1 — 바뀐 줄 [1-9]\d* · R3 머리 ✓ · R1~R2 무시 ✓", _hint)
      and {k: v for k, v in _cf.items() if k != SR.TREE_KEY} == _cf0 and "R12 제목 아님 — 적용" in _o
      and SR.fixes_of("B230X")["항목열"].get(12) and re.search(r"이전 길 확정 — 머리 \S+\(새 \S+\) · 제목 \d+\(새 \d+\) · 다른 줄 \d+", _o),
      [ln.strip() for ln in _o.splitlines() if "힌트 1 —" in ln or "이전 길 확정" in ln][:2])
@@ -281,7 +282,66 @@ _pu = {u["unit"]: u for u in json.loads(_P.work("parsed", "B230X.json").read_tex
 show("B232 ⓓ 지금 길(기본)은 tree 확정을 읽지 않는다",
      not _pu["RFQ요약"]["confirmed"] and _pu["RFQ요약"]["mode"] != "tree", _pu["RFQ요약"]["by"])
 
+# B234 — 새 길 청크 조립(청크 위 제목은 경로로만) · 크기는 코드가 형제 경계에서 · cut 0 다시 묻기 0 · 힌트는 그 시트만 · 화면
+D4, LONG = TMP / "B234X.xlsx", "설비의 운전 조건과 점검 주기를 함께 적는다 " * 4
+SPEC = ["양식 SP-01", "작성일 2026-12-07", "Ⅰ. 공통사양"] + [x for k, t in zip("가나다라마바", ("전원", "통신", "냉각", "배선", "접지", "소음"))
+                                                     for x in (f"{k}. {t}", f"{t} 기준을 따른다")]
+SH4 = [("사양A", SPEC), ("사양B", SPEC), ("크기", ["1. 큰 절"] + [x for k in "가나다라마바사아" for x in [f"{k}. 항목 {k}"]
+                                                      + [f"{k} 상세 {i} — {LONG}" for i in range(12)]]),
+       ("경계없음", ["가. 일반", "본문 하나", "나. 특별", "본문 둘"])]
+wb = Workbook()
+wb.remove(wb.active)
+for _n, _ls in SH4:
+    _ws = wb.create_sheet(title=_n)
+    for _t in _ls:
+        _ws.append([_t])
+wb.save(D4)
+_B = A([H(r, cut=True) for r in range(4, 15, 2)], head=3)
+(_FX.EXTRACT_HINTS / "B234X@sheet_tree.json").write_text(json.dumps({
+    "사양A": A([H(3)] + [H(r, 3, cut=r == 14) for r in range(4, 15, 2)]), "사양A@힌트": _B, "사양B": _B,
+    "크기": A([H(1, cut=True)] + [H(r, 1) for r in range(2, 94, 13)]), "경계없음": A([H(1), H(3)])}, ensure_ascii=False), encoding="utf-8")
+I4 = ("ingest-file", str(D4), "--doc-type", "b230x", "--allow-mock", "--sheets", "*:read", "--split-only")
+_r40 = run(*I4, "--structure", "tree")
+J4 = _P.work("struct_compare", "B234X@tree.json")
+
+
+def ch4(frame):
+    return [(re.search(r"!(R\d+(?:-R\d+)?)", c["source_locator"])[1], c["section"], c["text"].splitlines())
+            for c in json.loads(J4.read_text(encoding="utf-8"))["chunks"] if c["meta"].get("frame") == frame]
+
+
+CA, CB, CK = ch4("사양A"), ch4("사양B"), ch4("크기")
+print("   청크 A:", " / ".join(f"{a} | 경로: {b} | 본문: {' / '.join(t)}" for a, b, t in CA))
+print("   청크 B:", " / ".join(f"{a} | 경로: {b} | 본문: {' / '.join(t)}" for a, b, t in CB))
+_uA = {u["unit"]: u for u in json.loads(J4.read_text(encoding="utf-8"))["structure"]["units"]}
+show("B234 ⓐ 조립 A(바만 cut) — 경계 앞 R1~R2(경로 시트 · 표시) · 가~마(경로 Ⅰ. 공통사양 · 형제 경계 갈림) · 바(경로 Ⅰ. 공통사양 > 바. 소음) · "
+     "R3 글은 어느 본문에도 없다",
+     [(a, b) for a, b, _t in CA] == [("R1-R2", "사양A"), ("R4-R13", "Ⅰ. 공통사양"), ("R15", "Ⅰ. 공통사양 > 바. 소음")]
+     and not any("Ⅰ. 공통사양" in t for _a, _b, ts in CA for t in ts)
+     and {m["why"] for m in _uA["사양A"]["tree"]["marks"]} >= {"형제 경계 갈림", "경계 앞 글 — 판단 필요"}, CA)
+show("B234 ⓑ 조립 B(R3 머리 · 가~바 cut) — 경계 앞 R1~R2 + 가~바 각 청크(경로 Ⅰ. 공통사양 > 가. …) · 첫 청크 본문에 R3 없음",
+     [a for a, _b, _t in CB] == ["R1-R2", "R5", "R7", "R9", "R11", "R13", "R15"] and CB[1][1] == "Ⅰ. 공통사양 > 가. 전원"
+     and "Ⅰ. 공통사양" not in CB[0][2], CB[:2])
+show("B234 ⓒ 크기 — 부모 하나만 cut · 상한 넘음 → 형제 경계에서 나뉘고 조각 전부 같은 경로 · cut 0은 다시 묻기 0(호출 1) · 시트 한 청크 + 「경계 없음」",
+     len(CK) >= 2 and {b for _a, b, _t in CK} == {"1. 큰 절"} and all(t[0][0] in "가나다라마바사아" and t[0][1] == "." for _a, _b, t in CK)
+     and _uA["경계없음"]["tree"]["calls"] == 1 and _uA["경계없음"]["tree"]["no_cut"] and len(ch4("경계없음")) == 1, [a for a, _b, _t in CK])
+_r41 = run(*I4, "--structure", "tree")
+_o4 = _pty(*I4, "--step", "--structure", "tree", answers="c\nR4 경계 · R3 머리\nc\nq\n")
+_after4 = _o4.split("힌트(그 시트)")[-1]
+show("B234 ⓓ 힌트 — 말 하나 → 그 시트만 다시(다른 시트 진행 줄 0 · 파일 다시 파싱 0) · 다른 시트 청크 바이트 같음 · 「R4 경계 ✓」",
+     "R4 경계 ✓" in _after4 and "R3 머리 ✓" in _after4 and not re.search(r"구조 (사양B|크기|경계없음) \d/", _after4)
+     and "구조 예고" not in _after4 and ch4("사양B") == CB and ch4("크기") == CK, _after4.strip().splitlines()[:3])
+_seen4 = []
+_mk, T._mock = T._mock, lambda *a, **k: _seen4.append(T.gateway.DOC.get("doc_id")) or _mk(*a, **k)
+T.run_sheet("B234X", "경계없음", CMP.frames(D4, "*:read", "B234X")["경계없음"]["labs"], shadow=False)
+T._mock = _mk
+show("B234 ⓔ 화면 — 구조 예고 재사용 수가 실제와 같다 · 시트 확인 머리 줄에 입출력 토큰 · 경로 칸마다 역할 · 사용량 이름이 doc_id",
+     "구조 예고 — 4시트 · 재사용 4" in _r41.stdout and re.search(r"LLM 호출 1 · 입력 \d+ · 출력 \d+", _after4)
+     and "› Ⅰ. 공통사양(설명) · 코드" not in _o4 and "› Ⅰ. 공통사양 › 가. 전원(설명)" in _o4 and _seen4 == ["B234X"],
+     [re.findall(r"구조 예고 — [^\n]*", _r41.stdout)[:1], re.findall(r"LLM 호출[^\n]*", _after4)[:1], re.findall(r"✂[^\n]*", _o4)[:2], _seen4])
+
 (_FX.EXTRACT_HINTS / "B230X@sheet_tree.json").unlink(missing_ok=True)
+(_FX.EXTRACT_HINTS / "B234X@sheet_tree.json").unlink(missing_ok=True)
 (_FX.EXTRACT_HINTS / "B231W@sheet_tree.json").unlink(missing_ok=True)
 shutil.rmtree(TMP, ignore_errors=True)
 done()

@@ -135,8 +135,8 @@ _TREE_LINE = re.compile(r"^  [│ ]*(├─|└─|✂)")
 _SPAN = re.compile(r"!(?:R|P)(\d+)(?:-(?:R|P)(\d+))?")
 
 
-def _spans(frame, chunks):
-    """청크마다 `(시작 행, 끝 행, 번호, 경로)` — locator에서(그림 조각 · 행 없는 것은 뺀다)."""
+def _spans(frame, chunks, roles=False):
+    """청크마다 `(시작 행, 끝 행, 번호, 경로)` — locator에서(그림 조각 · 행 없는 것은 뺀다) · `roles`면 경로 칸마다 역할(새 길 — B234 ④)."""
     out = []
     for i, c in enumerate(chunks or [], start=1):
         m = _SPAN.search(str(c.get("source_locator") or ""))
@@ -144,7 +144,7 @@ def _spans(frame, chunks):
             a = int(m.group(1))
             part = (c.get("meta") or {}).get("char_cap_part")     # 크기 나눔 조각(B197 ⑤)
             out.append((a, int(m.group(2) or a), i,
-                        path_of(frame, c) + (f" (나눔 {part[0]}/{part[1]})" if part else "")))
+                        path_of(frame, c, roles) + (f" (나눔 {part[0]}/{part[1]})" if part else "")))
     return sorted(out)
 
 
@@ -215,7 +215,7 @@ def toc_lines(frame, fr, chunks=None):
     """목차 줄(B137 ⑥ · B139 ④) — **나무 글자**(`├─` · `└─` · `│` — 깊이 · 형제가 보이게) · 줄마다 꼴 표기 없음(꼴은 사다리 한 줄에만 —
     `행 · 글 — 역할 · 표지`) · **청크 경계**(`✂ 청크 n — 경로` — 청크가 그 줄에서 시작하면 그 줄 앞 · 본문에서 시작하면 바로 앞 줄 뒤) ·
     청크 안 줄의 판단 필요는 그대로 올리고 「청크 안 — 경로 영향 없음」 · `[(줄, 판단 필요인가)]`."""
-    spans = _spans(frame, chunks)
+    spans = _spans(frame, chunks, fr.get("mode") == "tree")
     items = _items(frame, fr, frozenset(a for a, _b, _i, _p in spans))
     kids = {}
     for k, it in enumerate(items):
@@ -304,9 +304,12 @@ def detail_lines(frame, fr):
     return out
 
 
-def path_of(frame, c):
-    """청크의 전체 경로 — 시트 › … › 자기 제목(목차의 부모 사슬 — B130 ②)."""
+def path_of(frame, c, roles=False):
+    """청크의 전체 경로 — 시트 › … › 자기 제목(목차의 부모 사슬 — B130 ②) · `roles`면 칸마다 역할(새 길 — 「설명」 · B234 ④)."""
     m = c.get("meta") or {}
+    if roles and m.get("structure") is not None:
+        return " › ".join([frame] + [x["text"] + (f"({'설명' if x['role'] == '주제' else x['role']})" if x.get("role") else "")
+                                     for x in m["structure"]])
     sec = str(m.get("section_path") or c.get("section") or "")
     parts = [p.strip() for p in sec.replace(" › ", " > ").split(" > ") if p.strip() and p.strip() != frame]
     return " › ".join([frame] + parts)

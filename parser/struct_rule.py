@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import hashlib
+import itertools
 import json
 
 from . import ladder as PL
@@ -74,6 +75,8 @@ def frame_chunks(name, lines, rows, locator, sep, base_meta, *, structure_fn=Non
             "text": "\n".join(t for _r, t in lines),
             "meta": meta,
         }]
+    if (st or {}).get("mode") == "tree":            # 새 길 — 청크는 계층으로 · 청크 위 제목은 경로로만 (B234 ①)
+        return _tree_chunks(name, lines, rows0, info, locator, sep, base_meta, frame_info)
     smap = {"rows": rows}
     stats = struct_map.level_stats(smap, lines)
     pick, reason, oor = (1, "절(LLM)", False) if cut else struct_map.choose_level(stats)   # 목차 위의 크기 구간(B118 — B132 ⑥ 그대로)
@@ -320,6 +323,44 @@ def _sibling_parts(body, rows):
             acc = []
         acc = acc + b
     return out + ([acc] if acc else [])
+
+
+def _tree_chunks(name, lines, rows, info, locator, sep, base_meta, frame_info):
+    """새 길(B234 ① — 방식 tree) 청크 — `cut` 제목 = 그 아래 전부(안쪽 제목 · 안쪽 `cut`은 본문 · 제목 글은 경로) · 머리와 `cut` 제목의
+    조상은 **경로로만** · 그 밖의 글은 가장 가까운 경로 제목(없으면 시트) 아래 이어진 덩어리마다 따로 청크 · 머리(첫 제목) 위 글은 시트 청크 ·
+    상한(권장 × `CHUNK_OVER`)을 넘으면 코드가 형제 경계에서(`_sibling_parts` — 조각 전부 같은 경로). 글 줄은 정확히 한 청크에."""
+    def up(r):                                      # 자기부터 조상까지(가까운 것부터)
+        out = []
+        while r not in (None, FRAME_ROW) and r in info and r not in out:
+            out.append(r)
+            r = info[r].get("parent")
+        return out
+    marked = {r for r, h in info.items() if r != FRAME_ROW and h.get("cut")}
+    cut = {r for r in marked if not set(up(r)[1:]) & marked}
+    path_only = {r for r, h in info.items() if r != FRAME_ROW and h.get("sig") == PL.TITLE} | {a for c in cut for a in up(c)[1:]}
+    keys, owner = [], None
+    for n, _t in lines:
+        owner, ch = (n if n in info and n != FRAME_ROW else owner), up(n if n in info and n != FRAME_ROW else owner)
+        top = next((a for a in reversed(ch) if a in cut), None)
+        keys.append(None if n in path_only or n in cut else ("pre", None) if owner is None else (top, top) if top
+                    else ("g", next((a for a in ch if a in path_only), None)))
+    text_of, chunks = dict(lines), []
+    for k, grp in itertools.groupby(zip(keys, lines), key=lambda x: x[0]):
+        ls = [ln for _k, ln in grp]
+        if k is not None:
+            chunks.append({"source_locator": locator(ls[0][0], ls[-1][0]), "section": "", "text": "\n".join(t for _n, t in ls),
+                           "meta": {}, "_lines": ls, "_key": k[1]})
+    out = []
+    for c in struct_map.cap_chars(chunks, {}, locator, {n for n, _t in lines}, struct_map.CHUNK_MAX_CHARS * CHUNK_OVER,
+                                  lambda b: _sibling_parts(b, rows)):
+        hs = list(reversed(up(c.pop("_key"))))
+        for x in ("_row0", "_piece", "_owner"):
+            c.pop(x, None)
+        sec = sep.join(text_of[r].strip() for r in hs) or name
+        out.append({**c, "section": sec, "meta": {**c["meta"], "split_path": PATH_STRUCT, "frame": name, **base_meta, "split_level": 1,
+                                                  "section_path": sec, "structure": [_chain_item(info[r], text_of[r].strip(), r) for r in hs],
+                                                  **({"structure_frame": frame_info} if frame_info else {})}})
+    return out
 
 
 def _chain_item(h, text, row=None):

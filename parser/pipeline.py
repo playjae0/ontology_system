@@ -461,7 +461,11 @@ def _structure_hook(structure, doc_id, kept_map, fixes, sheet_roles, confirmed=N
     def prepare(frames):
         fs = [f for f in frames if f not in skip]
         box["n"] = len(fs)
-        event({"단계": "구조", "때": "예고", "n": len(fs), "재사용": sum(1 for f in fs if f in (kept_map.get("structure") or {})),
+        tree, seen, reuse = getattr(structure, "tree", None), [], 0     # 새 길은 새 길 재사용 기록 · tree 확정으로 센다 (B234 ④)
+        for f in fs:
+            reuse += bool(tree(doc_id, f, frames[f], list(seen), probe=True)) if callable(tree) else f in (kept_map.get("structure") or {})
+            seen.append((f, frames[f]))
+        event({"단계": "구조", "때": "예고", "n": len(fs), "재사용": reuse,
                "덧": [f"확정 {sum(1 for f in fs if f in (confirmed or {}))}"]})
         return hook.prepare(frames)
 
@@ -476,6 +480,23 @@ def _structure_hook(structure, doc_id, kept_map, fixes, sheet_roles, confirmed=N
         return out
     fn.prepare = prepare
     return fn, made, tally
+
+
+def refresh_frame(res, adapter, doc_id, path, frame, structure, fixes=None, sheet_roles=None):
+    """**그 시트만 다시**(B234 ③ — 새 길의 힌트) — 그 프레임만 읽어 구조 훅(진행 사건 0)으로 다시 세우고 봉투의 그 프레임 청크 · 구조 셈의
+    그 칸 · 구조 블록을 갈아 끼운다(다른 프레임 판단 · 청크 · 좌표 · 그림 단계 0 · 새 청크는 좌표 태깅 전 조각 그대로) · 같은 `res`."""
+    raw, adapter, _empty = _read_doc(res, path, sheet_roles, None, adapter)
+    if raw.get("sheets") is not None:
+        raw = {**raw, "sheets": [s for s in raw["sheets"] if s.get("name") == frame]}
+    hook, _made, tally = _structure_hook(structure, doc_id, {}, fixes, sheet_roles)
+    new = mark_roles(_extract(adapter, raw, doc_id, {}, {}, [], None, None, hook), sheet_roles)
+    env, frs = res.envelope, res.report["structure"]["프레임"]
+    frs.update(tally.get("프레임") or {})
+    at = next((i for i, c in enumerate(env["chunks"]) if (c.get("meta") or {}).get("frame") == frame), len(env["chunks"]))
+    env["chunks"] = [c for c in env["chunks"] if (c.get("meta") or {}).get("frame") != frame]
+    env["chunks"][at:at] = new
+    env["structure"] = struct_rule.block(res.report["structure"], env["chunks"])
+    return res
 
 
 def _env_extras(env, res, doc_coord, dk_tally, nodes=None, labels=None, boxes=None, reading=None, link=None, interpret=None):

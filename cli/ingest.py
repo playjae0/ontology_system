@@ -41,6 +41,7 @@
 """
 from __future__ import annotations
 
+import json
 import re
 import sys
 from pathlib import Path
@@ -280,6 +281,13 @@ def _parse_doc(doc, sel, row, coord_cap, roles, no_images, doc_coord, step, no_c
                          out=str(paths.work("struct_compare", f"{sel['doc_id']}@tree.json")) if tree else it_out, coord_cap=coord_cap,
                          sheet_roles=roles, no_images=no_images, doc_coord=doc_coord,
                          no_capture=no_capture)
+    def _refresh(r, frame):                          # 새 길 힌트 — 그 시트만 다시 세워 봉투에 갈아 끼운다(파일 전체 다시 파싱 0 · B234 ③)
+        from cli.parse import load_adapter
+        from parser import pipeline as _PL
+        r = _PL.refresh_frame(r, load_adapter(str(sel["adapter"])), sel["doc_id"], str(doc), frame, _ST.structurer(),
+                              _ST.fixes_of(sel["doc_id"]), roles)
+        store.atomic_write_bytes(Path(out), (json.dumps(r.envelope, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+        return r
     res, out = _parse_now()
     if not res.ok:
         rows = SCR.fail_rows(res.failures)
@@ -299,7 +307,7 @@ def _parse_doc(doc, sel, row, coord_cap, roles, no_images, doc_coord, step, no_c
         from cli import sheet_screen as _SS
         print(_SS.sheet_pieces_line(res.envelope, roles))       # 파싱 끝 — 시트별 조각 (B112 ②)
     from cli import structure_screen as _STS             # 구조 표 · 약한 구조 · 사람의 고침 (B119 ③)
-    res, go = _STS.gate(res, sel["doc_id"], lambda: _parse_now()[0], ask=step, layers=lz)
+    res, go = _STS.gate(res, sel["doc_id"], lambda: _parse_now()[0], ask=step, layers=lz, refresh=_refresh if tree else None)
     if go and _PI.ASK is not None and res.ok:             # 쪽 해석 — 판독 표 자리 (B233 ⑧)
         from cli import reading_screen as _RS
         res, go = _RS.interpret_gate(res, sel["doc_id"], lambda: _parse_now()[0], ask=step)
