@@ -593,6 +593,7 @@ for lay in LAYERS:
 shutil.rmtree(TMP, ignore_errors=True)
 print("\n   표본별 골격 아래 비율(창작 표본 — 근거가 아니다): "
       + " · ".join(f"{k}·{lay} {v[0]}%({v[1]}/{v[2]})" for (k, lay), v in sorted(RATIO.items())))
+tuning.apply({})                                          # 작은 청크 손잡이는 이 조각 몫 — 뒤 조각에 남기지 않는다
 with contextlib.redirect_stdout(io.StringIO()):
     init.init(fresh_=True, all_=True)
 done()

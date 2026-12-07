@@ -165,7 +165,7 @@ from core.state.bootstrap import load_config               # noqa: E402
 _DTQ, _DQ = "b201_quality", "B201Q"                       # 품질층(`uses` Property · 값 선언 없음)으로 같은 표본을 읽는다 — 렌즈 없음
 _register("quality", _DTQ)
 (HINTS / f"{_DQ}.json").write_text(json.dumps(HINTS_OF["B120TW"], ensure_ascii=False), encoding="utf-8")
-for _k in ("structure", "outline"):
+for _k in ("sheet_tree", "outline"):
     (HINTS / f"{_DQ}@{_k}.json").write_text((HINTS / f"B120TW@{_k}.json").read_text(encoding="utf-8"), encoding="utf-8")
 _pq = TMP / f"{_DQ}.xlsx"
 _pq.write_bytes((TMP / "B120TW.xlsx").read_bytes())
