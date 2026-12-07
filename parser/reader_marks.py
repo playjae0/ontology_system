@@ -70,6 +70,16 @@ def _ends(sh):
     return out
 
 
+def _arrow(sh):
+    """선 · 연결선의 화살촉이 어느 끝에 있나(B233 ② — XML `a:ln/a:headEnd` = 시작 끝 · `a:tailEnd` = 끝 끝 · `type`이 none이 아니면 있음) —
+    `start` · `end` · `both` · `none` · 선 칸이 없으면 None. 사실만 — 뜻은 해석이 쪽의 주장 안에서 정한다."""
+    ln = sh._element.find(f".//{_A}ln")
+    if ln is None:
+        return None
+    on = [e is not None and (e.get("type") or "none") != "none" for e in (ln.find(f"{_A}headEnd"), ln.find(f"{_A}tailEnd"))]
+    return {(True, True): "both", (True, False): "start", (False, True): "end"}.get(tuple(on), "none")
+
+
 def mark(m, sh, prefix, geo):
     """글 없는 도형 하나를 표시로 — 플레이스홀더(빈 자리표)는 표시가 아니다."""
     if m is None or getattr(sh, "is_placeholder", False):
@@ -79,6 +89,11 @@ def mark(m, sh, prefix, geo):
     rec = {"id": ref, "kind": KIND, **geo, "shape": _shape_name(sh), "color": _color(sh)}
     if sh._element.tag.endswith("}cxnSp"):
         rec["_ends"] = _ends(sh)
+    if rec["shape"] in ("선", "연결선"):
+        rec["arrow"] = _arrow(sh)                           # 화살촉 · 회전 — 해석 입력에만 실린다(판독 입력은 네 칸 그대로 · B233)
+    rot = getattr(sh, "rotation", 0) or 0
+    if rot:
+        rec["rot"] = round(float(rot), 1)
     m["marks"].append(rec)
     note(m, sh, ref)
 

@@ -68,6 +68,22 @@ def build(out=OUT):
     return out
 
 
+def build_interpret(out):
+    """**해석 사례 2 — PDF 두 쪽**(B233 — 창작 · 부록 A) — 앞 쪽 「라인별 투자 계획」 · 이 쪽 「B라인 증설 투자 지연 이슈」."""
+    import fitz                                             # PyMuPDF
+    doc = fitz.open()
+    for lines in (["라인별 투자 계획", "A라인 증설 2026년 4분기 · B라인 증설 2027년 2분기 양산"],
+                  ["B라인 증설 투자 지연 이슈", "장비 입고 지연(공급사 납기 8주 지연)으로 B라인 양산 일정 2027년 2분기 → 3분기",
+                   "대응: 대체 공급사 검토 · 기존 라인 가동률 상향"]):
+        p = doc.new_page()
+        for i, t in enumerate(lines):
+            p.insert_text((60, 90 + i * 40), t, fontsize=18 if i == 0 else 11, fontname="korea")
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
+    doc.save(str(out))
+    doc.close()
+    return Path(out)
+
+
 if __name__ == "__main__":
     p = build(sys.argv[1] if len(sys.argv) > 1 else OUT)
     print(f"[fixture] {p}  [{p.stat().st_size / 1024:.0f}KB]")

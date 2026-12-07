@@ -1,0 +1,359 @@
+{
+ "pages": {
+  "1": {
+   "head": {
+    "title": "라인별 투자 계획",
+    "role": "계획",
+    "continues": false,
+    "inherited": []
+   },
+   "detail": [
+    {
+     "text": "A라인은 2026년 4분기, B라인은 2027년 2분기 양산을 목표로 증설한다",
+     "boxes": [
+      "P1"
+     ],
+     "basis": "보임"
+    }
+   ],
+   "figures": [],
+   "objects": [
+    {
+     "name": "A라인",
+     "surface": "A라인",
+     "what": null,
+     "split_from": null,
+     "belongs": [],
+     "aliases": [],
+     "boxes": [
+      "P1"
+     ]
+    },
+    {
+     "name": "B라인",
+     "surface": "B라인",
+     "what": null,
+     "split_from": null,
+     "belongs": [],
+     "aliases": [],
+     "boxes": [
+      "P1"
+     ]
+    }
+   ],
+   "relations": [],
+   "numbers": [
+    {
+     "item": "B라인 양산 목표",
+     "value": "2027 2Q",
+     "unit": null,
+     "target": "B라인",
+     "quote": null,
+     "nature": "현황",
+     "boxes": [
+      "P1"
+     ]
+    }
+   ],
+   "refs": [],
+   "summary": [
+    {
+     "text": "라인별 증설 계획 — B라인 양산 목표는 2027년 2분기다.",
+     "boxes": [
+      "P1"
+     ]
+    }
+   ],
+   "closer": []
+  },
+  "2": {
+   "first": {
+    "head": {
+     "title": "B라인 증설 투자 지연 이슈",
+     "role": "이슈",
+     "continues": true,
+     "inherited": [
+      {
+       "what": "라인별 투자 계획",
+       "from": "앞 쪽"
+      }
+     ]
+    },
+    "detail": [
+     {
+      "text": "공급사 납기가 8주 늦어져 B라인 장비 입고가 지연됐다",
+      "boxes": [
+       "P2"
+      ],
+      "basis": "보임"
+     },
+     {
+      "text": "그 결과 B라인 양산 일정이 2027년 2분기에서 3분기로 밀렸다",
+      "boxes": [
+       "P2"
+      ],
+      "basis": "보임"
+     }
+    ],
+    "figures": [],
+    "objects": [
+     {
+      "name": "B라인",
+      "surface": "B라인",
+      "what": null,
+      "split_from": null,
+      "belongs": [],
+      "aliases": [],
+      "boxes": [
+       "P2"
+      ]
+     },
+     {
+      "name": "공급사",
+      "surface": "공급사",
+      "what": null,
+      "split_from": null,
+      "belongs": [],
+      "aliases": [],
+      "boxes": [
+       "P2"
+      ]
+     },
+     {
+      "name": "장비 입고",
+      "surface": "장비 입고",
+      "what": null,
+      "split_from": null,
+      "belongs": [
+       {
+        "to": "B라인",
+        "clue": "쪽 글"
+       }
+      ],
+      "aliases": [],
+      "boxes": [
+       "P2"
+      ]
+     },
+     {
+      "name": "양산 일정",
+      "surface": "양산 일정",
+      "what": null,
+      "split_from": null,
+      "belongs": [
+       {
+        "to": "B라인",
+        "clue": "쪽 글"
+       }
+      ],
+      "aliases": [],
+      "boxes": [
+       "P2"
+      ]
+     }
+    ],
+    "relations": [
+     {
+      "text": "공급사 납기 지연 → 장비 입고 지연 → B라인 양산 일정 연기",
+      "boxes": [
+       "P2"
+      ],
+      "basis": "보임"
+     }
+    ],
+    "numbers": [
+     {
+      "item": "납기 지연",
+      "value": "8",
+      "unit": "주",
+      "target": "공급사",
+      "quote": "8주 지연",
+      "nature": "결론",
+      "boxes": [
+       "P2"
+      ]
+     }
+    ],
+    "refs": [],
+    "summary": [
+     {
+      "text": "공급사 납기 8주 지연으로 B라인 양산이 2027년 3분기로 밀렸다.",
+      "boxes": [
+       "P2"
+      ]
+     }
+    ],
+    "closer": [
+     {
+      "boxes": [
+       "P2"
+      ],
+      "area": null,
+      "why": "부분 1"
+     },
+     {
+      "boxes": [
+       "P2"
+      ],
+      "area": null,
+      "why": "부분 2"
+     },
+     {
+      "boxes": [
+       "P2"
+      ],
+      "area": null,
+      "why": "부분 3"
+     },
+     {
+      "boxes": [
+       "P2"
+      ],
+      "area": null,
+      "why": "부분 4"
+     },
+     {
+      "boxes": [
+       "P2"
+      ],
+      "area": null,
+      "why": "부분 5"
+     }
+    ]
+   },
+   "final": {
+    "head": {
+     "title": "B라인 증설 투자 지연 이슈",
+     "role": "이슈",
+     "continues": true,
+     "inherited": [
+      {
+       "what": "라인별 투자 계획",
+       "from": "앞 쪽"
+      }
+     ]
+    },
+    "detail": [
+     {
+      "text": "공급사 납기가 8주 늦어져 B라인 장비 입고가 지연됐다",
+      "boxes": [
+       "P2"
+      ],
+      "basis": "보임"
+     },
+     {
+      "text": "그 결과 B라인 양산 일정이 2027년 2분기에서 3분기로 밀렸다",
+      "boxes": [
+       "P2"
+      ],
+      "basis": "보임"
+     }
+    ],
+    "figures": [],
+    "objects": [
+     {
+      "name": "B라인",
+      "surface": "B라인",
+      "what": null,
+      "split_from": null,
+      "belongs": [],
+      "aliases": [],
+      "boxes": [
+       "P2"
+      ]
+     },
+     {
+      "name": "공급사",
+      "surface": "공급사",
+      "what": null,
+      "split_from": null,
+      "belongs": [],
+      "aliases": [],
+      "boxes": [
+       "P2"
+      ]
+     },
+     {
+      "name": "장비 입고",
+      "surface": "장비 입고",
+      "what": null,
+      "split_from": null,
+      "belongs": [
+       {
+        "to": "B라인",
+        "clue": "쪽 글"
+       }
+      ],
+      "aliases": [],
+      "boxes": [
+       "P2"
+      ]
+     },
+     {
+      "name": "양산 일정",
+      "surface": "양산 일정",
+      "what": null,
+      "split_from": null,
+      "belongs": [
+       {
+        "to": "B라인",
+        "clue": "쪽 글"
+       }
+      ],
+      "aliases": [],
+      "boxes": [
+       "P2"
+      ]
+     }
+    ],
+    "relations": [
+     {
+      "text": "공급사 납기 지연 → 장비 입고 지연 → B라인 양산 일정 연기",
+      "boxes": [
+       "P2"
+      ],
+      "basis": "보임"
+     }
+    ],
+    "numbers": [
+     {
+      "item": "납기 지연",
+      "value": "8",
+      "unit": "주",
+      "target": "공급사",
+      "quote": "8주 지연",
+      "nature": "결론",
+      "boxes": [
+       "P2"
+      ]
+     }
+    ],
+    "refs": [],
+    "summary": [
+     {
+      "text": "공급사 납기 8주 지연으로 B라인 양산이 2027년 3분기로 밀렸다.",
+      "boxes": [
+       "P2"
+      ]
+     }
+    ],
+    "closer": []
+   }
+  }
+ },
+ "file": {
+  "text": "B라인 증설 계획과 그 지연 이슈를 다루는 두 쪽 문서다.",
+  "flow": [
+   {
+    "pages": [
+     1,
+     2
+    ],
+    "what": "계획 → 지연"
+   }
+  ],
+  "objects": [
+   "B라인"
+  ]
+ }
+}

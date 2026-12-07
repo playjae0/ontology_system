@@ -1,0 +1,56 @@
+{
+ "slides": [
+  {
+   "slide": 1,
+   "title": "해석 시험 — 사례 넷",
+   "section": null,
+   "continues": null,
+   "subject": "사례 넷 표지",
+   "processes": [],
+   "no_entities": false
+  },
+  {
+   "slide": 2,
+   "title": "버 발생 원인 분석",
+   "section": "노칭 버 개선",
+   "continues": null,
+   "subject": "버 원인",
+   "processes": [
+    "노칭"
+   ],
+   "no_entities": false
+  },
+  {
+   "slide": 3,
+   "title": "B라인 증설 투자 지연 이슈",
+   "section": "2027 설비 투자 검토",
+   "continues": null,
+   "subject": "투자 지연",
+   "processes": [],
+   "no_entities": false
+  },
+  {
+   "slide": 4,
+   "title": "A/B 유닛 진공 패드 교체 결과",
+   "section": "스태킹 설비 개선 결과",
+   "continues": null,
+   "subject": "패드 교체",
+   "processes": [
+    "스태킹"
+   ],
+   "no_entities": false
+  },
+  {
+   "slide": 5,
+   "title": "용접 불량 유형 사례",
+   "section": "탭 용접 불량 유형",
+   "continues": null,
+   "subject": "불량 유형",
+   "processes": [
+    "탭 용접"
+   ],
+   "no_entities": false
+  }
+ ],
+ "overview": "사례 넷 시험 덱"
+}

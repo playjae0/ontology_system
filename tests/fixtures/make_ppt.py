@@ -167,6 +167,58 @@ def build_report(out):
     return Path(out)
 
 
+def build_interpret(out):
+    """**해석 사례 넷 덱**(B233 — 창작 · 부록 A) — 표지 · 원인 분석(글 · 표 · 꺾은선) · 투자 지연 · 합친 유닛 · 사진 넷(따로 놓인
+    그림 — 그룹 아님) + 화살촉 있는 연결선 셋(끝에 화살촉)."""
+    import io
+    from pptx import Presentation
+    from pptx.chart.data import CategoryChartData
+    from pptx.enum.chart import XL_CHART_TYPE
+    from pptx.enum.shapes import MSO_CONNECTOR
+    from pptx.oxml.ns import qn
+    from pptx.util import Inches
+    from lxml import etree
+
+    prs = Presentation()
+    one = prs.slide_layouts[5]
+
+    def box(s, text, top, left=0.5, w=8.0):
+        s.shapes.add_textbox(Inches(left), Inches(top), Inches(w), Inches(0.6)).text_frame.text = text
+
+    s = prs.slides.add_slide(prs.slide_layouts[0])                       # 1 — 표지
+    s.shapes.title.text, s.placeholders[1].text = "해석 시험 — 사례 넷", "노칭 버 개선 · 2027 설비 투자 검토 · 스태킹 설비 개선 결과 · 탭 용접 불량 유형"
+    s = prs.slides.add_slide(one)                                         # 2 — 원인 분석 · 표 · 꺾은선
+    s.shapes.title.text = "버 발생 원인 분석"
+    box(s, "금형 마모가 진행되면 버 높이가 커진다. 관리 기준 15 µm 이하", 1.4)
+    tb = s.shapes.add_table(2, 6, Inches(0.5), Inches(2.2), Inches(8), Inches(0.8)).table
+    for c, (a, b) in enumerate([("타발 수", "버 높이"), ("10만", "8"), ("20만", "11"), ("30만", "14"), ("40만", "18"), ("50만", "21")]):
+        tb.cell(0, c).text, tb.cell(1, c).text = a, b
+    cd = CategoryChartData()
+    cd.categories = ["10만", "20만", "30만", "40만", "50만"]
+    cd.add_series("버 높이", (8, 11, 14, 18, 21))
+    cd.add_series("기준", (15, 15, 15, 15, 15))
+    s.shapes.add_chart(XL_CHART_TYPE.LINE, Inches(0.5), Inches(3.2), Inches(8), Inches(3.5), cd)
+    s = prs.slides.add_slide(one)                                         # 3 — 투자 지연
+    s.shapes.title.text = "B라인 증설 투자 지연 이슈"
+    box(s, "장비 입고 지연(공급사 납기 8주 지연)으로 B라인 양산 일정 2027년 2분기 → 3분기", 1.5)
+    box(s, "대응: 대체 공급사 검토 · 기존 라인 가동률 상향", 2.5)
+    s = prs.slides.add_slide(one)                                         # 4 — 합친 유닛
+    s.shapes.title.text = "A/B 유닛 진공 패드 교체 결과"
+    box(s, "A/B 유닛 진공 패드를 실리콘 → 우레탄으로 교체 후 흡착 미스 0.8% → 0.1%", 1.5)
+    box(s, "단, B 유닛은 패드 마모 주기가 2주로 짧아짐 — 점검 주기 조정 필요", 2.5)
+    s = prs.slides.add_slide(one)                                         # 5 — 사진 넷 + 화살촉 있는 선 셋
+    s.shapes.title.text = "용접 불량 유형 사례"
+    for i, rgb in enumerate(((0x80, 0x80, 0x80), (0x40, 0x40, 0xC0), (0xC0, 0x40, 0x40), (0x30, 0x30, 0x30))):
+        s.shapes.add_picture(io.BytesIO(_png(64 + i, 48, rgb)), Inches(0.5 + i * 2.3), Inches(2.0), Inches(2.0), Inches(1.5))
+    for i in (1, 2, 3):
+        ln = s.shapes.add_connector(MSO_CONNECTOR.STRAIGHT, Inches(1.5 + i * 2.3), Inches(4.2), Inches(1.4 + i * 2.3), Inches(3.0))
+        etree.SubElement(ln.line._get_or_add_ln(), qn("a:tailEnd")).set("type", "triangle")     # 끝 끝에 화살촉
+    box(s, "외관 검사 기준: 비드 폭 1.2~1.8 mm", 4.6)
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
+    prs.save(out)
+    return Path(out)
+
+
 if __name__ == "__main__":
     p = build(sys.argv[1] if len(sys.argv) > 1 else OUT)
     print(f"[fixture] {p}  [{p.stat().st_size / 1024:.0f}KB]")

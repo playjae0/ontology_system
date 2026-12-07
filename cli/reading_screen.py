@@ -107,3 +107,63 @@ def gate(res, doc_id, reparse):
         res = reparse()
         if not res.ok:
             return res, False
+
+
+# ---------------------------------------------------------------- 쪽 해석 (B233 — `--split-only --step --interpret` · 판독 표 자리)
+IT_PROMPT = "   [계속 c / 멈춤 q / 고침 <쪽> 다시 <말> · <쪽> 자세히 <상자 id>] "
+IT_HELP = ("   c(ㅊ)는 계속 · q(ㅂ)는 멈춤 · 「<쪽> 다시 <말>」(그 쪽만 말을 넣어 다시 해석 — 다른 쪽은 재사용 · 앞 쪽에 기댄 다음 쪽은 다시) · "
+           "「<쪽> 자세히 <상자 id>」(그 그림 원본 · 그 상자 영역을 첫 부름부터 붙인다) — 상자 id는 split md의 근거 상자 · 다시 친다")
+
+
+def interpret_notice(n):
+    """부르기 전 예고 한 줄(판독 예고와 같은 자리)."""
+    print(f"   해석 — 쪽 {n.get('쪽', 0)} · 부름 {n.get('부름', 0)} · 재사용 {n.get('재사용', 0)} · 건너뜀 {n.get('건너뜀', 0) + n.get('지움', 0)} · "
+          "파일 요약 1(또는 재사용) · 부분 보기는 부르는 중에 정해진다")
+
+
+def parse_it_fix(answer, env):
+    """해석 고침 → `(쪽, 고침)` · 못 읽으면 None — 쪽은 해석 블록에 있는 쪽 · 상자 id는 그 쪽 봉투 상자."""
+    from parser.reading import AGAIN, DETAIL
+    toks = answer.split()
+    if len(toks) < 3 or not toks[0].isdigit() or RM.it_entry(env, page=int(toks[0])) is None:
+        return None
+    page = int(toks[0])
+    if toks[1] == AGAIN:
+        return page, {"action": AGAIN, "hint": " ".join(toks[2:])}
+    pg = next((x for x in (env.get("boxes") or {}).get("pages") or [] if x.get("page") == page), {})
+    if toks[1] == DETAIL and len(toks) == 3 and toks[2] in {b["id"] for b in pg.get("boxes") or []}:
+        return page, {"action": DETAIL, "box": toks[2]}
+    return None
+
+
+def interpret_gate(res, doc_id, reparse, ask=True):
+    """쪽마다 해석 블록과 파일 요약을 보이고 묻는다 — `(res, 계속?)` · 고치면 `@해석`에 기록하고 다시 파싱(그 쪽만 다시)."""
+    from core.build import interpret as IT
+    from core.build import structure as ST
+    while True:
+        env = res.envelope or {}
+        n = ((env.get("interpret") or {}).get("counts")) or {}
+        if ask:
+            for ln in RM.it_head(env):
+                print("   " + ln)
+            for e in RM.it_pages(env):
+                _screen.say(f"   ── 쪽 {e['page']}" + (f" · 슬라이드 {e['slide']}" if e.get("slide") else ""), "head")
+                for ln in RM.it_block(e, capture=False):
+                    print("   " + ln)
+        _screen.say(f"   해석 끝 — 부름 {n.get('부름', 0)} · 재사용 {n.get('재사용', 0)} · 부분 보기 {n.get('부분 보기 쪽', 0)}쪽 · 부분 "
+                    f"{n.get('부분', 0)}개 · 원본 {n.get('원본', 0)} · 렌더 {n.get('렌더', 0)} · 캡처 자름 {n.get('캡처 자름', 0)} · 버림 "
+                    f"{n.get('버림', 0)} · {_screen.branch_line('쪽 해석', doc_id)}", "aux")
+        if not ask:
+            return res, True
+        got = _screen.answer(IT_PROMPT, "go", eof=True, other=lambda a: parse_it_fix(a, env), hint=IT_HELP)
+        if got is True or got is False:
+            if got is False:
+                print("   멈춤 — 해석까지(해석 보존분은 남았다 · 추출 · 그래프 쓰기 0)")
+            return res, got
+        page, fix = got
+        IT.record_fix(doc_id, page, fix)
+        print(f"   고침 — 쪽 {page} {fix['action']} " + (f"「{fix['hint']}」" if fix.get("hint") else fix.get("box", ""))
+              + f" · 기록 {ST.fixes_path().name}(@해석) · 다시 파싱한다(그 쪽만 다시 · 다른 쪽 재사용)")
+        res = reparse()
+        if not res.ok:
+            return res, False

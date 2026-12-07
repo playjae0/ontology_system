@@ -10,8 +10,8 @@
    ],
    "단계": "인입",
    "주체": "자산",
-   "bytes": 78544,
-   "금지": 83,
+   "bytes": 79998,
+   "금지": 84,
    "표행": 7,
    "조항": [
     "B46",
@@ -49,7 +49,8 @@
     "registry/sheet_roles/<doc_id>.json",
     "registry/structure_confirmed.json",
     "registry/structure_fixes.json",
-    "work/captures/<doc_id>/"
+    "work/captures/<doc_id>/",
+    "work/interpret/<doc_id>.json"
    ],
    "코드": [
     "cli/sheet_gate.py",
@@ -483,7 +484,7 @@
    ],
    "단계": "저장",
    "주체": "기계",
-   "bytes": 54914,
+   "bytes": 55572,
    "금지": 53,
    "표행": 11,
    "조항": [
@@ -558,7 +559,7 @@
    ],
    "단계": "인입",
    "주체": "LLM",
-   "bytes": 19918,
+   "bytes": 20084,
    "금지": 18,
    "표행": 0,
    "조항": [

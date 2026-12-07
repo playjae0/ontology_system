@@ -34,6 +34,7 @@
   "prompts/1.3_interview.md": "47adfe47da7b84c237136d38628752cf78480664534072f8195fd09cc3583154",
   "prompts/1.4_generate.md": "24fa54e10739a8f35e740558e86ba2970a06ed1c16cff6e50cb495ae9099280c",
   "prompts/2.4_deck.md": "353745f9f178bffbb18f088c7a16b0635858a2b10de632995d13eaece967f87b",
+  "prompts/2.4_interpret.md": "6f73f71c7ce324d0eed7e57d929acaf9650d792d573f1d12b37a40752e85c983",
   "prompts/2.4_ladder.md": "d537991ec759083c11bef599485c4981eac64f0f1f85ff7960bf26b2aa55822e",
   "prompts/2.4_reading.md": "57f3e090ef0392dd4dbef635c5ed6840a6fd2bdefbc67ee83236792cc1dd12dd",
   "prompts/2.4_sheet_tree.md": "bdf5f1d2189a4c405a14a42e7a127138f5a55edd0bc26e722ab9b5639bde1fee",

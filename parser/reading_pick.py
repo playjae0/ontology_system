@@ -82,8 +82,9 @@ def _keys(bx, images, thumb):
     return key, seen
 
 
-def pick(raw, bx, fixes, live):
-    """쪽마다 판독 입력의 상자 · 그림 원본 결정 — `({쪽: {boxes, images}}, 셈)`(LLM 0)."""
+def pick(raw, bx, fixes, live, extra=()):
+    """쪽마다 판독 입력의 상자 · 그림 원본 결정 — `({쪽: {boxes, images}}, 셈)`(LLM 0) · `extra`는 표시에 더 싣는 칸(해석 입력만 —
+    `arrow` · `rot` · B233 ② · 판독은 빈 값이라 입력 바이트 그대로)."""
     from parser.reading import DETAIL, DROP                 # 고침 동사의 자리는 판독 훅 하나다
     images = raw.get("_images") or {}
     thumb = _can_thumb(live)
@@ -133,7 +134,7 @@ def pick(raw, bx, fixes, live):
         for x in side["marks"]:
             if x["id"] in hidden or member.get(x["id"]) in keep:
                 continue
-            boxes.append({**_box(x, w, h), **{k2: x[k2] for k2 in ("shape", "color", "from", "to") if x.get(k2) is not None}})
+            boxes.append({**_box(x, w, h), **{k2: x[k2] for k2 in ("shape", "color", "from", "to") + tuple(extra) if x.get(k2) is not None}})
             n["표시"] += 1
         n[GROUP] += len(side["groups"])
         for d in decided.values():

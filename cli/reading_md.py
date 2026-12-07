@@ -139,3 +139,90 @@ def page_md(doc_id, env):
             out += _body(c) + [""]
         out += block(env, e)
     return out
+
+
+# ---------------------------------------------------------------- 쪽 해석 블록 (B233 — 해석 길 · `split_<doc_id>@interpret.md` · `--step` 해석 표)
+def it_pages(env):
+    return ((env or {}).get("interpret") or {}).get("pages") or []
+
+
+def it_entry(env, *, slide=None, page=None):
+    return next((e for e in it_pages(env) if (slide is not None and e.get("slide") == slide)
+                 or (slide is None and e.get("page") == page)), None)
+
+
+def _ids(bs):
+    return " · ".join(bs or []) or "—"
+
+
+def it_head(env):
+    """md 머리 — 파일 전체 요약 · 장 흐름 · 셈(부름 · 재사용 · 부분 보기 · 버림 · 지시문 판)."""
+    it = (env or {}).get("interpret") or {}
+    n, f = it.get("counts") or {}, it.get("file") or {}
+    out = [f"- 해석 — 쪽 {n.get('쪽', 0)} · 부름 {n.get('부름', 0)} · 재사용 {n.get('재사용', 0)} · 건너뜀 {n.get('건너뜀', 0)} · "
+           f"지움 {n.get('지움', 0)} · 버림 {n.get('버림', 0)} · 파일 요약 {n.get('파일 요약', '없음')} · 지시문 판 {it.get('prompt_version') or '—'}",
+           f"- 부분 보기 {n.get('부분 보기 쪽', 0)}쪽 · 부분 {n.get('부분', 0)}개 · 원본 {n.get('원본', 0)} · 렌더 {n.get('렌더', 0)} · "
+           f"캡처 자름 {n.get('캡처 자름', 0)}"]
+    if f.get("text"):
+        out += ["", "## 파일 전체 요약", "", f.get("text")]
+        out += [f"- 쪽 {' · '.join(map(str, x.get('pages') or []))} — {x.get('what')}" for x in f.get("flow") or []]
+        out += [f"- 다루는 대상 — {' · '.join(f['objects'])}"] if f.get("objects") else []
+    return out
+
+
+def it_block(e, capture=True):
+    """쪽 하나의 [해석] 블록 — 칸 순서(머리 · 상세 해석 · 그림 · 대상 · 관계 · 수치 · 자리만 · 요약 · 부분 보기) · 근거 상자 · 보임/추론 ·
+    「읽지 못함 — 까닭」 · 「노드 아님」 · 「인용 불일치」 · 버림."""
+    if e is None:
+        return []
+    if e.get("skipped"):
+        return [f"[해석] 건너뜀 — {e['skipped']}", ""]
+    h = e.get("head") or {}
+    out = ["[해석] " + " · ".join(x for x in (f"출처 {e.get('source') or '—'}", "재사용" if e.get("reused") else "",
+                                              f"사람 힌트 「{e['hint']}」" if e.get("hint") else "",
+                                              f"자세히 {_ids(e['zoom'])} → {' · '.join(e.get('attached') or []) or '—'}" if e.get("zoom") else "",
+                                              f"실패 {e['failed']}" if e.get("failed") else "") if x),
+           f"- **머리**: {h.get('title') or '—'} — {h.get('role') or '—'} · " + ("앞 쪽에서 이어짐" if h.get("continues") else "이어짐 아님")
+           + (" · 물려받음: " + " · ".join(f"{i['what']}({i['from']})" for i in h["inherited"]) if h.get("inherited") else "")]
+    if capture and e.get("capture"):
+        out.append(f"- 캡처 [쪽 {e.get('page')}]({_UP}{e['capture']})")
+    out += (["- **상세 해석**:"] + [f"  - {d['text']} ({_ids(d['boxes'])} · {d['basis']})" for d in e["detail"]]) if e.get("detail") else []
+    for f in e.get("figures") or []:
+        out.append(f"- **그림** {_ids(f['boxes'])} — {f.get('what') or '—'}")
+        out += [f"  - {s['basis']}: {s['text']}" for s in f.get("seen") or []]
+        out += [f"  - {f['unreadable']}"] if f.get("unreadable") else []
+    for o in e.get("objects") or []:
+        out.append(f"- **대상** {o['name']} — 원문 「{o['surface']}」" + (f" · 나눔 ← 「{o['split_from']}」" if o.get("split_from") else "")
+                   + (f" · {o['what']}" if o.get("what") else "")
+                   + (" · 소속 " + " · ".join(f"{b['to']}({b['clue']})" for b in o["belongs"]) if o.get("belongs") else "")
+                   + (f" · 다른 표기 {' · '.join(o['aliases'])}" if o.get("aliases") else "") + f" · 근거 {_ids(o.get('boxes'))}")
+    out += [f"- **관계**: {r['text']} ({_ids(r['boxes'])} · {r['basis']})" for r in e.get("relations") or []]
+    for x in e.get("numbers") or []:
+        out.append(f"- **수치** {x.get('item')} {x.get('value')}{(' ' + x['unit']) if x.get('unit') else ''}"
+                   + (f" — 대상 {x['target']}" if x.get("target") else "") + f" · {x.get('nature')}"
+                   + (f" · 인용 「{x['quote']}」" if x.get("quote") else "") + "".join(f" · [{m}]" for m in x.get("marks") or [])
+                   + f" ({_ids(x.get('boxes'))})")
+    out += [f"- **자리만** {_ids(r['boxes'])} — {r['what']} · 노드 아님" for r in e.get("refs") or []]
+    out += [f"- **요약**: {s['text']} (근거 {_ids(s['boxes'])})" for s in e.get("summary") or []]
+    out += [f"- **부분 보기** {_ids(c['boxes']) if c.get('boxes') else c.get('area')} — {c.get('why') or '—'} → {c.get('how') or '—'}"
+            + (" — 캡처 자름(렌더 없음)" if c.get("how") == "캡처 자름" else "") for c in e.get("closer") or []]
+    if e.get("dropped"):
+        out.append("- 버림 — " + " · ".join(f"{k} {v}" for k, v in e["dropped"].items()))
+    return out + [""]
+
+
+def it_page_md(doc_id, env):
+    """덱 블록이 없는 쪽 문서(PDF)의 해석 md — 머리(파일 요약 · 셈) + 쪽마다 원문 + [해석]."""
+    from pathlib import PurePath
+    from cli.envelope_md import _body
+    src, by = env.get("source_path"), {}
+    for c in env.get("chunks") or []:
+        by.setdefault((c.get("meta") or {}).get("page"), []).append(c)
+    out = [f"# 구조 확인 — {doc_id} (해석)", "", f"- 문서 {PurePath(str(src)).name if src else '—'} · 쪽 {len(it_pages(env))} · "
+           f"조각 {len(env.get('chunks') or [])}"] + it_head(env) + [""]
+    for e in it_pages(env):
+        out += [f"## 쪽 {e['page']}", ""]
+        for c in by.get(e["page"]) or []:
+            out += _body(c) + [""]
+        out += it_block(e)
+    return out
