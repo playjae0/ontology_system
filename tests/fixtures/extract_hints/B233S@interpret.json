@@ -1,0 +1,1241 @@
+{
+ "pages": {
+  "1": {
+   "first": {
+    "head": {
+     "title": "해석 시험 — 사례 넷",
+     "role": "표지",
+     "continues": false,
+     "inherited": []
+    },
+    "detail": [
+     {
+      "text": "덱의 표지로 사례 넷을 다룬다고 밝힌다",
+      "boxes": [
+       "S1-T1",
+       "S1-ST1"
+      ],
+      "basis": "보임"
+     }
+    ],
+    "figures": [],
+    "objects": [],
+    "relations": [],
+    "numbers": [],
+    "refs": [],
+    "summary": [
+     {
+      "text": "사례 넷(노칭 버 개선 · 2027 설비 투자 검토 · 스태킹 설비 개선 결과 · 탭 용접 불량 유형)을 다루는 시험 덱의 표지다.",
+      "boxes": [
+       "S1-ST1"
+      ]
+     }
+    ],
+    "closer": []
+   },
+   "again": {
+    "head": {
+     "title": "해석 시험 — 사례 넷",
+     "role": "표지",
+     "continues": false,
+     "inherited": []
+    },
+    "detail": [
+     {
+      "text": "덱의 표지로 사례 넷을 다룬다고 밝힌다",
+      "boxes": [
+       "S1-T1",
+       "S1-ST1"
+      ],
+      "basis": "보임"
+     }
+    ],
+    "figures": [],
+    "objects": [],
+    "relations": [],
+    "numbers": [],
+    "refs": [],
+    "summary": [
+     {
+      "text": "사례 넷을 차례로 다루는 시험 덱의 표지다 — 첫 사례는 노칭 버 개선이다.",
+      "boxes": [
+       "S1-ST1"
+      ]
+     }
+    ],
+    "closer": []
+   }
+  },
+  "2": {
+   "first": {
+    "head": {
+     "title": "버 발생 원인 분석",
+     "role": "원인 분석",
+     "continues": true,
+     "inherited": [
+      {
+       "what": "노칭",
+       "from": "구획"
+      },
+      {
+       "what": "버 발생 현황",
+       "from": "앞 쪽"
+      }
+     ]
+    },
+    "detail": [
+     {
+      "text": "금형 마모가 진행될수록 버 높이가 커진다",
+      "boxes": [
+       "S2-B1"
+      ],
+      "basis": "보임"
+     },
+     {
+      "text": "타발 수가 늘수록 버 높이가 꾸준히 올라 30만회 부근에서 기준 15 µm에 가까워지고 40만회에서 넘는다",
+      "boxes": [
+       "S2-CH1",
+       "S2-TB1"
+      ],
+      "basis": "보임"
+     },
+     {
+      "text": "따라서 금형 교체 주기를 30만회 앞으로 잡아야 한다는 판단이 가능하다",
+      "boxes": [
+       "S2-CH1"
+      ],
+      "basis": "추론"
+     },
+     {
+      "text": "없는 상자를 근거로 든 문장",
+      "boxes": [
+       "S2-X9"
+      ],
+      "basis": "보임"
+     }
+    ],
+    "figures": [
+     {
+      "boxes": [
+       "S2-CH1"
+      ],
+      "what": "타발 수에 따른 버 높이 꺾은선과 15 µm 기준선",
+      "seen": [
+       {
+        "text": "버 높이가 타발 수에 따라 꾸준히 오른다",
+        "basis": "보임"
+       }
+      ],
+      "unreadable": null
+     }
+    ],
+    "objects": [
+     {
+      "name": "노칭",
+      "surface": "노칭",
+      "what": "이 사례의 대상 작업",
+      "split_from": null,
+      "belongs": [],
+      "aliases": [],
+      "boxes": []
+     },
+     {
+      "name": "금형",
+      "surface": "금형",
+      "what": null,
+      "split_from": null,
+      "belongs": [
+       {
+        "to": "노칭",
+        "clue": "구획"
+       }
+      ],
+      "aliases": [],
+      "boxes": [
+       "S2-B1"
+      ]
+     },
+     {
+      "name": "버",
+      "surface": "버",
+      "what": null,
+      "split_from": null,
+      "belongs": [
+       {
+        "to": "노칭",
+        "clue": "구획"
+       }
+      ],
+      "aliases": [],
+      "boxes": [
+       "S2-B1"
+      ]
+     },
+     {
+      "name": "버 높이",
+      "surface": "버 높이",
+      "what": "버의 높이",
+      "split_from": null,
+      "belongs": [
+       {
+        "to": "버",
+        "clue": "쪽 글"
+       }
+      ],
+      "aliases": [],
+      "boxes": [
+       "S2-B1"
+      ]
+     }
+    ],
+    "relations": [
+     {
+      "text": "금형 마모 → 버 높이 증가",
+      "boxes": [
+       "S2-B1"
+      ],
+      "basis": "보임"
+     }
+    ],
+    "numbers": [
+     {
+      "item": "버 높이 관리 기준",
+      "value": "≤ 15",
+      "unit": "µm",
+      "target": "버 높이",
+      "quote": "15 µm 이하",
+      "nature": "기준값",
+      "boxes": [
+       "S2-B1"
+      ]
+     },
+     {
+      "item": "기준 초과 시점",
+      "value": "약 40만",
+      "unit": "회",
+      "target": "버 높이",
+      "quote": null,
+      "nature": "결론",
+      "boxes": [
+       "S2-CH1"
+      ]
+     },
+     {
+      "item": "타발 수별 버 높이",
+      "value": "8~21",
+      "unit": "µm",
+      "target": "버 높이",
+      "quote": null,
+      "nature": "측정",
+      "boxes": [
+       "S2-TB1"
+      ]
+     }
+    ],
+    "refs": [
+     {
+      "boxes": [
+       "S2-TB1"
+      ],
+      "what": "타발 수별 버 높이 측정 5점 — 원문 표 위치"
+     }
+    ],
+    "summary": [
+     {
+      "text": "금형 마모가 진행되면 버 높이가 커지고, 타발 수 40만회 부근에서 관리 기준 15 µm를 넘는다.",
+      "boxes": [
+       "S2-B1",
+       "S2-CH1"
+      ]
+     },
+     {
+      "text": "금형 교체 주기를 30만회 앞으로 잡을 근거가 된다.",
+      "boxes": [
+       "S2-CH1"
+      ]
+     }
+    ],
+    "closer": [
+     {
+      "boxes": [],
+      "area": [
+       0.4,
+       0.55,
+       0.95,
+       0.9
+      ],
+      "why": "기준선과 꺾은선이 만나는 곳이 캡처에서 흐림"
+     }
+    ]
+   },
+   "final": {
+    "head": {
+     "title": "버 발생 원인 분석",
+     "role": "원인 분석",
+     "continues": true,
+     "inherited": [
+      {
+       "what": "노칭",
+       "from": "구획"
+      },
+      {
+       "what": "버 발생 현황",
+       "from": "앞 쪽"
+      }
+     ]
+    },
+    "detail": [
+     {
+      "text": "금형 마모가 진행될수록 버 높이가 커진다",
+      "boxes": [
+       "S2-B1"
+      ],
+      "basis": "보임"
+     },
+     {
+      "text": "타발 수가 늘수록 버 높이가 꾸준히 올라 30만회 부근에서 기준 15 µm에 가까워지고 40만회에서 넘는다",
+      "boxes": [
+       "S2-CH1",
+       "S2-TB1"
+      ],
+      "basis": "보임"
+     },
+     {
+      "text": "따라서 금형 교체 주기를 30만회 앞으로 잡아야 한다는 판단이 가능하다",
+      "boxes": [
+       "S2-CH1"
+      ],
+      "basis": "추론"
+     },
+     {
+      "text": "부분 그림에서 40만회 지점의 꺾은선이 기준선 위에 있는 것을 확인했다",
+      "boxes": [
+       "S2-CH1"
+      ],
+      "basis": "보임"
+     }
+    ],
+    "figures": [
+     {
+      "boxes": [
+       "S2-CH1"
+      ],
+      "what": "타발 수에 따른 버 높이 꺾은선과 15 µm 기준선",
+      "seen": [
+       {
+        "text": "버 높이가 타발 수에 따라 꾸준히 오른다",
+        "basis": "보임"
+       }
+      ],
+      "unreadable": null
+     }
+    ],
+    "objects": [
+     {
+      "name": "노칭",
+      "surface": "노칭",
+      "what": "이 사례의 대상 작업",
+      "split_from": null,
+      "belongs": [],
+      "aliases": [],
+      "boxes": []
+     },
+     {
+      "name": "금형",
+      "surface": "금형",
+      "what": null,
+      "split_from": null,
+      "belongs": [
+       {
+        "to": "노칭",
+        "clue": "구획"
+       }
+      ],
+      "aliases": [],
+      "boxes": [
+       "S2-B1"
+      ]
+     },
+     {
+      "name": "버",
+      "surface": "버",
+      "what": null,
+      "split_from": null,
+      "belongs": [
+       {
+        "to": "노칭",
+        "clue": "구획"
+       }
+      ],
+      "aliases": [],
+      "boxes": [
+       "S2-B1"
+      ]
+     },
+     {
+      "name": "버 높이",
+      "surface": "버 높이",
+      "what": "버의 높이",
+      "split_from": null,
+      "belongs": [
+       {
+        "to": "버",
+        "clue": "쪽 글"
+       }
+      ],
+      "aliases": [],
+      "boxes": [
+       "S2-B1"
+      ]
+     }
+    ],
+    "relations": [
+     {
+      "text": "금형 마모 → 버 높이 증가",
+      "boxes": [
+       "S2-B1"
+      ],
+      "basis": "보임"
+     }
+    ],
+    "numbers": [
+     {
+      "item": "버 높이 관리 기준",
+      "value": "≤ 15",
+      "unit": "µm",
+      "target": "버 높이",
+      "quote": "15 µm 이하",
+      "nature": "기준값",
+      "boxes": [
+       "S2-B1"
+      ]
+     },
+     {
+      "item": "기준 초과 시점",
+      "value": "약 40만",
+      "unit": "회",
+      "target": "버 높이",
+      "quote": null,
+      "nature": "결론",
+      "boxes": [
+       "S2-CH1"
+      ]
+     },
+     {
+      "item": "타발 수별 버 높이",
+      "value": "8~21",
+      "unit": "µm",
+      "target": "버 높이",
+      "quote": null,
+      "nature": "측정",
+      "boxes": [
+       "S2-TB1"
+      ]
+     }
+    ],
+    "refs": [
+     {
+      "boxes": [
+       "S2-TB1"
+      ],
+      "what": "타발 수별 버 높이 측정 5점 — 원문 표 위치"
+     }
+    ],
+    "summary": [
+     {
+      "text": "금형 마모가 진행되면 버 높이가 커지고, 타발 수 40만회 부근에서 관리 기준 15 µm를 넘는다.",
+      "boxes": [
+       "S2-B1",
+       "S2-CH1"
+      ]
+     },
+     {
+      "text": "금형 교체 주기를 30만회 앞으로 잡을 근거가 된다.",
+      "boxes": [
+       "S2-CH1"
+      ]
+     }
+    ],
+    "closer": [
+     {
+      "boxes": [
+       "S2-CH1"
+      ],
+      "area": null,
+      "why": "둘째 답의 자세히 — 버린다"
+     }
+    ]
+   }
+  },
+  "3": {
+   "head": {
+    "title": "B라인 증설 투자 지연 이슈",
+    "role": "이슈",
+    "continues": false,
+    "inherited": []
+   },
+   "detail": [
+    {
+     "text": "공급사 납기가 8주 늦어져 B라인 장비 입고가 지연됐다",
+     "boxes": [
+      "P2"
+     ],
+     "basis": "보임"
+    },
+    {
+     "text": "그 결과 B라인 양산 일정이 2027년 2분기에서 3분기로 밀렸다",
+     "boxes": [
+      "P2"
+     ],
+     "basis": "보임"
+    },
+    {
+     "text": "대응으로 대체 공급사를 검토하고 기존 라인 가동률을 올린다",
+     "boxes": [
+      "S3-B2"
+     ],
+     "basis": "보임"
+    }
+   ],
+   "figures": [],
+   "objects": [
+    {
+     "name": "B라인",
+     "surface": "B라인",
+     "what": null,
+     "split_from": null,
+     "belongs": [],
+     "aliases": [],
+     "boxes": [
+      "P2"
+     ]
+    },
+    {
+     "name": "공급사",
+     "surface": "공급사",
+     "what": null,
+     "split_from": null,
+     "belongs": [],
+     "aliases": [],
+     "boxes": [
+      "P2"
+     ]
+    },
+    {
+     "name": "장비 입고",
+     "surface": "장비 입고",
+     "what": null,
+     "split_from": null,
+     "belongs": [
+      {
+       "to": "B라인",
+       "clue": "쪽 글"
+      }
+     ],
+     "aliases": [],
+     "boxes": [
+      "P2"
+     ]
+    },
+    {
+     "name": "양산 일정",
+     "surface": "양산 일정",
+     "what": null,
+     "split_from": null,
+     "belongs": [
+      {
+       "to": "B라인",
+       "clue": "쪽 글"
+      }
+     ],
+     "aliases": [],
+     "boxes": [
+      "P2"
+     ]
+    },
+    {
+     "name": "C라인",
+     "surface": "C라인",
+     "what": null,
+     "split_from": null,
+     "belongs": [],
+     "aliases": [],
+     "boxes": [
+      "S3-B1"
+     ]
+    }
+   ],
+   "relations": [
+    {
+     "text": "공급사 납기 지연 → 장비 입고 지연 → B라인 양산 일정 연기",
+     "boxes": [
+      "P2"
+     ],
+     "basis": "보임"
+    },
+    {
+     "text": "대응: 대체 공급사 검토 · 기존 라인 가동률 상향",
+     "boxes": [
+      "S3-B2"
+     ],
+     "basis": "보임"
+    }
+   ],
+   "numbers": [
+    {
+     "item": "납기 지연",
+     "value": "8",
+     "unit": "주",
+     "target": "공급사",
+     "quote": "8주 지연",
+     "nature": "결론",
+     "boxes": [
+      "P2"
+     ]
+    },
+    {
+     "item": "양산 일정",
+     "value": "2027 2Q → 3Q",
+     "unit": null,
+     "target": "B라인",
+     "quote": null,
+     "nature": "결론",
+     "boxes": [
+      "S3-B1"
+     ]
+    }
+   ],
+   "refs": [],
+   "summary": [
+    {
+     "text": "공급사 납기 8주 지연으로 B라인 양산이 2027년 3분기로 밀렸고, 대체 공급사와 가동률 상향으로 대응한다.",
+     "boxes": [
+      "S3-B1",
+      "S3-B2"
+     ]
+    }
+   ],
+   "closer": []
+  },
+  "4": {
+   "head": {
+    "title": "A/B 유닛 진공 패드 교체 결과",
+    "role": "개선 결과",
+    "continues": false,
+    "inherited": [
+     {
+      "what": "스태킹",
+      "from": "구획"
+     }
+    ]
+   },
+   "detail": [
+    {
+     "text": "A 유닛과 B 유닛의 진공 패드 재질을 실리콘에서 우레탄으로 바꿨다",
+     "boxes": [
+      "S4-T1",
+      "S4-B1"
+     ],
+     "basis": "보임"
+    },
+    {
+     "text": "교체 뒤 흡착 미스가 0.8%에서 0.1%로 줄었다",
+     "boxes": [
+      "S4-B1"
+     ],
+     "basis": "보임"
+    },
+    {
+     "text": "B 유닛은 패드 마모 주기가 2주로 짧아져 점검 주기를 조정해야 한다",
+     "boxes": [
+      "S4-B2"
+     ],
+     "basis": "보임"
+    }
+   ],
+   "figures": [],
+   "objects": [
+    {
+     "name": "A 유닛",
+     "surface": "A/B 유닛",
+     "what": null,
+     "split_from": "A/B 유닛",
+     "belongs": [
+      {
+       "to": "스태킹",
+       "clue": "구획"
+      }
+     ],
+     "aliases": [],
+     "boxes": [
+      "S4-B1"
+     ]
+    },
+    {
+     "name": "B 유닛",
+     "surface": "A/B 유닛",
+     "what": null,
+     "split_from": "A/B 유닛",
+     "belongs": [
+      {
+       "to": "스태킹",
+       "clue": "구획"
+      }
+     ],
+     "aliases": [],
+     "boxes": [
+      "S4-B1"
+     ]
+    },
+    {
+     "name": "진공 패드",
+     "surface": "진공 패드",
+     "what": null,
+     "split_from": null,
+     "belongs": [
+      {
+       "to": "A 유닛",
+       "clue": "쪽 글"
+      },
+      {
+       "to": "B 유닛",
+       "clue": "쪽 글"
+      }
+     ],
+     "aliases": [],
+     "boxes": [
+      "S4-B1"
+     ]
+    },
+    {
+     "name": "흡착 미스",
+     "surface": "흡착 미스",
+     "what": null,
+     "split_from": null,
+     "belongs": [
+      {
+       "to": "A 유닛",
+       "clue": "쪽 글"
+      },
+      {
+       "to": "B 유닛",
+       "clue": "쪽 글"
+      }
+     ],
+     "aliases": [],
+     "boxes": [
+      "S4-B1"
+     ]
+    }
+   ],
+   "relations": [
+    {
+     "text": "패드 재질 변경(실리콘 → 우레탄) → 흡착 미스 감소 (A · B 둘 다)",
+     "boxes": [
+      "S4-B1"
+     ],
+     "basis": "보임"
+    },
+    {
+     "text": "B 유닛 진공 패드 마모 주기 2주 (B만)",
+     "boxes": [
+      "S4-B2"
+     ],
+     "basis": "보임"
+    }
+   ],
+   "numbers": [
+    {
+     "item": "흡착 미스",
+     "value": "0.8% → 0.1%",
+     "unit": null,
+     "target": "A 유닛 · B 유닛",
+     "quote": "0.8% → 0.1%",
+     "nature": "결론",
+     "boxes": [
+      "S4-B1"
+     ]
+    },
+    {
+     "item": "B 유닛 패드 마모 주기",
+     "value": "2",
+     "unit": "주",
+     "target": "B 유닛",
+     "quote": "2주",
+     "nature": "조건",
+     "boxes": [
+      "S4-B2"
+     ]
+    },
+    {
+     "item": "교체 효과 지속",
+     "value": "6",
+     "unit": "개월",
+     "target": "진공 패드",
+     "quote": null,
+     "nature": "추정",
+     "boxes": [
+      "S4-B1"
+     ]
+    }
+   ],
+   "refs": [],
+   "summary": [
+    {
+     "text": "A · B 유닛 진공 패드를 우레탄으로 바꿔 흡착 미스가 0.1%로 줄었으나 B 유닛은 패드 마모 주기가 2주로 짧아 점검 주기 조정이 필요하다.",
+     "boxes": [
+      "S4-B1",
+      "S4-B2"
+     ]
+    }
+   ],
+   "closer": []
+  },
+  "5": {
+   "first": {
+    "head": {
+     "title": "용접 불량 유형 사례",
+     "role": "사례",
+     "continues": false,
+     "inherited": [
+      {
+       "what": "탭 용접",
+       "from": "구획"
+      }
+     ]
+    },
+    "detail": [
+     {
+      "text": "정상 용접부와 미용접 · 과용접 · 이물 세 가지 불량을 나란히 비교한 사진 모음이다",
+      "boxes": [
+       "S5-P1",
+       "S5-P2",
+       "S5-P3",
+       "S5-P4"
+      ],
+      "basis": "보임"
+     },
+     {
+      "text": "화살표 셋은 세 불량 사진에서 불량이 난 자리를 가리킨다",
+      "boxes": [
+       "S5-P2",
+       "S5-P3",
+       "S5-P4",
+       "S5-M1",
+       "S5-M2",
+       "S5-M3"
+      ],
+      "basis": "보임"
+     },
+     {
+      "text": "과용접 사진에는 탭 표면에 구멍이 뚫린 모습이 보인다",
+      "boxes": [
+       "S5-P3"
+      ],
+      "basis": "추론"
+     },
+     {
+      "text": "외관 검사 기준은 비드 폭 1.2~1.8 mm다",
+      "boxes": [
+       "S5-B1"
+      ],
+      "basis": "보임"
+     }
+    ],
+    "figures": [
+     {
+      "boxes": [
+       "S5-P1",
+       "S5-P2",
+       "S5-P3",
+       "S5-P4"
+      ],
+      "what": "정상 용접부와 세 불량을 나란히 비교한 사진 모음",
+      "seen": [
+       {
+        "text": "그림 속 글자 「정상」 「미용접」 「과용접」 「이물」",
+        "basis": "보임"
+       }
+      ],
+      "unreadable": null
+     }
+    ],
+    "objects": [
+     {
+      "name": "탭 용접",
+      "surface": "탭 용접",
+      "what": "이 사례의 대상 작업",
+      "split_from": null,
+      "belongs": [],
+      "aliases": [],
+      "boxes": []
+     },
+     {
+      "name": "미용접",
+      "surface": "미용접",
+      "what": null,
+      "split_from": null,
+      "belongs": [
+       {
+        "to": "탭 용접",
+        "clue": "구획"
+       }
+      ],
+      "aliases": [],
+      "boxes": [
+       "S5-P2"
+      ]
+     },
+     {
+      "name": "과용접",
+      "surface": "과용접",
+      "what": null,
+      "split_from": null,
+      "belongs": [
+       {
+        "to": "탭 용접",
+        "clue": "구획"
+       }
+      ],
+      "aliases": [],
+      "boxes": [
+       "S5-P3"
+      ]
+     },
+     {
+      "name": "이물",
+      "surface": "이물",
+      "what": null,
+      "split_from": null,
+      "belongs": [
+       {
+        "to": "탭 용접",
+        "clue": "구획"
+       }
+      ],
+      "aliases": [],
+      "boxes": [
+       "S5-P4"
+      ]
+     },
+     {
+      "name": "비드 폭",
+      "surface": "비드 폭",
+      "what": null,
+      "split_from": null,
+      "belongs": [
+       {
+        "to": "용접부",
+        "clue": "쪽 글"
+       }
+      ],
+      "aliases": [],
+      "boxes": [
+       "S5-B1"
+      ]
+     }
+    ],
+    "relations": [
+     {
+      "text": "미용접 · 과용접 · 이물은 탭 용접의 외관 불량 유형",
+      "boxes": [
+       "S5-P1",
+       "S5-P2",
+       "S5-P3",
+       "S5-P4"
+      ],
+      "basis": "보임"
+     }
+    ],
+    "numbers": [
+     {
+      "item": "비드 폭 기준",
+      "value": "1.2~1.8",
+      "unit": "mm",
+      "target": "비드 폭",
+      "quote": "1.2~1.8 mm",
+      "nature": "기준값",
+      "boxes": [
+       "S5-B1"
+      ]
+     },
+     {
+      "item": "비드 폭 상한",
+      "value": "2.0",
+      "unit": "mm",
+      "target": "비드 폭",
+      "quote": "1.2~2.0 mm",
+      "nature": "기준값",
+      "boxes": [
+       "S5-B1"
+      ]
+     }
+    ],
+    "refs": [],
+    "summary": [
+     {
+      "text": "탭 용접의 정상 용접부와 미용접 · 과용접 · 이물 세 불량을 사진으로 비교하고, 외관 검사 기준 비드 폭 1.2~1.8 mm를 든다.",
+      "boxes": [
+       "S5-P1",
+       "S5-P2",
+       "S5-P3",
+       "S5-P4",
+       "S5-B1"
+      ]
+     }
+    ],
+    "closer": [
+     {
+      "boxes": [
+       "S5-P4"
+      ],
+      "area": null,
+      "why": "이물 사진이 캡처에서 작다"
+     }
+    ]
+   },
+   "final": {
+    "head": {
+     "title": "용접 불량 유형 사례",
+     "role": "사례",
+     "continues": false,
+     "inherited": [
+      {
+       "what": "탭 용접",
+       "from": "구획"
+      }
+     ]
+    },
+    "detail": [
+     {
+      "text": "정상 용접부와 미용접 · 과용접 · 이물 세 가지 불량을 나란히 비교한 사진 모음이다",
+      "boxes": [
+       "S5-P1",
+       "S5-P2",
+       "S5-P3",
+       "S5-P4"
+      ],
+      "basis": "보임"
+     },
+     {
+      "text": "화살표 셋은 세 불량 사진에서 불량이 난 자리를 가리킨다",
+      "boxes": [
+       "S5-P2",
+       "S5-P3",
+       "S5-P4",
+       "S5-M1",
+       "S5-M2",
+       "S5-M3"
+      ],
+      "basis": "보임"
+     },
+     {
+      "text": "과용접 사진에는 탭 표면에 구멍이 뚫린 모습이 보인다",
+      "boxes": [
+       "S5-P3"
+      ],
+      "basis": "추론"
+     },
+     {
+      "text": "이물 사진은 캡처에서 작아 자세히 보기로 원본을 봤다 — 용접부 가장자리에 검은 알갱이가 붙어 있다",
+      "boxes": [
+       "S5-P4"
+      ],
+      "basis": "보임"
+     },
+     {
+      "text": "외관 검사 기준은 비드 폭 1.2~1.8 mm다",
+      "boxes": [
+       "S5-B1"
+      ],
+      "basis": "보임"
+     }
+    ],
+    "figures": [
+     {
+      "boxes": [
+       "S5-P1",
+       "S5-P2",
+       "S5-P3",
+       "S5-P4"
+      ],
+      "what": "정상 용접부와 세 불량을 나란히 비교한 사진 모음",
+      "seen": [
+       {
+        "text": "그림 속 글자 「정상」 「미용접」 「과용접」 「이물」",
+        "basis": "보임"
+       }
+      ],
+      "unreadable": null
+     }
+    ],
+    "objects": [
+     {
+      "name": "탭 용접",
+      "surface": "탭 용접",
+      "what": "이 사례의 대상 작업",
+      "split_from": null,
+      "belongs": [],
+      "aliases": [],
+      "boxes": []
+     },
+     {
+      "name": "미용접",
+      "surface": "미용접",
+      "what": null,
+      "split_from": null,
+      "belongs": [
+       {
+        "to": "탭 용접",
+        "clue": "구획"
+       }
+      ],
+      "aliases": [],
+      "boxes": [
+       "S5-P2"
+      ]
+     },
+     {
+      "name": "과용접",
+      "surface": "과용접",
+      "what": null,
+      "split_from": null,
+      "belongs": [
+       {
+        "to": "탭 용접",
+        "clue": "구획"
+       }
+      ],
+      "aliases": [],
+      "boxes": [
+       "S5-P3"
+      ]
+     },
+     {
+      "name": "이물",
+      "surface": "이물",
+      "what": null,
+      "split_from": null,
+      "belongs": [
+       {
+        "to": "탭 용접",
+        "clue": "구획"
+       }
+      ],
+      "aliases": [],
+      "boxes": [
+       "S5-P4"
+      ]
+     },
+     {
+      "name": "비드 폭",
+      "surface": "비드 폭",
+      "what": null,
+      "split_from": null,
+      "belongs": [
+       {
+        "to": "용접부",
+        "clue": "쪽 글"
+       }
+      ],
+      "aliases": [],
+      "boxes": [
+       "S5-B1"
+      ]
+     }
+    ],
+    "relations": [
+     {
+      "text": "미용접 · 과용접 · 이물은 탭 용접의 외관 불량 유형",
+      "boxes": [
+       "S5-P1",
+       "S5-P2",
+       "S5-P3",
+       "S5-P4"
+      ],
+      "basis": "보임"
+     }
+    ],
+    "numbers": [
+     {
+      "item": "비드 폭 기준",
+      "value": "1.2~1.8",
+      "unit": "mm",
+      "target": "비드 폭",
+      "quote": "1.2~1.8 mm",
+      "nature": "기준값",
+      "boxes": [
+       "S5-B1"
+      ]
+     },
+     {
+      "item": "비드 폭 상한",
+      "value": "2.0",
+      "unit": "mm",
+      "target": "비드 폭",
+      "quote": "1.2~2.0 mm",
+      "nature": "기준값",
+      "boxes": [
+       "S5-B1"
+      ]
+     }
+    ],
+    "refs": [],
+    "summary": [
+     {
+      "text": "탭 용접의 정상 용접부와 미용접 · 과용접 · 이물 세 불량을 사진으로 비교하고, 외관 검사 기준 비드 폭 1.2~1.8 mm를 든다.",
+      "boxes": [
+       "S5-P1",
+       "S5-P2",
+       "S5-P3",
+       "S5-P4",
+       "S5-B1"
+      ]
+     }
+    ],
+    "closer": [
+     {
+      "boxes": [
+       "S5-P4"
+      ],
+      "area": null,
+      "why": "이물 사진이 캡처에서 작다"
+     }
+    ]
+   }
+  }
+ },
+ "file": {
+  "text": "사례 넷(원인 분석 · 투자 지연 · 개선 결과 · 불량 유형)을 한 쪽씩 다루는 시험 덱이다.",
+  "flow": [
+   {
+    "pages": [
+     1
+    ],
+    "what": "표지"
+   },
+   {
+    "pages": [
+     2,
+     3,
+     4,
+     5
+    ],
+    "what": "사례 넷"
+   },
+   {
+    "pages": [
+     9
+    ],
+    "what": "없는 쪽 — 버림"
+   }
+  ],
+  "objects": [
+   "금형",
+   "B라인",
+   "A 유닛",
+   "미용접",
+   "없는 대상"
+  ]
+ }
+}

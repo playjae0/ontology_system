@@ -5,7 +5,8 @@
                                   [--step] [--step-every N] [--narrow embed|overlap]
                                   [--progress-every N] [--sheets "2-3:read 4:ref *:ref"|auto]
                                   [--no-sheet-llm] [--coord <골격 이름|none>] [--revise] [--no-replay] [--split-only | --extract-only]
-                                  [--structure tree](--split-only와만 — 새 구조 길 시험 운행 · B232) [-v] [--no-color]
+                                  [--structure tree](--split-only와만 — 새 구조 길 시험 운행 · B232)
+                                  [--interpret](PPT · PDF · --split-only와만 — 쪽 해석 시험 운행 · B233) [-v] [--no-color]
   python run.py ingest-dir  [<경로>] [--doc-type X] [--dry-run] [--coord-llm off|<종수>]
                                   [--narrow embed|overlap] [--progress-every N] [--sheets auto] [--revise] [--no-replay]
                                   (경로를 생략하면 ⓪원본 자리 `<상태>/raw/` 전체)
@@ -267,11 +268,16 @@ def _parse_doc(doc, sel, row, coord_cap, roles, no_images, doc_coord, step, no_c
     lz = registry.lenses_of(sel.get("doc_type")) or None     # 구조 확인의 약한 구조 신호 — 좌표 층이 렌즈에 있는가 (B119 ③)
 
     from core.build import structure as _ST
+    from parser import interpret as _PI
     tree = _ST.chosen() == "tree"                    # 새 길 파싱 산출은 비교 자리에 — 지금 길의 parsed/를 덮지 않는다 (B232 ②)
+    if _PI.ASK is not None and Path(str(doc)).suffix.lower() not in (".pptx", ".pdf"):
+        print("   [해석] 쪽 문서(PPT · PDF)가 아니라 해석 없음")    # 지금처럼 간다 (B233 ①)
+        _PI.ASK = None
+    it_out = str(paths.work("interpret", f"{sel['doc_id']}.json")) if _PI.ASK is not None else None    # 해석 봉투 — parsed/를 덮지 않는다
 
     def _parse_now():
         return run_parse(str(sel["adapter"]), sel["doc_id"], str(doc),
-                         out=str(paths.work("struct_compare", f"{sel['doc_id']}@tree.json")) if tree else None, coord_cap=coord_cap,
+                         out=str(paths.work("struct_compare", f"{sel['doc_id']}@tree.json")) if tree else it_out, coord_cap=coord_cap,
                          sheet_roles=roles, no_images=no_images, doc_coord=doc_coord,
                          no_capture=no_capture)
     res, out = _parse_now()
@@ -294,6 +300,11 @@ def _parse_doc(doc, sel, row, coord_cap, roles, no_images, doc_coord, step, no_c
         print(_SS.sheet_pieces_line(res.envelope, roles))       # 파싱 끝 — 시트별 조각 (B112 ②)
     from cli import structure_screen as _STS             # 구조 표 · 약한 구조 · 사람의 고침 (B119 ③)
     res, go = _STS.gate(res, sel["doc_id"], lambda: _parse_now()[0], ask=step, layers=lz)
+    if go and _PI.ASK is not None and res.ok:             # 쪽 해석 — 판독 표 자리 (B233 ⑧)
+        from cli import reading_screen as _RS
+        res, go = _RS.interpret_gate(res, sel["doc_id"], lambda: _parse_now()[0], ask=step)
+        if res.ok:
+            _STS.md_of(sel["doc_id"], res)
     if not go:
         row.update(status=SKIP, reason="사람이 멈췄다 — 구조까지(그래프 쓰기 0)")
         return None, None
@@ -309,7 +320,9 @@ def _split_only(res, sel, row):
     썼다(`structure_screen.md_of` — B141 ① · 그 줄이 위에 있다)."""
     from core import paths
     from core.build import structure as _ST
-    md = paths.export(f"split_{sel['doc_id']}" + ("@tree" if _ST.chosen() == "tree" else "") + ".md")   # 방식 표지 (B232 ④)
+    from parser import interpret as _PI
+    md = paths.export(f"split_{sel['doc_id']}" + ("@tree" if _ST.chosen() == "tree" else "@interpret" if _PI.ASK is not None else "")
+                      + ".md")   # 방식 표지 (B232 ④ · B233)
     md = md if md.exists() else None
     print(f"   구조까지 — 추출 0 · 그래프 쓰기 0 · md {'위 줄' if md else '없음(구조 없음 — 고정 규칙 그대로)'}")
     row.update(status=SPLIT_ONLY, reason="--split-only — 구조 확인까지", split_md=str(md) if md else None)
@@ -566,6 +579,20 @@ def _structure_opt(args, split_only):
     return args
 
 
+def _interpret_opt(args, split_only):
+    """쪽 해석 `--interpret`(B233 ①) — 시험 운행 · `--split-only`와만(추출 · 그래프 0) · 해석 함수를 파서에 꽂는다(판독 대신 — 손잡이 0)."""
+    if "--interpret" not in args:
+        return args
+    if not split_only:
+        raise SystemExit("[해석] --interpret는 시험 운행이라 --split-only와만 — 추출 · 그래프에 쓰지 않는다\n"   # [사용법]
+                         "  ▶ python run.py ingest-file <문서> --split-only --step --interpret")
+    from cli import reading_screen as _RS
+    from core.build import interpret as _IT
+    from parser import interpret as _PI
+    _PI.ASK = _IT.interpreter(notice=_RS.interpret_notice)
+    return [a for a in args if a != "--interpret"]
+
+
 def main(argv):
     if not argv or argv[0] in ("-h", "--help"):
         raise SystemExit(__doc__)                                         # [사용법]
@@ -582,7 +609,7 @@ def main(argv):
     if split_only and extract_only:
         raise SystemExit("[투입] --split-only와 --extract-only는 같이 주지 않는다 — 멈춤 자리는 하나다")  # [사용법]
     args = [a for a in args if a not in ("--split-only", "--extract-only")]
-    args = _structure_opt(args, split_only)
+    args = _interpret_opt(_structure_opt(args, split_only), split_only)
     if step:
         args.remove("--step")
     # **판정 안에서 멈추는 자리**(B75 ③ⓒ) — `--step`과 독립이고 같이 줄 수 있다.

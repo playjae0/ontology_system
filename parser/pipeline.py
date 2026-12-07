@@ -216,7 +216,7 @@ def _drop_images(res, pieces, no_images):
 
 def _parse_images(res, pieces, raw, path, doc_id, summarize, kept_map, kept_maps,
                   made_maps, map_picks, src_hash, image_notice=None, made_struct=None,
-                  made_deck=None, capture=False, made_reading=None, event=None):
+                  made_deck=None, capture=False, made_reading=None, event=None, made_interpret=None):
     """④ 이미지 요약 — 보존분 재사용과 새로 받은 것의 저장. 돌려주는 것은 조각이다.
 
     `parse`에서 단계로 떼어냈다(B78 2c) — 지도·요약의 보존 규칙이 한 자리에 모인다.
@@ -261,6 +261,9 @@ def _parse_images(res, pieces, raw, path, doc_id, summarize, kept_map, kept_maps
     if made_reading:
         # 쪽 판독 — 같은 파일(원본 해시) 안에서 쪽마다 열쇠(입력 · 지시문 판 · 읽기 지식 · 힌트)가 같으면 LLM 0 (B156 ②)
         fresh["reading"] = {**(kept_map.get("reading") or {}), **made_reading}
+    for k, v in (made_interpret or {}).items():           # 쪽 해석 · 파일 요약(B233 — 옛 판독 프레임과 따로)
+        if v:
+            fresh[k] = {**(kept_map.get(k) or {}), **v}
     if kept_img and kept_img != (kept_map.get("image_summaries") or {}):
         fresh["image_summaries"] = kept_img
     if fresh:
@@ -475,13 +478,15 @@ def _structure_hook(structure, doc_id, kept_map, fixes, sheet_roles, confirmed=N
     return fn, made, tally
 
 
-def _env_extras(env, res, doc_coord, dk_tally, nodes=None, labels=None, boxes=None, reading=None, link=None):
+def _env_extras(env, res, doc_coord, dk_tally, nodes=None, labels=None, boxes=None, reading=None, link=None, interpret=None):
     """봉투의 문서 칸 — 문서 좌표(B102 ② — 맥락 줄 · 좌표 줄) · **덱 블록**(B143 ② — `deck.overview` · `deck.slides[]` — 덱 판단의
     정본 · 맥락 줄의 개요 칸 · 사람용 md가 읽는다) · **구조 블록**(B146 ① — 엑셀 · Word의 구조 판단 · 단위마다 목차 · 청크 경계 ·
     판단 기록 — `struct_rule.block` · 사람용 md가 읽는다) · 캡처 쪽 수(B125 ② — 추출이 원본에서 쪽을 뜬다) · **열 머리 글**(표 —
     `field_labels` — 출력 필드 → 문서 머리 글 · 표 청크 벡터의 머리 · B153 ①) · **상자 목록**(쪽 문서 — 상자마다 위치 · 크기 · B156 ①) ·
     **판독 블록**(B156 ② — 쪽마다 그림 · 배치 관계 · 쪽 요약 · 메타 — 청크 밖) · **연결 블록**(B228 ① — 쪽마다 언급 대상의 연결 · 쪽
-    좌표 · 셈 — 청크 밖). 없는 칸은 키도 없다."""
+    좌표 · 셈 — 청크 밖) · **해석 블록**(B233 — 해석 길에만 · 청크 밖). 없는 칸은 키도 없다."""
+    if interpret is not None:
+        env["interpret"] = interpret
     if doc_coord:
         env["doc_coord"] = doc_coord
     if labels:
@@ -517,6 +522,28 @@ def _deck_hook(deck, doc_id, kept_map, fixes, event=None):
         event({"단계": "덱", "때": "끝", "n": len(slides), "호출": n.get("호출", 0), "재사용": n.get("재사용", 0)})
         return out
     return fn, made, tally
+
+
+def _pages(res, reading, doc_id, path, raw, dk_tally, kept_map, fixes, capture):
+    """쪽 문서의 판독 또는 해석 — `(판독 블록, 새 판독, 해석 블록, 새 해석)` · 진입점이 해석 함수를 꽂았으면(B233 — 시험 운행) 옛 판독을
+    부르지 않는다."""
+    from parser import interpret as it
+    if it.ASK is not None:
+        return (None, {}) + _interpret_pages(res, doc_id, path, raw, dk_tally, kept_map, fixes, capture)
+    return _read_pages(res, reading, doc_id, path, raw, dk_tally, kept_map, fixes, capture) + (None, {})
+
+
+def _interpret_pages(res, doc_id, path, raw, dk_tally, kept_map, fixes, capture):
+    """쪽 해석(B233 — 진입점이 해석 함수를 꽂았을 때만 · 판독 대신) — `(해석 블록, {보존 프레임: 새로 받은 것})` · 판독 보존분 · `@판독`은
+    읽기만(지움 존중) · 해석 표 · 끝 줄의 재료는 `report["interpret"]`."""
+    from parser import interpret as it
+    made, made_file, tally = {}, {}, {}
+    block = it.hook(it.ASK, doc_id, path, raw, dk_tally, kept=kept_map.get("interpret"), kept_file=kept_map.get("interpret@file"),
+                    made=made, made_file=made_file, tally=tally, fixes=(fixes or {}).get(it.FRAME),
+                    rfixes=(fixes or {}).get(reading_mod.FRAME), capture=capture)
+    if tally:
+        res.report["interpret"] = tally
+    return block or {"pages": []}, {"interpret": made, "interpret@file": made_file}
 
 
 def _read_pages(res, reading, doc_id, path, raw, dk_tally, kept_map, fixes, capture):
@@ -596,8 +623,8 @@ def parse(adapter, doc_id, path, *, layer=None, revision="R1",
         if raw.get("toc_field_lines"):
             st_tally["목차 필드"] = raw["toc_field_lines"]   # 리더가 거른 목차 필드의 줄 수 — 구조 확인 한 줄 (B138 ③)
     res.report.update({"deck": dk_tally} if dk_tally else {})      # 덱 구조 표 · 끝 줄의 재료 (B125 ③)
-    rd_block, made_reading = _read_pages(res, reading, doc_id, path, raw, dk_tally, kept_map, structure_fixes,
-                                         capture and not no_images)
+    rd_block, made_reading, it_block, made_it = _pages(res, reading, doc_id, path, raw, dk_tally, kept_map, structure_fixes,
+                                                       capture and not no_images)
 
     pieces, rep = normalizer.normalize(                               # ④ normalizer
         pieces,
@@ -618,7 +645,7 @@ def parse(adapter, doc_id, path, *, layer=None, revision="R1",
     pieces = _parse_images(res, pieces, raw, path, doc_id, summarize, kept_map,
                            kept_maps, made_maps, map_picks, src_hash,
                            image_notice, made_struct, made_deck, capture=capture and not no_images,
-                           made_reading=made_reading, event=event)
+                           made_reading=made_reading, event=event, made_interpret=made_it)
     # **문서 좌표**(B102 ② — 사람·기록·파일명 · 인입이 정해 데이터로 준다): 시트명·제목 대조는 그 서브트리
     # 안에서만 받고, 그래도 빈 조각(표·산문 공통)은 문서 좌표를 물려받는다
     pieces = normalizer.blank_coords(pieces)     # 좌표 칸의 빈칸 표시 → 빈 값(문서 좌표를 물려받는다 — B113 ②)
@@ -634,7 +661,7 @@ def parse(adapter, doc_id, path, *, layer=None, revision="R1",
                           context=context)
     _env_extras(env, res, doc_coord, dk_tally, nodes,
                 preflight.field_labels(raw, exp) if a.get("payload_kind") == "table" else None,
-                reading_mod.boxes(raw), rd_block, lk)
+                reading_mod.boxes(raw), rd_block, lk, interpret=it_block)
     ok, defects = validator.check(env)                               # ⑥ validator
     dk_bad = deck_mod.mismatch(env)                                  # 덱 블록 ↔ 청크 칸(투영) — 어긋나면 결함 (B143 ②)
     if dk_bad:

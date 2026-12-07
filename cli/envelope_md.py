@@ -78,6 +78,8 @@ def lines(env):
         out.append(f"- 캡처 — 보이는 쪽 {cap}(문서마다 한 번 뜬다 · 보관은 손잡이 keep_page_captures — ④작업 work/captures/)")
     if RM.head(env):
         out.append(RM.head(env))                        # 쪽 판독 (B156 ⑥ — [그림 요약]과 나란히)
+    if env.get("interpret") is not None:
+        out += RM.it_head(env)                          # 쪽 해석 · 파일 요약 (B233)
     out += ["", "## 슬라이드 표", "",
             "| 번호 | 제목(초안 → 판단) | 이어짐 | 다루는 것 | 공정 | 개체 없음 | 근거 조각 | 글자 |",
             "|---:|---|---:|---|---|---|---:|---:|"]
@@ -108,6 +110,7 @@ def lines(env):
         if notes:
             out += ["[노트]", "```text", str(notes).rstrip(), "```", ""]
         out += RM.block(env, RM.entry(env, slide=s.get("slide")))
+        out += RM.it_block(RM.it_entry(env, slide=s.get("slide")))          # 쪽 해석(B233 — 해석 길에만)
     return out
 
 
@@ -122,6 +125,8 @@ def text(doc_id, env):
         ls = SR.md_lines(doc_id, env)
     elif env.get("reading"):
         ls = RM.page_md(doc_id, env)                     # 덱 블록이 없는 쪽 문서(PDF) — 쪽마다 원문 + [판독] (B156 ⑥)
+    elif env.get("interpret") is not None:
+        ls = RM.it_page_md(doc_id, env)                  # 덱 블록이 없는 쪽 문서(PDF)의 해석 (B233)
     else:
         return None
     return "\n".join(ls) + "\n" if ls else None
@@ -138,6 +143,7 @@ def save(name, body):
 
 
 def write(doc_id, env):
-    """`export/split_<doc_id>.md`에 쓴다(원자 쓰기) — 쓴 자리 · 블록이 없으면 None(쓰지 않는다)."""
+    """`export/split_<doc_id>.md`에 쓴다(원자 쓰기) — 쓴 자리 · 블록이 없으면 None(쓰지 않는다) · 해석 길의 봉투는
+    `split_<doc_id>@interpret.md`(나란히 — 지금 md를 덮지 않는다 · B233)."""
     body = text(doc_id, env)
-    return None if body is None else save(f"split_{doc_id}.md", body)
+    return None if body is None else save(f"split_{doc_id}{'@interpret' if (env or {}).get('interpret') is not None else ''}.md", body)

@@ -273,6 +273,39 @@ def render_pages(path):
         return _pdf_to_png(pdf) if pdf else None
 
 
+#: 부분 보기(B233 ④) — 이 실행에 한 번 변환해 둔 PDF(soffice 길 — 원본 경로 → PDF 또는 빈 글) · 잘린 그림 긴 변 상한
+_AREA_PDF, AREA_EDGE = {}, 1600
+
+
+def render_area(path, page, area):
+    """쪽 `page`(1부터)의 영역 `area`(`[x0, y0, x1, y1]` — 쪽 대비 0~1)를 **높은 배율로 다시 렌더해 자른** PNG 바이트 · 못 하면 None —
+    길은 `capture_path` 그대로(PDF 문서 · 옆 PDF · soffice는 이 실행에 한 번 변환) · PDF `clip` · 긴 변 `AREA_EDGE` 이하."""
+    ok, route, _miss = capture_path(path)
+    if not ok:
+        return None
+    p = str(path)
+    if route == SOFFICE and p not in _AREA_PDF:
+        import atexit
+        td = tempfile.mkdtemp(prefix="onto_area_")
+        atexit.register(shutil.rmtree, td, True)
+        _AREA_PDF[p] = _soffice_pdf(p, td) or ""
+    pdf = p if route == PDF_DOC else _pdf_beside(p) if route == BESIDE else _AREA_PDF.get(p)
+    mod = pymupdf()
+    try:
+        doc = mod.open(pdf)
+        try:
+            r = doc[page - 1].rect
+            x0, y0, x1, y1 = area
+            clip = mod.Rect(r.x0 + r.width * x0, r.y0 + r.height * y0, r.x0 + r.width * x1, r.y0 + r.height * y1)
+            zoom = AREA_EDGE / max(clip.width, clip.height, 1)
+            return doc[page - 1].get_pixmap(matrix=mod.Matrix(zoom, zoom), clip=clip).tobytes("png")
+        finally:
+            doc.close()
+    except Exception as e:                                  # noqa: BLE001 — 부르는 쪽이 캡처를 자른다
+        _LOG.warning("영역 렌더 실패 — 쪽 %s %s: %s", page, type(e).__name__, e)
+        return None
+
+
 # ---------------------------------------------------------------- 그림 형식 변환 (B88 ①)
 #: 모델이 받는 형식 — 나머지(WMF·EMF·BMP·TIFF …)는 PNG로 바꿔 보낸다.
 MODEL_MIMES = ("image/png", "image/jpeg")
