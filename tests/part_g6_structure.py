@@ -4,7 +4,7 @@
 
 창작 표본으로 메커니즘을 잰다 — 수치는 근거가 아니다([정정] 50). 실호출 갈래(⑪ 문서 구조 · ① 추출 · ⑫ 연결 보강)는 가짜
 게이트웨이(`tests/fake_gateway.Live` — 전송 · 채팅만 대역 · 지시문 · 스키마 · 검사 · 보존은 실물)로 · 구조 관문 · 약한 구조 ·
-값 표는 mock 힌트(`<doc>@structure.json` · `<doc>.json`)로 명령 그대로 돈다. 표본 셋(양식이 다르게) × 층 둘(process · quality —
+값 표는 mock 힌트(`<doc>@sheet_tree.json` · `<doc>.json`)로 명령 그대로 돈다. 표본 셋(양식이 다르게) × 층 둘(process · quality —
 quality는 시험 덧칠의 렌즈 `Unit`):
   ⓐ 번호 붙은 유닛 제목(stacking 꼴) ⓑ 번호 없는 유닛 줄 + 유닛마다 되풀이되는 번호 소제목(TW 꼴 — 고정 규칙은 소제목만 세운다)
   ⓒ 제목이 약하고 유닛 이름이 본문에만(패키징 꼴)
@@ -13,7 +13,7 @@ quality는 시험 덧칠의 렌즈 `Unit`):
 
 잠그는 성질:
   ⓐ 구조 — ⓑ에서 유닛 줄이 트리에 서고 경로에 든다(`시트 › 유닛 › 지정사양`) · 한 유닛 아래 청크 둘이 같은 유닛 노드 · ⓐ는 고정 규칙과
-     같은 트리 · 같은 파일이면 구조 LLM 0 (구조의 답은 계층 사다리 + 시트 확인 — B132 · 검사 · 폴백은 조각 ladder)
+     같은 트리 · 같은 파일이면 구조 LLM 0 (구조의 답은 시트 목차 — B236 새 길)
   ⓑ 소속 — 세 표본 모두 주인이 있는 개체는 그 유닛에 붙는다(골격 아래 = 주인 있는 개체 수) · 공정으로 가는 것은 주인 없는 개체뿐 ·
      지어낸 이름은 버림(후보 밖 0) · 추출 · 보강 입력에 구조 사슬 · 다른 공정 가드와 부딪힌 구조 유닛을 센다
   ⓒ 관문 — `--step` 구조 표에서 「<번호> <카테고리>」 → 등록 단 기록 · 다시 파싱(LLM 0) · 그 아래 개체가 그 유닛에 · 재구축이 재생 ·
@@ -88,19 +88,6 @@ STRUCT = {"A": [("1. 개요", 1, "주제", None), ("2. 공급 unit", 1, "대상"
                 ("2) 지정사양", 2, "묶음", None), ("리와인더 unit", 1, "대상", "리와인더 unit"),
                 ("1) 기본사양", 2, "묶음", None), ("2) 지정사양", 2, "묶음", None)],
           "C": [("포장 사양서", 1, "주제", None), ("기타", 1, "주제", None)]}
-_NOTE = lambda why: {"rows": [], "why": why}
-#: 계층 사다리의 답(창작 — 가짜 LLM이 그대로 낸다 · B132 ③) · 시트 확인의 고침(사다리가 못 정한 줄)
-LADDER = {"A": {"levels": [{"sigs": ["9."], "role": "대상", "category": "Unit", **_NOTE("공정 아래 유닛 단")},
-                           {"sigs": ["9.9"], "role": "묶음", "category": None, **_NOTE("사양 묶음")}], "unnumbered": []},
-          "B": {"levels": [{"sigs": ["9)"], "role": "묶음", "category": None, **_NOTE("사양 묶음")}],
-                "unnumbered": [{"when": ["빈 줄 뒤", "짧은 줄"], "level": 0, "role": "대상", "category": "Unit",
-                                "why": "빈 행 뒤 짧은 줄은 유닛"}]},
-          "C": {"levels": [], "unnumbered": [{"when": ["빈 줄 뒤", "짧은 줄"], "level": 0, "role": "주제", "category": None,
-                                              "why": "빈 행 뒤 짧은 줄은 주제"}]}}
-FIXES = {"A": [{"row": 1, "what": "역할", "parent": None, "to_row": None, "role": "주제", "name": None, "category": None,
-                "why": "개요는 유닛이 아니다"}]}
-
-
 #: 표본의 유닛 카테고리(창작 — 목차 노드화 힌트 · 추출 소속이 같은 값)
 UNIT = "Unit"
 
@@ -142,12 +129,8 @@ ANS = {}
 
 
 def _structure(body):
-    """⑪ 두 호출 — 계층 사다리(문서당 1)는 표본의 사다리 · 시트 확인(시트당 1)은 판단 필요마다 본문 답 + 표본의 고침."""
-    if body.get("task") == "ladder":
-        return ANS["@ladder"]
-    return {"answers": [{"row": n["row"], "heading": False, "parent": None, "role": None, "name": None, "category": None,
-                         "why": "본문"} for n in body.get("needs") or []],
-            "edits": ANS["@fixes"], "rules": []}
+    """⑪ 산문 구조(시트당 1 — B236 새 길) — 표본의 나무를 그 시트의 답으로."""
+    return tree_answer(ANS["@rows"], ANS[body["sheet"]])
 
 
 def _outline(body):
@@ -186,7 +169,7 @@ def _ingest_live(key, lay, did, again=False):
     """가짜 게이트웨이로 파싱(문서 구조 주입) → 인입 → 마무리. 돌려주는 것은 `(봉투, 호출 기록)`."""
     path, sheet = _xlsx(key, lay, did)
     ANS.clear()
-    ANS.update({sheet: STRUCT[key], "@unit": "Unit", "@layer": lay, "@ladder": LADDER[key], "@fixes": FIXES.get(key, [])})
+    ANS.update({sheet: _hint_struct(key, lay)[sheet], "@rows": _rows_of(key, lay)[1], "@unit": "Unit", "@layer": lay})
     # 기대 변경(B148 ② — 카테고리는 목차 노드화가 정한다 · 가짜 LLM에 그 답을 더했다)
     with Live(by={"structure": _structure, "outline": _outline, "extract": _extract, "reinforce": lambda b: {"pick": None}}):
         res = pipeline.parse(BX, did, str(path), closed_list=TG.closed_list("process"), doc_coord="노칭",
@@ -356,7 +339,7 @@ show("ⓓ 표(CP01 · PFMEA01)의 이름 — `nest_categories`가 있으면 관�
 
 # ────────────────────────────────────────────────────────────── ⓒ 관문 · 약한 구조 · ⑤ 화면 — 명령 그대로(mock 힌트)
 print("\n■ ⓒ 구조 관문 · 약한 구조 · ⑤ 값 표 칸 — 명령 그대로 (mock 힌트)")
-PROMPT = "[계속 c / 멈춤 q".encode("utf-8")
+PROMPT = " c / 멈춤 q".encode("utf-8")       # 계속 · 확정(구조 확인 — B236) 둘 다
 
 
 def _drive(argv, answers, wait=25):
@@ -407,7 +390,7 @@ def _mock_doc(did, sheet, rows, struct, words, belongs=True):
         ws.cell(row=i, column=1, value=v)
     p = TMP / f"{did}.xlsx"
     wb.save(p)
-    (HINTS / f"{did}@structure.json").write_text(json.dumps({sheet: struct}, ensure_ascii=False), encoding="utf-8")
+    tree_hint(did, sheet, rows, struct)
     (HINTS / f"{did}@outline.json").write_text(json.dumps({x["text"]: {"category": UNIT} for x in struct if x.get("name")},
                                                           ensure_ascii=False), encoding="utf-8")
     env = pipeline.parse(BX, did, str(p), closed_list=[], sheet_roles={sheet: "prose"},
@@ -535,7 +518,7 @@ def _parse148(did, full):
     """표본 ⓑ(process)를 구조 주입으로 파싱 — `full`이면 인입 · 마무리 · 아니면 목차 노드화만(렌즈마다). `(봉투, 구조 입력, 호출)`."""
     path, sheet = _xlsx("B", "process", did)
     ANS.clear()
-    ANS.update({sheet: STRUCT["B"], "@unit": UNIT, "@layer": "process", "@ladder": LADDER["B"], "@fixes": FIXES.get("B", [])})
+    ANS.update({sheet: _hint_struct("B", "process")[sheet], "@rows": _rows_of("B", "process")[1], "@unit": UNIT, "@layer": "process"})
     del SEEN[:]
     with _LiveS(by={"structure": _structure, "outline": _outline, "extract": _extract, "reinforce": lambda b: {"pick": None}}):
         env = pipeline.parse(BX, did, str(path), closed_list=TG.closed_list("process"), doc_coord="노칭",
@@ -577,6 +560,7 @@ for _l in LAYERS:
     _rw(_P.layers(_l, "config.json"), _swap)
 _envb, _seenb, _cb = _parse148("B148S", full=False)       # ⓑ 같은 문서 — 구조는 보존분 · 목차 노드화는 층마다 다시
 struct_map.invalidate("B148S")                           # ⓐ 구조 보존분을 지우고 다시 묻는다 — 입력 · 봉투가 상태 1과 같아야 한다
+_P.struct_maps("B148S@structure.json").unlink(missing_ok=True)   # 산문 구조 재사용 기록도(B236 — 새 길의 보존 자리)
 _env2, _seen2, _c2 = _parse148("B148S", full=False)
 _vocab = _vocab1 | {c for _l in LAYERS for c in load_config(_l)["categories"]}
 _leak = sorted(w for w in _vocab | {_hint1[:24], "B148 층 힌트", "B148관련어"} if w and any(w in s for s in _seen1 + _seen2))
@@ -602,7 +586,7 @@ registry.set_lenses("b119_process", ["process"])
 KNOBS.unlink(missing_ok=True)
 ST.fixes_path().unlink(missing_ok=True)
 for _d in _made:
-    for _p in (HINTS / f"{_d}.json", HINTS / f"{_d}@structure.json", HINTS / f"{_d}@outline.json"):
+    for _p in (HINTS / f"{_d}.json", HINTS / f"{_d}@sheet_tree.json", HINTS / f"{_d}@outline.json"):
         _p.unlink(missing_ok=True)
 for lay in LAYERS:
     _unregister(f"b119_{lay}")

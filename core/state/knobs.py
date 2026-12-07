@@ -103,11 +103,6 @@ KNOBS = {
                            "연결 보강(LLM 지점 ⑫) 실행당 호출 상한 — 재연결 뒤에도 엣지 없는 · 공정에만 붙은 개체를 닫힌 "
                            "후보 안에서 잇는 판정(0이면 끔 · 넘는 대상은 「상한 밖 n」 줄 — 다음 인입 · 재구축이 잇는다)",
                            "인입 마무리 「연결 보강 — 대상 n → 붙음 …」 줄 · python run.py show report <doc_id>"),
-    "structure_mode": ("core.build.structure", ("MODE",), "choice:rules|ladder|tree",
-                       "문서 구조 방식 — ladder(기본 — 계층 사다리 문서당 1 · 시트 확인 시트당 1 · LLM이 판단 · 코드가 적용 · 검사) · "
-                       "rules(코드 사다리 · 구조 LLM 0) · tree(새 길 시험 운행 — --split-only에서만 · 인입 --structure가 이긴다) · "
-                       "옛 값 edit · llm은 폐기(ladder로 바꾼다)",
-                       "python run.py ingest-file <문서> --split-only --step — 방식을 바꿔 같은 문서를 싸게 비교"),
     "structure_line_chars": ("core.build.structure", ("LINE_CHARS",), "int",
                              "문서 개요(지점 ⑪ 제목 목록 — 슬라이드 · 쪽 제목) 입력의 제목 글자 상한(구조 호출은 골격 보기라 쓰지 않는다)",
                              "인입 구조 표 · python run.py show report <doc_id> --md"),
@@ -115,7 +110,7 @@ KNOBS = {
                               "덱 구조 한 호출에 싣는 양(어림 토큰 = 글자 / 2) — 넘으면 나눠 부르고 앞 판단을 넘긴다",
                               "인입 구조 끝 줄의 호출 수"),
     "structure_chunk_over": ("parser.struct_rule", ("CHUNK_OVER",), "int",
-                             "시트 확인의 붙임 구간이 크기 권장값(chunk_max_chars)의 몇 배까지 한 청크인가 — 넘는 구간만 형제 줄 "
+                             "청크가 크기 권장값(chunk_max_chars)의 몇 배까지 한 청크인가 — 넘는 청크만 형제 줄 "
                              "앞에서 나눈다",
                              "python run.py show dist chunks · show report <doc_id> --md 추출 청크 표"),
     "ppt_slide_chars": ("parser.adapters.basic_ppt", ("SLIDE_MAX_CHARS",), "int",
@@ -169,18 +164,8 @@ KNOBS = {
                         "덱 입력의 제목 상자 첫 줄 글자 상한", "python run.py show report <doc_id> --md"),
     "deck_overview_chars": ("core.build.deck", ("OVERVIEW_CHARS",), "int",
                             "덱 구조 답의 개요 글자 상한", "python run.py show report <doc_id> --md"),
-    "ladder_head_chars": ("core.build.ladder", ("HEAD_CHARS",), "int",
-                          "사다리 · 시트 확인 입력의 제목 줄 글자", "python run.py ingest-file <문서> --split-only --step"),
-    "ladder_near_lines": ("core.build.ladder", ("NEAR",), "int0",
-                          "시트 확인 입력에서 판단 필요 행의 앞뒤 줄 수", "python run.py ingest-file <문서> --split-only --step"),
-    "ladder_front_rows": ("core.build.ladder", ("FRONT_ROWS",), "int",
-                          "사다리 입력 앞부분의 행 상한", "python run.py ingest-file <문서> --split-only --step"),
-    "structure_view_chars": ("core.build.ladder", ("VIEW_CHARS",), "int",
-                             "구조 확인 보기(시트 확인 입력 · 화면 · md)의 줄마다 앞 글자", "python run.py ingest-file <문서> --split-only --step"),
-    "structure_view_rows": ("core.build.ladder", ("VIEW_ROWS",), "int",
-                            "구조 확인 보기의 시트당 줄 상한 — 넘으면 청크 경계 앞뒤 3줄 + 제목 후보만", "python run.py ingest-file <문서> --split-only --step"),
-    "structure_depth": ("core.build.ladder", ("DEPTH",), "int",
-                        "시트 확인이 정하는 상위 단 수(머리 · 상위 절 · 나눔) — 그 아래 제목은 코드 초안", "python run.py ingest-file <문서> --split-only --step"),
+    "structure_view_chars": ("core.build.sheet_tree", ("VIEW_CHARS",), "int",
+                             "구조 판단 입력의 줄 보기 글자 상한 — 넘는 줄은 앞 20자 + 「…총 n자」", "python run.py ingest-file <문서> --split-only --step"),
     "sheet_sample_rows": ("parser.form", ("SHEET_SAMPLE_ROWS",), "int",
                           "시트 역할 판정 입력의 앞 행 수", "python run.py show dist sheets"),
     "sheet_sample_chars": ("parser.form", ("SHEET_SAMPLE_CHARS",), "int",
@@ -225,12 +210,13 @@ def default(name):
     return vals[0] if len(vals) == 1 else list(vals)
 
 
-#: **폐기한 값 → 바꿀 값**(B132 ⑧ — 운영 관문이 그 문면으로 멈춘다 · 조용히 바꾸지 않는다)
-RETIRED = {"structure_mode": {"edit": "ladder", "llm": "ladder"}}
 #: **폐기한 키 → 까닭**(B148 ④ — 파일에 있으면 운영 관문이 지울 키를 말하며 멈춘다 · 조용히 무시하지 않는다)
 RETIRED_KEYS = {"sheet_min_hits": "시트 역할 로직 제안은 모양만 본다(층 어휘 적중 0 — B148 ④)",
                 "owner_similar_pct": "소유자가 다른 노드면 다른 것이다 — 소유자 이름 비슷으로 다시 묻는 판정을 지웠다(B179 ③)",
-                "provisional_min_mentions": "잠정 골격 노드는 사람의 「새로」로만 선다 — 출현 수 문턱이 할 일이 없어 걷었다(B197 ⑥)"}
+                "provisional_min_mentions": "잠정 골격 노드는 사람의 「새로」로만 선다 — 출현 수 문턱이 할 일이 없어 걷었다(B197 ⑥)",
+                **{k: "산문 구조는 새 길 하나다 — 방식 · 문서 사다리 · 시트 확인을 지웠다(B236)" for k in (
+                    "structure_mode", "ladder_head_chars", "ladder_near_lines", "ladder_front_rows", "structure_view_rows",
+                    "structure_depth")}}
 
 
 def _check(name, v, dflt):
@@ -250,13 +236,6 @@ def _check(name, v, dflt):
           "widths": lambda: isinstance(v, list) and v and all(_int(x, 1) for x in v)
           and all(a > b for a, b in zip(v, v[1:])),
           }[kind]() if not kind.startswith("choice:") else v in kind[len("choice:"):].split("|")
-    if not ok and name in RETIRED and v in RETIRED[name]:
-        raise KnobError(
-            f"[상태] 손잡이 '{name}'의 값 {json.dumps(v, ensure_ascii=False)}는 폐기한 값이다 — "
-            f"{json.dumps(RETIRED[name][v], ensure_ascii=False)}로 바꾼다(기대 {kind})\n"
-            f"  근거 — {paths.show(paths.knobs())}\n"
-            f"  ▶ 다음 줄: \"{name}\": {json.dumps(RETIRED[name][v], ensure_ascii=False)} 로 고치거나 키를 지운다(기본값으로 돈다) "
-            f"→ python run.py show knobs")
     if not ok:
         raise KnobError(
             f"[상태] 손잡이 '{name}'의 값 {json.dumps(v, ensure_ascii=False)}가 형 밖이다 — "

@@ -144,14 +144,14 @@ def cases():
             lambda: struct_map_pass.map_structure("D1", [(1, "1. 개요"), (2, "본문")]),
             lambda r: isinstance(r, dict) and r.get("source") == "live"
             and isinstance(r.get("rows"), list) and r["rows"]),
-        # **⑪ 안의 호출 태그 `structure`**(B119 ① — 시트마다의 문서 구조) — 검사가 끝난 구조 dict(제목 줄 목록 · 호출 수)
+        # **⑪ 안의 호출 태그 `structure`**(B119 ① · B236 — 시트마다의 산문 구조 · 새 길) — 검사가 끝난 구조 dict(제목 줄 목록 · 호출 수)
         "structure": (
             lambda: __import__("core.build.structure", fromlist=["x"]).structurer()(
                 "D1", "S1", [{"row": 0, "text": "S1", "marks": ["시트"], "draft": 0},
                              {"row": 1, "text": "1. 개요", "marks": ["번호1."], "draft": 1},
                              {"row": 2, "text": "본문 문장이다.", "marks": [], "draft": 0}]),
             lambda r: isinstance(r, dict) and isinstance(r.get("headings"), list) and r.get("source") == "live"
-            and r.get("calls") == 1 and r.get("prompt_version")),
+            and r.get("calls") in (1, 2) and r.get("prompt_version")),       # 형식 위반이면 한 번 더 묻는다(B230 — 스텁 답)
         "answer": (
             lambda: __import__("cli.query", fromlist=["x"]).generate(
                 {"question": "탭용접 다음은?", "facts": ["탭용접 → 노칭"],

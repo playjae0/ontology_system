@@ -205,7 +205,7 @@ print("\n■ B130 목차는 번호 이어짐 · 다시 시작으로 · 모든 �
 import tempfile                                                       # noqa: E402
 from openpyxl import Workbook                                         # noqa: E402
 from parser import toc, tuning                                        # noqa: E402
-from core.build import structure as _ST                               # noqa: E402
+from parser.reader import read                                        # noqa: E402
 TOC = ["1. 공정별 상세사양", "1) 적용 범위", "이 사양은 노칭 공정에 적용한다.", "가. 일반", "설비는 정해진 자리에 둔다.", "나. 생산능력",
        "1) 생산 capa", "월 100만 셀을 만든다.", "2) 설비 가동률", "가동률은 90%다.", "다. 수량", "1) 설비 수량", "두 대를 둔다.",
        "2) 예비품", "예비 금형 하나.", "라. 검사", "4) 검수방법", "A. 입고전 검수", "외관을 본다.", "B. 입고후 검수", "치수를 잰다."]
@@ -242,63 +242,27 @@ def _paths_ok(env, _lv=_lv, _chain=_chain):
     return bad, sorted(set(_lv) - seen)
 
 
-def _own(res):
-    """구조가 선 시트의 목차(`rules` 방식 — 구조 경로의 초안은 첫 서수 · 이어짐 · B137 ①) — `(제목 행, chain)`."""
-    par = {h["row"]: h.get("parent") for h in res.report["structure"]["프레임"]["사양"]["headings"]}
-
-    def chain(h):
-        out = []
-        while h is not None:
-            out.append(h)
-            h = par.get(h)
-        return out[::-1]
-    return {r: 1 for r in par}, chain
-
-
-_res_t, _tree_t = {}, {}
+_res_t = {}
 for _how, _knob in (("자른 단", {"chunk_rows": [1, 2]}), ("글자 상한 조각", {"chunk_rows": [1, 2], "chunk_max_chars": 12})):
     tuning.apply(_knob)
     struct_map.invalidate("B130T")
     _res_t[_how] = pipeline.parse(BX, "B130T", str(_td / "B130T.xlsx"), closed_list=[]).envelope
-    struct_map.invalidate("B130T")
-    _ST.MODE = "rules"                                               # 구조 방식 rules — 코드 사다리 (B132 ⑧)
-    _rr = pipeline.parse(BX, "B130T", str(_td / "B130T.xlsx"), closed_list=[], structure=_ST.structurer())
-    _res_t[_how + " · rules"], _tree_t[_how + " · rules"] = _rr.envelope, _own(_rr)
-    _ST.MODE = "ladder"
 tuning.apply({})
 # 기대 변경(B139 ② — 첫 서수와 사다리 단 순서가 어긋나면 초안은 사다리라 rules 방식도 어댑터 목차와 같다 · B137 ①의 예외를 걷는다)
 _chk = {k: _paths_ok(v) for k, v in _res_t.items()}
 _sec = [c["section"] for c in _res_t["글자 상한 조각"]["chunks"]]
-show("ⓑ 경로 — 모든 청크가 시트 아래 목차 경로 전체(자른 단 · 글자 상한 조각 · rules 방식 — 같은 목차) · 예 「… > 라. 검사 > 4) 검수방법 > A. 입고전 검수」",
+show("ⓑ 경로 — 모든 청크가 시트 아래 목차 경로 전체(자른 단 · 글자 상한 조각 — 같은 목차) · 예 「… > 라. 검사 > 4) 검수방법 > A. 입고전 검수」",
      all(not b for b, _m in _chk.values()) and "1. 공정별 상세사양 > 라. 검사 > 4) 검수방법 > A. 입고전 검수" in _sec,
      f"{ {k: b[:2] for k, (b, _m) in _chk.items()} } · 조각 경로 {_sec[-3:]}")
 show("ⓒ 제목 줄 — 남의 청크 끝줄에 붙은 제목 0 · 빠진 제목 줄 0(본문 첫 줄이거나 경로에)",
      all(not m for _b, m in _chk.values()), f"빠짐 { {k: m for k, (_b, m) in _chk.items()} }")
 
-# ────────────────────────────────────────────────────────────── B139 ②① 충돌의 기본값 · 목록 단위
-print("\n■ B139 첫 서수와 사다리가 어긋나면 초안은 사다리 · 부모 바꿈은 목록 단위")
-from fake_gateway import Live                                         # noqa: E402
+# ────────────────────────────────────────────────────────────── B139 ① 부모 바꿈은 목록 단위(사람 명령 — `structure_edit.apply_edits`)
+print("\n■ B139 부모 바꿈은 목록 단위")
 from core.build import structure_edit as _SE                          # noqa: E402
-_LAD9 = {"levels": [{"sigs": [s], "role": None, "category": None, "rows": [], "why": "단"} for s in ("9.", "가.", "9)", "A.")],
-         "unnumbered": []}
-_m9 = {}
-for _mode in ("rules", "ladder"):
-    _ST.MODE = _mode
-    _ST.DOC.pop("B130T", None)
-    struct_map.invalidate("B130T")
-    with Live(by={"structure": lambda b: _LAD9 if b.get("task") == "ladder" else {"answers": [], "edits": [], "rules": []}}):
-        _m9[_mode] = pipeline.parse(BX, "B130T", str(_td / "B130T.xlsx"), closed_list=[],
-                                    structure=_ST.structurer()).report["structure"]["프레임"]["사양"]
-_ST.MODE = "ladder"
-_tr9 = {k: {h["row"]: h.get("parent") for h in f["headings"]} for k, f in _m9.items()}
-_cl9 = {k: {n["row"]: n["why"] for n in f["needs"] if n["kind"] == "ⓒ"} for k, f in _m9.items()}
-show("B139 ⓑ 충돌의 기본값 — B130 꼴이 rules · ladder 둘 다 가. · 나. · 다. → 「1.」 아래(초안 = 어댑터 목차) + 판단 필요(「첫 서수로는 바로 위 "
-     "2행 아래」) · 사내 꼴은 B137 ⓐ가 그대로 잰다",
-     all(_tr9[k] == _par for k in _m9) and all("첫 서수로는 바로 위 2행" in _cl9[k].get(4, "") for k in _m9),
-     f"가. 나. 다. 부모 { {k: [_tr9[k].get(r) for r in (4, 6, 11)] for k in _m9} } · 4행 판단 필요 { {k: _cl9[k].get(4, '')[:30] for k in _m9} }")
 #: 갈린 나무가 나던 초안(15626ef — 첫 서수가 늘 이겨 가. · 나. · 다. · 라.가 「1) 적용 범위」 아래) 위에 고침 하나
 _old9 = {**_par, 4: 2, 6: 2, 11: 2, 16: 2}
-_lab9 = _m9["rules"]["labels"]
+_lab9 = BX._prep(read(str(_td / "B130T.xlsx"))["sheets"][0])["labs"]
 _ed9 = lambda row, parent: _SE.apply_edits("B130T", "사양", _lab9, [{"row": r, "parent": p, "role": None} for r, p in _old9.items()],  # noqa: E731
                                            {"edits": [{"row": row, "what": "부모 바꿈", "parent": parent}], "headings": []})[0]   # 기대 변경(B148 ① — 고침 검사는 층을 모른다 · 카테고리 목록 인자 0)
 _hd9 = {h["row"]: h.get("parent") for h in _ed9(4, 1)}

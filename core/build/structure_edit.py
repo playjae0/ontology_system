@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
-"""칸 2.4 · ⑪ — **구조 고침**(B126 ② · B132 ⑤) — 시트 확인의 답(판단 필요의 답 · 고침 · 사다리 고침)의 꼴과 고침 적용 · 검사.
+"""칸 2.4 · ⑪ — **구조 고침**(B126 ② · B216 ①) — 사람 명령(비상구)의 고침 적용 · 검사.
 
     고침  `[{row, what, parent, to_row, role, name, why}]` — 여섯 동사(`WHATS`): 제목 더함 · 제목 뺌 · 부모 바꿈 · 역할 · 대상 · 붙임
     검사  그 줄이 시트에 있나 · 부모가 앞의 제목인가 · 이름이 줄 글자 그대로인가 · 붙임이 겹치지 않나 — **어긋난 고침만** 버리고 센다
     목록  「부모 바꿈」이 **목록 머리**(같은 부모 아래 같은 꼴의 앞 서수가 없는 줄)를 옮기면 그 목록(같은 꼴로 서수가 이어지는 형제 —
           그 자손은 형제를 따라간다)이 함께 옮긴다 · 목록 중간 줄 하나의 고침은 그 줄만(B139 ①)
 
-바탕은 사다리로 선 목차(`parser/ladder.apply`)다 — 고칠 것이 없으면 그대로다. 자르기는 고친 목차 위의 크기 구간 + 붙임
+바탕은 새 길의 목차(`core/build/sheet_tree` — B236)다 — 고칠 것이 없으면 그대로다. 자르기는 고친 목차 위의 청크 조립
 (`parser.struct_rule.frame_chunks`). **층을 모른다**(B148 ① — 카테고리 칸 0 · 대상은 이름만 · 카테고리는 그래프 단계의 목차 노드화가
 층마다 정한다 — `core/build/outline.py`).
 """
@@ -20,44 +20,8 @@ _LOG = log.get(__name__)
 #: 목록에 `what`을 달고 간다 · 청크 자르기가 읽는다)
 WHATS = ("제목 더함", "제목 뺌", "부모 바꿈", "역할", "대상", "붙임", "머리", "무시", "나눔")
 SPANS = ("무시", "나눔")
-#: 사다리 고침이 거는 범위(닫힌 둘 — B137 ⑤) — 없으면 「꼴 전부」(옛 답 · 힌트)
-SCOPES = ("꼴 전부", "첫 서수 목록")
 #: 고침의 적용 차례(동사로 고정 — 답 · 고침 · 사람 명령이 어느 차례로 와도 같은 나무)
 PHASE = {"머리": -1, "제목 더함": 0, "제목 뺌": 1, "부모 바꿈": 2, "역할": 3, "대상": 3, "붙임": 4, "무시": 4, "나눔": 4}
-_N = lambda t: {"type": [t, "null"]}
-
-EDIT_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "edits": {"type": "array", "items": {
-            "type": "object",
-            "properties": {"row": {"type": "integer"}, "what": {"type": "string", "enum": list(WHATS)},
-                           "parent": {"type": ["integer", "null"]}, "to_row": {"type": ["integer", "null"]},
-                           "role": {"type": ["string", "null"]}, "name": {"type": ["string", "null"]},
-                           "why": {"type": "string"}},
-            "required": ["row", "what", "parent", "to_row", "role", "name", "why"],
-            "additionalProperties": False}},
-        "headings": {"type": "array", "items": {
-            "type": "object",
-            "properties": {"row": {"type": "integer"}, "role": {"type": ["string", "null"]},
-                           "name": {"type": ["string", "null"]}, "why": {"type": "string"}},
-            "required": ["row", "role", "name", "why"], "additionalProperties": False}},
-        # **사다리 고침**(B130 ④ · B132 ⑤ — 힌트 · 판단이 서명에 걸린 규칙이면 되말한다 · `shape` = 서명 · 코드가 문서 사다리를 고쳐 그
-        # 문서의 뒤 시트까지 다시 세운다 · 아니면 빈 목록) · `scope`(B137 ⑤ — 「꼴 전부」 그 서명의 단 · 「첫 서수 목록」 `parent_shape`
-        # 아래에서 첫 서수로 시작하는 그 서명의 목록만 — 꼴 전부를 옮기지 않는다) · 꼴은 행 번호로도(`row` · `parent_row` · 같은 단
-        # `same_as_row` — B216 ③ · 코드가 서명으로 바꾼다)
-        "rules": {"type": "array", "items": {
-            "type": "object",
-            "properties": {"shape": _N("string"), "row": _N("integer"), "parent_row": _N("integer"),
-                           "same_as_row": _N("integer"), "role": {"type": ["string", "null"]},
-                           "parent_shape": {"type": ["string", "null"]},
-                           "scope": {"type": "string", "enum": list(SCOPES)}, "said": {"type": "string"}},
-            "required": ["shape", "row", "parent_row", "same_as_row", "role", "parent_shape", "scope", "said"],
-            "additionalProperties": False}}},
-    "required": ["edits", "headings", "rules"], "additionalProperties": False,
-}
-
-# ---------------------------------------------------------------- 고침 적용 · 검사 (결정적)
 def _list_tail(r, parent, heads, lab, order):
     """목록 머리 `r`의 이어지는 형제(같은 옛 부모 · 같은 꼴 · 서수 +1씩) — `r`이 머리가 아니면(앞 서수 형제가 있으면) 빈 목록."""
     sig, v = (lab.get(r) or {}).get("sig"), (lab.get(r) or {}).get("ord")

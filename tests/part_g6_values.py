@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """G6 — **산문의 값** — 「항목 = 값」을 주인 아래 노드의 속성으로 · 값을 받는 카테고리 선언 · 추출 판은 config 칸 해시 (B120).
 
-창작 표본(TW 꼴 — 유닛 둘 아래 같은 이름 사양 · 수치는 근거가 아니다 [정정] 50)을 mock 힌트(`<doc>@structure.json` · `<doc>.json`
+창작 표본(TW 꼴 — 유닛 둘 아래 같은 이름 사양 · 수치는 근거가 아니다 [정정] 50)을 mock 힌트(`<doc>@sheet_tree.json` · `<doc>.json`
 — 값은 지시문 「그 항목에 건 값 · 원문 글자 그대로」의 대역)로 넣는다. 대표 사례 하나 · 항목당 어서션 하나(가벼운 회차):
   ⓐ 값 — `노칭::언와인더 unit::장력` · `노칭::리와인더 unit::장력`이 각자 원문 값 · 출처 청크(충돌 0) · 같은 청크의 날짜 · 쪽수는
      어디에도 값으로 앉지 않는다
@@ -125,7 +125,7 @@ for _did, _rows in DOCS.items():
     _st = [x for x in UNITS if x["text"] in _rows]
     if _did == "B120TW2":
         _st = [UNITS[0], UNITS[2]]
-    (HINTS / f"{_did}@structure.json").write_text(json.dumps({SHEET: _st}, ensure_ascii=False), encoding="utf-8")
+    tree_hint(_did, SHEET, _rows, _st)
     (HINTS / f"{_did}@outline.json").write_text(json.dumps({t: {"category": c} for t, c in CAT_OF.items()}, ensure_ascii=False),
                                                encoding="utf-8")
     HINTS_OF[_did] = _hints(_did, _p)
@@ -211,9 +211,9 @@ show("ⓒ 정의문을 바꾸면 다시 뽑는다(힌트가 없어 값 0) · 선
      f"정의문 뒤 값 {len(_gone)} · 선언 없음 값 {len(_nodecl)} · 장력 개체 행 {_ent}")
 
 for _did in DOCS:
-    for _p in (HINTS / f"{_did}.json", HINTS / f"{_did}@structure.json", HINTS / f"{_did}@outline.json"):
+    for _p in (HINTS / f"{_did}.json", HINTS / f"{_did}@sheet_tree.json", HINTS / f"{_did}@outline.json"):
         _p.unlink(missing_ok=True)
-for _p in (HINTS / f"{_DQ}.json", HINTS / f"{_DQ}@structure.json", HINTS / f"{_DQ}@outline.json"):
+for _p in (HINTS / f"{_DQ}.json", HINTS / f"{_DQ}@sheet_tree.json", HINTS / f"{_DQ}@outline.json"):
     _p.unlink(missing_ok=True)
 _unregister(DT)                                           # 등록 단은 클린이 남긴다 — 시험 몫을 치운다
 _unregister(_DTQ)

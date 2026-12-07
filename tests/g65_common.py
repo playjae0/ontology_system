@@ -168,3 +168,28 @@ def overlay(*, component=False, also=False):
     _rw(_P.common(), _c)
     for lay in ("process", "quality"):
         bootstrap(lay, echo=False)
+
+
+
+def tree_answer(rows, tree):
+    """창작 나무 `[{text, depth, role, name?}]`(시험 표본의 글 — 행은 `rows`의 차례 1부터) → 산문 구조 답(B236 — 새 길이 유일: 행은 글을
+    차례로 찾아 · 부모는 앞의 얕은 단 · 역할 「주제」는 「설명」 · 잎 제목에서 청크가 시작한다)."""
+    found, last, heads = {}, 0, []
+    for i, x in enumerate(tree):
+        r = next(n for n, t in enumerate(rows, 1) if n > last and t is not None and str(t).strip() == x["text"].strip())
+        last = found[i] = r
+        par = next((found[j] for j in range(i - 1, -1, -1) if tree[j]["depth"] < x["depth"]), None)
+        leaf = i + 1 == len(tree) or tree[i + 1]["depth"] <= x["depth"]
+        heads.append({"row": r, "parent": par, "role": "설명" if x.get("role") in (None, "주제") else x["role"],
+                      "name": x.get("name") if x.get("role") == "대상" else None, "cut": leaf, "why": "시험"})
+    return {"head": None, "ignore": [], "headings": heads, "hint_status": [], "unsure": []}
+
+
+def tree_hint(did, sheet, rows, tree):
+    """`tree_answer`를 mock 힌트 `<did>@sheet_tree.json`의 그 시트로(다른 시트는 그대로)."""
+    from core.state import fixtures as _fx
+    p = _fx.EXTRACT_HINTS / f"{did}@sheet_tree.json"
+    d = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+    d[sheet] = tree_answer(rows, tree)
+    p.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+    return p

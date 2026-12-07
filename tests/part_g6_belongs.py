@@ -610,7 +610,7 @@ def _drive(argv, rules):
         _os.environ.update(USE_MOCK="1", COLUMNS="200")
         _os.chdir(str(ROOT))
         _os.execv(sys.executable, [sys.executable, str(ROOT / "run.py"), *argv])
-    marks = ("[계속 c / 멈춤 q", "[OK o / 위 노드", "번호(Enter", "[OK o / 취소 x]", "[y/N]", "[Y/n]")
+    marks = ("[계속 c / 멈춤 q", "[확정 c / 멈춤 q", "[OK o / 위 노드", "번호(Enter", "[OK o / 취소 x]", "[y/N]", "[Y/n]")
     out, used, seen = b"", {}, 0
     while True:
         r_, _w, _x = _sel.select([fd], [], [], 60)
@@ -764,7 +764,7 @@ _md2 = _mdA.exists()
 _oc = _run("ingest-file", str(_FXR.RAW / "CP01.xlsx"), "--doc-type", "cp", "--allow-mock")
 show("B141 ⓐ md — --step 없이 넣은 산문 문서도 구조 확인 md(구조 확인 화면과 같은 함수 · 그 자리 한 줄)가 선다 · 재구축(기본 fresh) 뒤에도 "
      "있다 · 표 문서는 생기지 않는다",
-     _md1.startswith("# 구조 확인 — B140A") and "계층 사다리" in _md1 and "구조 확인 md — " in _oe and _md2
+     _md1.startswith("# 구조 확인 — B140A") and "✂ 청크 1 · R" in _md1 and "구조 확인 md — " in _oe and _md2
      and "[성공]" in _oc and not _P.export("split_CP01.md").exists(),
      f"md {len(_md1)}자 · 재구축 뒤 {_md2} · 표 {_P.export('split_CP01.md').exists()}")
 HC.drop("B140A", 1)

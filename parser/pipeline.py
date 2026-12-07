@@ -215,7 +215,7 @@ def _drop_images(res, pieces, no_images):
 
 
 def _parse_images(res, pieces, raw, path, doc_id, summarize, kept_map, kept_maps,
-                  made_maps, map_picks, src_hash, image_notice=None, made_struct=None,
+                  made_maps, map_picks, src_hash, image_notice=None,
                   made_deck=None, capture=False, made_reading=None, event=None, made_interpret=None):
     """④ 이미지 요약 — 보존분 재사용과 새로 받은 것의 저장. 돌려주는 것은 조각이다.
 
@@ -253,9 +253,6 @@ def _parse_images(res, pieces, raw, path, doc_id, summarize, kept_map, kept_maps
     fresh = {}
     if made_maps:
         fresh["maps"] = {**kept_maps, **made_maps}
-    if made_struct:
-        # **문서 구조도 같은 파일 · 같은 원본 해시**(B119 ①) — 같은 파일 · 같은 판이면 LLM 0 · 같은 경계다.
-        fresh["structure"] = {**(kept_map.get("structure") or {}), **made_struct}
     if made_deck:
         fresh["deck"] = made_deck                     # 덱 구조 — 같은 파일 · 같은 판이면 LLM 0 (B125 ③)
     if made_reading:
@@ -440,34 +437,27 @@ def _params(fn):
         return {}
 
 
-def _doc_ctx(a, doc_coord, raw):
-    """구조 판정의 문서 맥락(B126 ②) — 문서 종류 · 문서 좌표 · 다른 시트 이름."""
-    return {"doc_type": a.get("doc_type"), "doc_coord": doc_coord, "frames": [s.get("name") for s in raw.get("sheets") or []]}
-
-
-def _structure_hook(structure, doc_id, kept_map, fixes, sheet_roles, confirmed=None, ctx=None, event=None):
-    """문서 구조 훅(B119 ①) — `(훅 또는 None, 새로 받은 구조, 셈)`. `ref` 시트는 부르지 않는다(LLM 0) · 확정 시트는 재생(B126 ③) ·
-    `event`가 오면 예고(시트 · 보존분 · 확정) · 시트마다 진행 · 마지막 시트 뒤 끝(진행 사건 B223 ②)."""
-    made, tally = {}, {}
+def _structure_hook(structure, doc_id, fixes, sheet_roles, event=None):
+    """문서 구조 훅(B119 ① · B236 — 시트마다 새 길) — `(훅 또는 None, 셈)`. `ref` 시트는 부르지 않는다(LLM 0) · `event`가 오면 예고(시트 ·
+    재사용 — 이름표를 먼저 싣고 센다 · LLM 0) · 시트마다 진행 · 마지막 시트 뒤 끝(진행 사건 B223 ②)."""
+    tally = {}
     if structure is None:
-        return None, made, tally
+        return None, tally
     skip = {n for n, r in (sheet_roles or {}).items() if r == "ref"}
-    hook = struct_rule.structure_hook(structure, doc_id, kept=kept_map.get("structure"), made=made, tally=tally,
-                                      fixes=fixes, skip=skip, confirmed=confirmed, ctx=ctx)
+    hook = struct_rule.structure_hook(structure, doc_id, tally=tally, fixes=fixes, skip=skip)
     if not callable(event):
-        return hook, made, tally
+        return hook, tally
     box = {"i": 0, "n": None}
 
     def prepare(frames):
         fs = [f for f in frames if f not in skip]
         box["n"] = len(fs)
-        tree, seen, reuse = getattr(structure, "tree", None), [], 0     # 새 길은 새 길 재사용 기록 · tree 확정으로 센다 (B234 ④)
+        out, seen, reuse = hook.prepare(frames), [], 0     # 반복 줄 사실이 재료에 들어가므로 이름표를 먼저 싣는다 (B236 ②)
         for f in fs:
-            reuse += bool(tree(doc_id, f, frames[f], list(seen), probe=True)) if callable(tree) else f in (kept_map.get("structure") or {})
+            reuse += bool(structure(doc_id, f, frames[f], list(seen), probe=True))
             seen.append((f, frames[f]))
-        event({"단계": "구조", "때": "예고", "n": len(fs), "재사용": reuse,
-               "덧": [f"확정 {sum(1 for f in fs if f in (confirmed or {}))}"]})
-        return hook.prepare(frames)
+        event({"단계": "구조", "때": "예고", "n": len(fs), "재사용": reuse})
+        return out
 
     def fn(frame, labs):
         out = hook(frame, labs)
@@ -476,26 +466,25 @@ def _structure_hook(structure, doc_id, kept_map, fixes, sheet_roles, confirmed=N
             n = {"호출": tally.get("호출", 0), "재사용": sum(1 for f in (tally.get("프레임") or {}).values() if f.get("by") != struct_rule.BY_ASKED)}
             event({"단계": "구조", "때": "진행", "i": box["i"], "n": box["n"], "라벨": frame, **n})
             if box["i"] == box["n"]:
-                event({"단계": "구조", "때": "끝", "n": box["n"], **n, "덧": [f"확정 {tally.get('확정', 0)}"]})
+                event({"단계": "구조", "때": "끝", "n": box["n"], **n, "덧": [f"확정 {tally.get('확정', 0)}"]
+                       + ([f"판정 없음 {len(tally['판정 없음'])}"] if tally.get("판정 없음") else [])})
         return out
     fn.prepare = prepare
-    return fn, made, tally
+    return fn, tally
 
 
-def refresh_frame(res, adapter, doc_id, path, frame, structure, fixes=None, sheet_roles=None):
-    """**그 시트만 다시**(B234 ③ — 새 길의 힌트) — 그 프레임만 읽어 구조 훅(진행 사건 0)으로 다시 세우고 봉투의 그 프레임 청크 · 구조 셈의
-    그 칸 · 구조 블록을 갈아 끼운다(다른 프레임 판단 · 청크 · 좌표 · 그림 단계 0 · 새 청크는 좌표 태깅 전 조각 그대로) · 같은 `res`."""
-    raw, adapter, _empty = _read_doc(res, path, sheet_roles, None, adapter)
-    if raw.get("sheets") is not None:
-        raw = {**raw, "sheets": [s for s in raw["sheets"] if s.get("name") == frame]}
-    hook, _made, tally = _structure_hook(structure, doc_id, {}, fixes, sheet_roles)
-    new = mark_roles(_extract(adapter, raw, doc_id, {}, {}, [], None, None, hook), sheet_roles)
-    env, frs = res.envelope, res.report["structure"]["프레임"]
-    frs.update(tally.get("프레임") or {})
+def splice_frame(res, sub, frame):
+    """**그 시트만 다시**(B234 ③ · B236) — 그 시트만 돈 파싱 결과(`sub` — 같은 `run_parse` · 다른 시트는 `skip` · 좌표 단계까지)의 청크 ·
+    구조 칸을 봉투의 그 자리에 갈아 끼운다(다른 시트 판단 · 청크 0) · 같은 `res`."""
+    env, sst = res.envelope, (sub.report or {}).get("structure") or {}
+    st = res.report.setdefault("structure", {})
+    old, new = st.get("프레임") or {}, (sst.get("프레임") or {}).get(frame)
+    st["프레임"] = {f: new if f == frame else v for f, v in {**old, frame: None}.items() if f != frame or new}   # 문서 차례 그대로
+    st["판정 없음"] = [f for f in st.get("판정 없음") or [] if f != frame] + list(sst.get("판정 없음") or [])
     at = next((i for i, c in enumerate(env["chunks"]) if (c.get("meta") or {}).get("frame") == frame), len(env["chunks"]))
     env["chunks"] = [c for c in env["chunks"] if (c.get("meta") or {}).get("frame") != frame]
-    env["chunks"][at:at] = new
-    env["structure"] = struct_rule.block(res.report["structure"], env["chunks"])
+    env["chunks"][at:at] = [c for c in sub.envelope["chunks"] if (c.get("meta") or {}).get("frame") == frame]
+    env["structure"] = struct_rule.block(st, env["chunks"])
     return res
 
 
@@ -514,7 +503,7 @@ def _env_extras(env, res, doc_coord, dk_tally, nodes=None, labels=None, boxes=No
         env["field_labels"] = labels
     if dk_tally:
         env["deck"] = deck_mod.block(dk_tally, env.get("chunks"), nodes)   # 공정 표기마다 골격 대조(태깅과 같은 색인 — B151 ④)
-    if (res.report.get("structure") or {}).get("프레임"):
+    if res.report.get("structure"):
         env["structure"] = struct_rule.block(res.report["structure"], env.get("chunks"))   # 구조 블록 (B146 ① — 엑셀 · Word)
     if res.report.get("capture_pages"):
         env["capture"] = {"pages": res.report["capture_pages"]}
@@ -582,7 +571,7 @@ def parse(adapter, doc_id, path, *, layer=None, revision="R1",
           summarize=None, pick_coord=None, map_structure=None,
           max_rows=None, progress=None, coord_notice=None, coord_cap=None,
           sheet_roles=None, no_images=False,
-          image_notice=None, doc_coord=None, structure=None, structure_fixes=None, deck=None, capture=False, structure_confirmed=None,
+          image_notice=None, doc_coord=None, structure=None, structure_fixes=None, deck=None, capture=False,
           reading=None, event=None, link=None):
     """문서 하나를 계약 JSON으로. 어댑터는 모듈(또는 ADAPTER+extract를 가진 객체).
 
@@ -629,8 +618,7 @@ def parse(adapter, doc_id, path, *, layer=None, revision="R1",
                         f"양식 표류 — 어댑터 '{a['doc_type']}' v{a.get('adapter_version')}",
                         detail)
 
-    st_fn, made_struct, st_tally = _structure_hook(structure, doc_id, kept_map, structure_fixes, sheet_roles,
-                                                   structure_confirmed, _doc_ctx(a, doc_coord, raw), event)
+    st_fn, st_tally = _structure_hook(structure, doc_id, structure_fixes, sheet_roles, event)
     dk_fn, made_deck, dk_tally = _deck_hook(deck, doc_id, kept_map, structure_fixes, event)
     try:                                                             # ③ extract
         pieces = _extract(adapter, raw, doc_id, kept_maps, made_maps, map_picks,
@@ -639,10 +627,8 @@ def parse(adapter, doc_id, path, *, layer=None, revision="R1",
         return res.fail("parse_failure", f"{type(e).__name__}: {e}")
     if a.get("payload_kind") == "prose" and not pieces:              # 조각 0 — 판독 · 그림 요약(LLM) 앞에서 멈춘다 (B224 ②)
         return res.fail("parse_failure", empty)
-    if st_tally.get("프레임"):
+    if st_tally.get("프레임") or st_tally.get("판정 없음"):
         res.report["structure"] = st_tally            # 구조 표 · 약한 구조 신호의 재료 (B119 ①③)
-        if raw.get("toc_field_lines"):
-            st_tally["목차 필드"] = raw["toc_field_lines"]   # 리더가 거른 목차 필드의 줄 수 — 구조 확인 한 줄 (B138 ③)
     res.report.update({"deck": dk_tally} if dk_tally else {})      # 덱 구조 표 · 끝 줄의 재료 (B125 ③)
     rd_block, made_reading, it_block, made_it = _pages(res, reading, doc_id, path, raw, dk_tally, kept_map, structure_fixes,
                                                        capture and not no_images)
@@ -665,7 +651,7 @@ def parse(adapter, doc_id, path, *, layer=None, revision="R1",
     # 지도와 이미지 요약은 **같은 보존 규칙**을 탄다(문서 6 §6.3) — 매 인입 새로
     pieces = _parse_images(res, pieces, raw, path, doc_id, summarize, kept_map,
                            kept_maps, made_maps, map_picks, src_hash,
-                           image_notice, made_struct, made_deck, capture=capture and not no_images,
+                           image_notice, made_deck, capture=capture and not no_images,
                            made_reading=made_reading, event=event, made_interpret=made_it)
     # **문서 좌표**(B102 ② — 사람·기록·파일명 · 인입이 정해 데이터로 준다): 시트명·제목 대조는 그 서브트리
     # 안에서만 받고, 그래도 빈 조각(표·산문 공통)은 문서 좌표를 물려받는다

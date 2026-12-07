@@ -135,7 +135,7 @@ for _i, _v in enumerate(ROWS, 1):
     _ws.cell(row=_i, column=1, value=_v)
 _xp = TMP / f"{DID}.xlsx"
 _wb.save(_xp)
-(HINTS / f"{DID}@structure.json").write_text(json.dumps({SHEET: STRUCT}, ensure_ascii=False), encoding="utf-8")
+tree_hint(DID, SHEET, ROWS, STRUCT)
 _env = pipeline.parse(BX, DID, str(_xp), closed_list=[], sheet_roles={SHEET: "prose"},
                       structure=ST.structurer()).envelope
 _hints = {}
@@ -198,7 +198,7 @@ show("ⓑ 붙은 자리 칸(md) = 관계 상대(방식) · 인입 화면의 └ 
      and all(s.startswith(r["attached"][0]["rel"] + " ") for s, r in zip(_stuck, [r for r in _ent if r.get("attached")])),
      f"└ 줄 {len(_tree)} · 연결 {sum(len(r.get('attached') or []) for r in _ent)} · 값 {len(_vals208)} · 칸 {_stuck[:2]}")
 
-for _p in (HINTS / f"{DID}.json", HINTS / f"{DID}@structure.json", HINTS / f"{DID}@outline.json"):
+for _p in (HINTS / f"{DID}.json", HINTS / f"{DID}@sheet_tree.json", HINTS / f"{DID}@outline.json"):
     _p.unlink(missing_ok=True)
 _unregister(DT)                                            # 등록 단은 클린이 남긴다 — 시험 몫을 치운다
 
