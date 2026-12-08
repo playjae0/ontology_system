@@ -142,9 +142,12 @@ GENERATE_SCHEMA = {
                 "additionalProperties": False,
             },
         },
+        "told": {"type": "array", "items": {         # 사람 글을 구조로 읽은 것 · `quote`는 그 글 조각 그대로 (B239 ② — 코드가 대조해 쓴다)
+            "type": "object", "properties": {"key": {"type": "string"}, "value": {"type": "string"}, "quote": {"type": "string"}},
+            "required": ["key", "value", "quote"], "additionalProperties": False}},
     },
     "required": ["adapter_py", "schema_json", "role_counts",
-                 "attribute_ranking", "confidence_cut", "unmappable"],
+                 "attribute_ranking", "confidence_cut", "unmappable", "told"],
     "additionalProperties": False,
 }
 
@@ -418,6 +421,7 @@ def _draft_live(doc_type, revision, *, instruction=None, history=None, schema_on
             store.append_defect(
                 f"{doc_type}: schema_json이 JSON이 아니라 unmappable을 병합하지 못했다")
     _write_schema(sc, sc_text)
+    write_file(d / "told.json", json.dumps(out.get("told") or [], ensure_ascii=False))     # 관문 입구가 대조해 쓴다 (B239 ②)
     # **랭킹·경계선·통계는 산출의 일부다** — 파일 둘로는 담기지 않아 상태에 남긴다.
     # 검수 뷰가 이것으로 「갈린 열」과 「경계선 부근」을 먼저 보인다(B39 ③).
     meta = {k: out[k] for k in ("role_counts", "attribute_ranking", "confidence_cut")

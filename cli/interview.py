@@ -95,8 +95,12 @@ INTERVIEW_SCHEMA = {
             "properties": {"field": {"type": "string"}, "column": {"type": "string"}, "why": {"type": "string"},
                            "from_answer": {"type": ["string", "null"]}},
             "required": ["field", "column", "why", "from_answer"], "additionalProperties": False}},
+        # **사람 지시의 구조**(B239 ② — 생성 답과 같은 꼴 · 키는 header_row만 · `quote`는 사람 답의 글 조각 그대로 · 코드가 대조)
+        "told": {"type": "array", "items": {
+            "type": "object", "properties": {"key": {"type": "string"}, "value": {"type": "string"}, "quote": {"type": "string"}},
+            "required": ["key", "value", "quote"], "additionalProperties": False}},
     },
-    "required": ["progress", "understanding", "reading", "columns", "checks", "questions", "match"],
+    "required": ["progress", "understanding", "reading", "columns", "checks", "questions", "match", "told"],
     "additionalProperties": False,
 }
 #: 문답 열 표의 「뺀다」 role(지시문 1.3 — 맞출 칸 없음)
@@ -413,6 +417,7 @@ def _interview_round(pkg, history, context=None, memory=None, retry=None):
     _sent_size(convo, f"문답 라운드 {len(history) + 1}")              # mock도 같은 크기 줄(B210 ② — 보낼 것을 잰다)
     if gateway.use_mock():
         gateway.mock("generate", f"문답 라운드 {len(history) + 1} — 규칙 요약")
+        from cli.register.variant import mock_told
         cols = list((memory or {}).get("headers") or cols)          # 기억이 있으면 표본 헤더(헤더 이름 한 함수)
         base = (f"열 {len(cols)}개를 관찰했다: {', '.join(cols[:6])}"
                 if cols else "표본에서 열을 관찰하지 못했다")
@@ -444,19 +449,13 @@ def _interview_round(pkg, history, context=None, memory=None, retry=None):
                                 "why": "기억 그대로" if c in (memory.get("cols") or {}) else "새 헤더 — 관찰로 읽는다"}
                                for i, c in enumerate(cols, 1)]} if memory else {}),
                 "match": _mock_match(cols, memory, history),
+                "told": mock_told((history[-1].get("answer") if history else "") or "", ("header_row",)),
                 "progress": {"columns": len(cols), "decided": len(fixes),
                              "undecided": max(0, len(cols) - len(fixes)),
                              "by_role": "(mock — 규칙 요약이라 role 배정이 없다)"},
                 "questions": qs}
 
     return gateway.chat(convo, json_schema=INTERVIEW_SCHEMA, point="interview")
-
-
-def _hr_of(text):
-    """헤더 행 꼴(`header_row [a, b]` · `a~b행` — `variant.enforce`와 같은 꼴) → 값 또는 None."""
-    from cli.register.variant import _HR
-    m = _HR.search(text or "")
-    return None if not m else [int(m[1]), int(m[2])] if m[1] and m[2] else int(m[1]) if m[1] else [int(m[3]), int(m[4])]
 
 
 def _mock_match(cols, memory, history=()):
@@ -566,6 +565,12 @@ def _interview(pkg, on_round=None, context=None, memory=None):
         if n == 1:
             out["columns"] = prefill(out.get("columns"), memory)      # 첫 라운드 — 기억 열은 코드가 채운다 (B215 ②)
             out["questions"] = mismatch_questions(memory, bad) + list(out.get("questions") or [])   # 어긋남 질문은 코드가 (B217 ①)
+        for t in (x for x in out.get("told") or [] if memory and x.get("key") == "header_row" and callable(memory.get("_again"))):
+            hr, new = json.loads(t["value"]), None              # 사람 답의 헤더 행 → 대조 · 사실(그 행에 헤더) 뒤 기억 · 매칭을 그 행으로 (B221 ④ · B239 ②)
+            ok = " ".join(str(t.get("quote")).split()) in " ".join(said.split()) and (new := memory["_again"](hr)).get("headers")
+            memory = new if ok else memory
+            print(f"   사람 지시를 이렇게 읽었다: header_row {hr!r} — 근거 {t.get('quote')!r} · "
+                  + ("사실 ✔ → 기억 · 매칭을 그 행으로" if ok else "근거 · 사실 ✗ → 적용 0"))
         stops = answer_matches(out.get("match"), said, memory, decided) if memory else []   # 사람 문장에서 온 매칭 (B238 ②)
         rows = matching(memory, out.get("match"), decided) if memory else None   # 살린 열 기준 매칭 (B221 ②)
         if rows is not None:                  # 질문은 어긋남만(필드 질문 0 — 매칭은 표 · 문장 답) · 진행 줄은 코드가 센다(매칭 머리 줄)
@@ -637,10 +642,6 @@ def _interview(pkg, on_round=None, context=None, memory=None):
             said = " ".join([a["answer"] for a in answers] + [extra])   # 다음 라운드가 대조할 사람 답(B238 ②)
             if not extra or stop:             # 엔터 · 진행이면 ✔ 줄은 확정
                 decided.update({r["field"]: r["col"] for r in rows if r["how"] == "✔" and r["field"] not in decided})
-            hr = _hr_of(ans)
-            if hr and callable(memory.get("_again")):   # 문답에서 헤더 행을 정하면 기억 · 매칭도 그 행으로 (B221 ④)
-                memory = memory["_again"](hr)
-                print(f"   헤더 행 {hr} — 다음 라운드의 기억 · 매칭을 그 행으로 다시 만든다")
         history.append({"round": n, "understanding": out["understanding"], "reading": out.get("reading") or [],
                         "questions": qs, "answers": answers, "answer": ans,
                         "progress": pg, "columns": out.get("columns") or [], **({"match": dict(decided)} if memory else {})})

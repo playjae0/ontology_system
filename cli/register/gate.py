@@ -626,8 +626,8 @@ def _instruction_of(doc_type, pkg, samples, auto, ask):
         # 사라졌다** — 사람의 답은 「무엇을 고치고 싶다」이고, 모델이 그것을
         # 코드 수정으로 옮기려면 「무엇이 어떻게 깨졌나」가 함께 있어야 한다.
         # 둘은 대체재가 아니라 짝이다.
-        instruction = ("사람 문답: " + answered + "\n\n[관문 판정 원문]\n"
-                       + "\n".join(ask)) if answered else "\n".join(ask)
+        instruction = ("사람 문답: " + answered + "\n\n[관문 판정 원문]\n"     # 답을 담은 문면(G26 후보 등)도 함께 (B239 ①)
+                       + "\n".join(auto + ask)) if answered else "\n".join(auto + ask)
         return instruction, ("사람(문답)" if answered else "자동(하네스 문면 — 문답 무응답)")
     return "\n".join(auto), "자동(하네스)"
 
@@ -653,7 +653,7 @@ def machine_gate(doc_type, st, samples, pkg=None, *, fix=True):
         # **관문 입구다**(B62 ①-c) — `fix` 양쪽에서 돈다. 하네스가 읽기 전에 채운다.
         # 스키마만 새 판(B150 ③)은 운영 어댑터를 그대로 쓴다 — 찍기는 등록 때 끝났다(어댑터 바이트 그대로)
         from cli.register import variant as variant_mod
-        for _ln in variant_mod.enforce(doc_type, st):                   # 문답에서 정한 헤더 행 · 좌표 열 (B220 ③)
+        for _ln in variant_mod.enforce(doc_type, st, samples):          # 사람 지시(told)를 대조해 쓴다 (B220 ③ · B239 ②)
             print(_ln)
         _info = None if draft_mod.schema_only_of(doc_type) else stamp_system_fields(st, samples)
         if _info:
