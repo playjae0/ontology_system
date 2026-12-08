@@ -17,8 +17,10 @@
 """
 from __future__ import annotations
 
+import json
 import sys
 
+from core import paths
 from core.state import store
 
 
@@ -220,7 +222,19 @@ def skeleton_cells(layer=None):
     from core.state.bootstrap import coord_layer
     if layer not in (None, "all", coord_layer()):
         return []
-    return provisional_ask.rows_of({"held": SR.held_from_queue(), "pairs": SR.pairs_from_queue()})
+    rows = provisional_ask.rows_of({"held": SR.held_from_queue(), "pairs": SR.pairs_from_queue()})
+    for r, pe in ((r, paths.parsed(f"{r['docs'][0]}.json")) for r in rows if r["kind"] == "pair" and r.get("docs")):
+        r["src"] = json.loads(pe.read_text(encoding="utf-8")).get("doc_coord_src") if pe.exists() else None   # 그 문서 봉투의 한 칸(B237 ⑤)
+    return rows
+
+
+def pair_md(rows):
+    """전체 행 md(B237 ⑥ — 인입의 처분과 같은 함수 · 문서마다 · 위치는 큐 항목의 출처 · 원문 칸 글자는 큐에 없다) → 표 아래 한 줄(없으면 None)."""
+    from cli import provisional_ask
+    pairs = [r for r in rows if r["kind"] == "pair"]
+    mds = [provisional_ask.write_md(d, [dict(r, provs=[p for p in r["provs"] if p is None or p.startswith(d + "#")]) for r in pairs
+                                        if d in r["docs"]], {}) for d in sorted({d for r in pairs for d in r["docs"] if d})]
+    return "전체 행 — " + " · ".join(paths.show(m) for m in mds) if mds else None
 
 
 def _did(r):
@@ -253,7 +267,7 @@ def run(a, ask=None):
     rebuild = False
     if b["골격 칸"]:                                 # 한 고리(B202 — 표 · 말 또는 글쇠 · 처분 뒤 다시 그림 · q면 검토 끝)
         from cli import gate_table
-        go = gate_table.loop(b["골격 칸"], a.actor, title=GATE_TITLE, ask=ask)
+        go = gate_table.loop(b["골격 칸"], a.actor, title=GATE_TITLE, ask=ask, note=pair_md(b["골격 칸"]))
         for r in b["골격 칸"]:
             done["골격 칸"][_did(r)] += 1
         if go is False:

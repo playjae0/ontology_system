@@ -99,8 +99,8 @@
    ],
    "단계": "인입",
    "주체": "기계",
-   "bytes": 21440,
-   "금지": 26,
+   "bytes": 21945,
+   "금지": 27,
    "표행": 22,
    "조항": [
     "B53",
@@ -477,7 +477,7 @@
    ],
    "단계": "저장",
    "주체": "기계",
-   "bytes": 53115,
+   "bytes": 53848,
    "금지": 53,
    "표행": 11,
    "조항": [
@@ -521,6 +521,7 @@
    ],
    "자산": [
     "data/ops_log.json",
+    "export/coord_pairs_<doc_id>.md",
     "export/plan_<doc>.md",
     "extract/rehearsal/<doc_type>/<doc_id>/",
     "layers/{층}/config.json",

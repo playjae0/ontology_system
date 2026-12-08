@@ -205,10 +205,10 @@ _env_b = json.loads(_P.parsed(f"{_did_b}.json").read_text(encoding="utf-8"))
 _blank_ent = [r for r in _rows_b if r.get("verdict") == "blank" and r.get("role") == "entity"]
 _coord_row = next((r for r in _env_b["records"] if "process_ref" in (r.get("meta") or {}).get("null_marked", [])), {})
 _val_rows = [r for r in _rows_b if r.get("blank") and r.get("role") == "attribute"]
-show("ⓑ 표(파일 · 파서 정규화) — 개체 칸 「-」 개체 0 · 대장 blank / 좌표 칸 「N/A」는 비워 문서 좌표(노칭)를 물려받는다 / "
+show("ⓑ 표(파일 · 파서 정규화) — 개체 칸 「-」 개체 0 · 대장 blank / 좌표 칸 「N/A」는 비우고 그 행 상위 칸이 이긴다(문서 좌표 0 · B237 ①) / "
      "값 칸 「없음」은 그대로 · 대장에 표지",
      len(_blank_ent) == 1 and _blank_ent[0]["surface"] == "-"
-     and _coord_row.get("process_ref") == "노칭" and (_coord_row.get("meta") or {}).get("coord_from_doc")
+     and not _coord_row.get("process_ref") and NM.coord_source(_coord_row) == "상위 칸"
      and _val_rows and _val_rows[0]["blank"] == "없음" and "[성공]" in _ob1,
      f"blank 개체 {[r['surface'] for r in _blank_ent]} · 좌표 칸 {_coord_row.get('process_ref')} "
      f"({(_coord_row.get('meta') or {}).get('null_marked')}) · 값 칸 {[(r.get('field'), r['blank']) for r in _val_rows]}")

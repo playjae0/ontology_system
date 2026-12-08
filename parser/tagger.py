@@ -21,6 +21,7 @@ from pathlib import Path
 
 from .coord_rows import MAX_UP, ask_all, axis_of, flat_rows, fold_rows, results, strip_axis
 from .namefold import key as name_key
+from .normalizer import coord_source
 
 # 골격 닫힌 목록 스냅샷의 자리 — 파서는 `core`를 import하지 않으므로(문서 6 §6.7)
 # 자리를 **받는다**(B78 1b). 값이 아니라 함수다: 상태 루트가 갈리면 파서도 같이
@@ -479,13 +480,13 @@ def _outside(nodes, stem, name):
 
 
 def inherit_doc_coord(pieces, doc_coord, ref_field="process_ref"):
-    """조각 자기 좌표가 비었으면 **문서 좌표를 물려받는다**(B102 ② · 표·산문 같은 함수 · 비움 표지 `meta.coord_none`은 제외 — B227 ②)."""
+    """조각 자기 좌표 · 상위 칸이 다 비었으면 **문서 좌표를 물려받는다**(B102 ② · B237 ① · 표·산문 같은 함수 · 비움 표지 `meta.coord_none` 제외)."""
     if not doc_coord:
         return pieces
     out = []
     for p in pieces:
         r = dict(p)
-        if not r.get(ref_field) and not (r.get("meta") or {}).get("coord_none"):
+        if not r.get(ref_field) and not (r.get("meta") or {}).get("coord_none") and coord_source(r) != "상위 칸":
             r[ref_field] = doc_coord
             r.setdefault("meta", {})["coord_from_doc"] = True
         out.append(r)

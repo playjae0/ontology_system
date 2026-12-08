@@ -57,7 +57,7 @@ def _scan(env, b, doc_id, dc, out):
             v1, gcs = b.coord_verdicts(up, ref, ref_g)
             v1 = [(CP.DOC_GROUP if k == CP.GROUP else k, pr) for k, pr in v1] if by_doc else v1
             vs += v1
-            hits += [(k, pr, one or grp_s) for k, pr in v1]
+            hits += [(k, pr, one or grp_s, (own or "", one or "")) for k, pr in v1]   # 원문 칸 글자(상위 — 태깅이 딴 상위는 빈 칸 · 하위 — B237 ④)
             both = both or bool(ref and up and gcs)
         out.append({"loc": loc, "prov": prov, "verdicts": vs, "both": both, "hits": hits})
     return out
@@ -71,17 +71,18 @@ HOLD_PAIR_DROP = "공정 짝 어긋남 — 사람 drop"
 def gate(env, b):
     """**쌍 어긋남의 문**(B196 ② · 결정 A′ — 구축 앞 패스 · 쓰기 0) — 상위 쌍이 어긋난 행(골격 밖 상위는 그대로)은 사람
     답대로: 확인 → 그대로(ref 자리) · 정정 → 그 노드(`b.coord_at`) · drop · 답 없음 → 보류(`b.coord_pair[(prov, 표기)]`).
-    돌려주는 것은 `[{pair, kind, prov, surface, answer}]`(좌표 단계 화면 · 검토가 같은 줄을 센다)."""
+    돌려주는 것은 `[{pair, kind, prov, surface, answer, raw}]`(좌표 단계 화면 · 검토가 같은 줄을 센다 · `raw`는 행의 원문 칸 글자
+    (상위, 하위) — 판정 0 · B237 ④)."""
     from core.state import coord_acks
     book = coord_acks.answers()
     g, _ = b._graph_for(COORD_CATEGORY)
     out = []
     for r in scan(env, b):
-        for kind, pair, surface in r["hits"]:
+        for kind, pair, surface, raw in r["hits"]:
             if kind not in (CP.GROUP, CP.DOC_GROUP):
                 continue
             tag, rec = book.get(coord_acks.key(kind, pair), (None, None))
-            out.append({"pair": pair, "kind": kind, "prov": r["prov"], "surface": surface, "answer": tag})
+            out.append({"pair": pair, "kind": kind, "prov": r["prov"], "surface": surface, "answer": tag, "raw": raw})
             if tag == "ack":
                 continue
             if tag == "fix":

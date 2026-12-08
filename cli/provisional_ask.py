@@ -134,8 +134,23 @@ def _pair(row, k, rest, actor, indent, coord_acks, under=None, at=None):
 def rows_of(rv):
     """검토 재료(`skeleton_review.review` · 큐에서) → 묻는 줄 — 문에 걸린 표기 먼저 · 쌍 어긋남 뒤(번호는 한 줄 차례)."""
     out = [dict(e, kind="gate") for e in rv.get("held") or []]
-    out += [dict(p, kind="pair", pair_kind=p["kind"]) for p in rv.get("pairs") or []]
+    out += [dict(p, kind="pair", pair_kind=p["kind"], src=rv.get("doc_coord_src")) for p in rv.get("pairs") or []]
     return out
+
+
+def write_md(doc_id, pairs, rv):
+    """**전체 행 md** `export/coord_pairs_<doc_id>.md`(B237 ⑥ — `envelope_md.save`) — 쌍마다 행 위치 · 원문 칸 · 상위로 붙는 행 · 노드."""
+    from cli import envelope_md as EM, gate_table as GT
+    out = [f"# 공정 짝 · 상위로 붙음 — 전체 행 — {doc_id}", ""] + ([f"- 문서 좌표 — {rv['doc_coord']} (출처: {rv.get('doc_coord_src') or '—'})", ""]
+                                                            if rv.get("doc_coord") else [])
+    for i, r in enumerate(pairs, 1):
+        out += [f"## {i}. {GT.kind_of(r)} — 표기 '{r.get('surface')}' · 문서 상위 {GT.doc_up(r)} · 실제 위 {r.get('real_up')} · "
+                f"{len(r.get('provs') or []):,}행", "", "| 위치 | 원문 상위 칸 | 원문 하위 칸 |", "|---|---|---|"]
+        out += [f"| {str(p or '').split('#', 1)[-1] or '—'} | {(c or ['', ''])[0]} | {(c or ['', ''])[1]} |"
+                for p, c in zip(r.get("provs") or [], r.get("cells") or [None] * len(r.get("provs") or []))] + [""]
+    for g, n in rv.get("lowres") or []:
+        out += [f"## 상위로 붙음 — {g} {n}행 → {rv['lowres_at'][g]}", "", "- 위치 — " + " · ".join(map(str, rv["lowres_locs"].get(g) or [])), ""]
+    return EM.save(f"coord_pairs_{doc_id}.md", "\n".join(out) + "\n")
 
 
 def step_rows(env):
@@ -156,10 +171,13 @@ def actor():
 def gate(env):
     """**`--step` 좌표 단계의 물음**(B184 ③ · B196 ③ · B202 ④) — 줄이 있으면 골격 칸 표 고리(`cli/gate_table.loop` — LLM 판단 · 말 또는
     글쇠 · 처분 뒤 다시 그림 · 정한 것은 그 문서의 나머지 행부터 · 재구축 0) → 계속 / 멈춤."""
-    rows = step_rows(env)
+    from core.build import skeleton_review
+    rows = rows_of(rv := skeleton_review.review(env))
     if not rows:
         return _screen.answer("   [계속 c / 멈춤 q] ", "go", eof=True)
     from cli import gate_table
     g, p = sum(1 for r in rows if r["kind"] == "gate"), sum(1 for r in rows if r["kind"] == "pair")
+    md = write_md(env.get("doc_id"), [r for r in rows if r["kind"] == "pair"], rv) if p or rv["lowres"] else None
     return gate_table.loop(rows, actor(), title=f"골격 칸 처분 — 추출 전(공정 표기 {g:,} · 공정 짝 어긋남 {p:,}) {len(rows):,}줄 · "
-                                                 "여기서 정한 공정이 추출의 후보가 된다")
+                                                 "여기서 정한 공정이 추출의 후보가 된다",
+                           note=f"전체 행 — {paths.show(md)}" if md else None)

@@ -89,13 +89,10 @@ def review(env, outline=None):
     """**좌표 단계의 골격 칸**(B196 ③ — 판정 전 · 쓰기 0) — `{counts, held, pairs, llm_same, lowres}`. 계획 · 쌍 대조는 구축 앞 패스와
     같은 함수(`provisional.plan` · `coord_scan.gate`) — 미리보기 빌더 위에서."""
     from core.build import coord_scan, provisional
-    from core.build.build import Builder
     from core.build.build_coord import coord_unjudged
-    from core.state.bootstrap import coord_layer, load_config, open_graph
     from parser.namefold import key
-    from parser.normalizer import coord_refs, coord_up
-    lay = coord_layer()
-    b = Builder(open_graph(lay), load_config(lay), None, env.get("doc_id"), lay)
+    from parser.normalizer import coord_refs, coord_source, coord_up
+    b = builder(env.get("doc_id"))
     b.doc_coord = env.get("doc_coord")
     plan = provisional.plan(b, env, outline)
     pair_rows = coord_scan.gate(env, b)
@@ -103,6 +100,8 @@ def review(env, outline=None):
     table = env.get("payload_kind") == "table"
     surf, found, unj, llm = set(), set(), set(), {}
     low = dict(coord_up(env.get("records"))) if table else {}
+    up_at = {g: [p.get("source_locator") for p in env.get("records") or [] if coord_source(p) == "상위 칸" and p.get("process_group") == g]
+             for g in low}                         # 상위로 붙는 행의 위치(md — B237 ⑥)
     for p in (env.get("records") if table else env.get("chunks")) or []:
         refs = coord_refs(p.get("process_ref"))
         m = p.get("meta") or {}
@@ -123,10 +122,12 @@ def review(env, outline=None):
             continue
         k = (r["kind"], r["pair"][0], r["pair"][1])
         x = pairs.setdefault(k, {"kind": r["kind"], "up": r["pair"][0], "ref": r["pair"][1], "surface": r["surface"],
-                                 "rows": 0, "answer": r["answer"],
+                                 "rows": 0, "answer": r["answer"], "provs": [], "cells": [],
                                  "real_up": sk.path(sk.pm.get(sk.by_name.get(r["pair"][1]))) if sk.by_name.get(r["pair"][1]) else "—",
                                  "candidates": pair_candidates(sk, r["pair"][0], r["surface"])})
         x["rows"] += 1
+        x["provs"].append(r["prov"])
+        x["cells"].append(r.get("raw"))
     pairs = [p for p in pairs.values() if p["answer"] is None]
     counts = {"표기": len(surf), "골격": len(found), "LLM 같다": len({k[0] for k in llm}),
               "문": len(held), "문 행": sum(e["rows"] for e in held),
@@ -134,7 +135,35 @@ def review(env, outline=None):
               "ref 빈 행": sum(low.values()), "판단 못 받음": len(unj)}
     return {"counts": counts, "held": held, "pairs": pairs, "plan": plan,
             "llm_same": [{"from": f, "to": t, "rows": n} for (f, t), n in sorted(llm.items())],
-            "lowres": sorted(low.items())}
+            "lowres": sorted(low.items()), "lowres_at": up_where(low, b), "lowres_locs": up_at,
+            "doc_coord": env.get("doc_coord"), "doc_coord_src": env.get("doc_coord_src")}
+
+
+def builder(doc_id=None):
+    """좌표 층의 미리보기 빌더(쓰기 0 — 좌표 단계 · 판정 전 쌍 표 · 붙는 노드 조회가 같은 빌더)."""
+    from core.build.build import Builder
+    from core.state.bootstrap import coord_layer, load_config, open_graph
+    lay = coord_layer()
+    return Builder(open_graph(lay), load_config(lay), None, doc_id, lay)
+
+
+def locs_text(provs):
+    """쌍 줄의 자리 `n행 · R12 · R15 · R31 …`(B237 ④ — 행 위치는 출처 `문서#시트!행` · 시트 이름은 뗀다 — 전체는 md) · 없으면 「위치 — 큐에 없음」."""
+    from parser.coord_pairs import LOCS
+    locs = [p.split("#", 1)[1].rsplit("!", 1)[-1] for p in provs or [] if p and "#" in p]
+    return f"{len(provs or []):,}행 · " + (" · ".join(locs[:LOCS]) + (" …" if len(locs) > LOCS else "") if locs else "위치 — 큐에 없음")
+
+
+def up_where(groups, b=None):
+    """**상위 칸 글자마다 붙는 노드**(B237 ③ — 쓰기 0) `{상위: 경로(단) | 보류(까닭)}` — 구축 해소와 같은 조회 `provisional.look`."""
+    from core.build import provisional
+    b = b or builder()
+    g, out = b.for_category(_coord()).g, {}
+    for up in groups:
+        ids = provisional.look(b, up)
+        n = g.get(ids[0]) if len(ids) == 1 else None
+        out[up] = n["canonical"] + (f"({n['tier']})" if n.get("tier") else "") if n else f"보류(표기 모호 {len(ids)}곳)" if ids else "보류(골격에 없음)"
+    return out
 
 
 def head_line(c):
@@ -182,9 +211,11 @@ def pairs_from_queue():
             continue
         r = out.setdefault((pr["kind"], pr["up"], pr["ref"]), {
             "kind": pr["kind"], "up": pr["up"], "ref": pr["ref"], "surface": pl.get("surface"), "rows": 0, "docs": [],
-            "real_up": sk.path(sk.pm.get(sk.by_name.get(pr["ref"]))) if sk.by_name.get(pr["ref"]) else "—",
+            "provs": [], "cells": [], "real_up": sk.path(sk.pm.get(sk.by_name.get(pr["ref"]))) if sk.by_name.get(pr["ref"]) else "—",
             "candidates": pair_candidates(sk, pr["up"], pl.get("surface"))})
-        r["rows"] += int(pl.get("rows") or 1)
+        provs = [it.get("provenance") for it in pl.get("items") or [pl]]     # 위치는 큐 항목의 출처(앞 N개 — 넘는 행은 위치 없음 · 원문 칸 글자는 큐에 없다)
+        r["provs"] += provs + [None] * (int(pl.get("rows") or 1) - len(provs))
+        r["rows"] = len(r["provs"])
         if x.get("doc_id") not in r["docs"]:
             r["docs"].append(x.get("doc_id"))
     return sorted(out.values(), key=lambda r: (-r["rows"], r["up"], r["ref"]))

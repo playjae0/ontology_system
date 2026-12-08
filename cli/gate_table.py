@@ -22,6 +22,7 @@ from __future__ import annotations
 import re
 
 from cli import _screen
+from parser.coord_pairs import DOC_GROUP
 
 #: 골격 목록 줄에 보이는 수(나머지는 `?`)
 SHOW = 6
@@ -90,8 +91,16 @@ def acts(i, r, indent="   "):
 
 
 def kind_of(r):
-    """종류 칸(B204 ④) — 공정 표기(문) · 공정 짝 어긋남 · 이름(겸 값)."""
-    return "공정 짝 어긋남" if r.get("kind") == "pair" else f"이름({r['also']})" if r.get("also") else "공정 표기"
+    """종류 칸(B204 ④ · B237 ⑤) — 공정 표기(문) · 상위 칸 어긋남 · 문서 좌표 어긋남(상위 칸 빔) · 이름(겸 값)."""
+    return (("문서 좌표 어긋남(상위 칸 빔)" if r.get("pair_kind") == DOC_GROUP else "상위 칸 어긋남") if r.get("kind") == "pair"
+            else f"이름({r['also']})" if r.get("also") else "공정 표기")
+
+
+def doc_up(r):
+    """「문서 상위」 칸(B237 ⑤) — 상위 칸 어긋남이면 원문 상위 칸 글자(다른 것만) · 문서 좌표 어긋남이면 `<이름>(문서 좌표 · 출처 <출처>)`."""
+    if r.get("pair_kind") == DOC_GROUP:
+        return f"{r.get('up')}(문서 좌표" + (f" · 출처 {r['src']})" if r.get("src") else ")")
+    return " · ".join(dict.fromkeys(c[0] for c in r.get("cells") or [] if c and c[0])) or r.get("up")
 
 
 def _tone(r):
@@ -103,12 +112,13 @@ def _tone(r):
 def row_lines(i, r, indent="   "):
     """한 줄 + 고를 곳(후보 · 골격 목록 — 이어지는 번호) + 동작 줄 · 색은 터미널일 때만(`_screen.paint`)."""
     from core.state import gate_judge as GJ
+    from core.build.skeleton_review import locs_text
     pair, P = r.get("kind") == "pair", _screen.paint
     up = r.get("up") if pair else r.get("up_name")
-    place = r.get("where") or ("행" if pair or not r.get("also") else "—")
+    place = locs_text(r.get("provs")) if pair else r.get("where") or ("행" if not r.get("also") else "—")   # 행 수 · 위치(B237 ⑤)
     judged = _judged(r) + (f" · 실제 위 {r.get('real_up')}" if pair else "")
-    out = [indent + _screen.pad(i, 3) + _cut(kind_of(r), 14) + _cut(r.get("surface"), 18) + _cut(place, 10)
-           + _cut(up or "미정", 10) + P(_cut(judged, 48), _tone(r)) + (P(r["done"], "match") if r.get("done") else "—")]
+    out = [indent + _screen.pad(i, 3) + _cut(kind_of(r), 30) + _cut(r.get("surface"), 18) + _cut(place, 26)
+           + _cut(doc_up(r) if pair else up or "미정", 30) + P(_cut(judged, 48), _tone(r)) + (P(r["done"], "match") if r.get("done") else "—")]
     ps = GJ.picks(r)
     head = "후보(LLM 순위)" if r.get("llm") else "후보(첫 판단)"
     for j, x in enumerate(p for p in ps if p["cand"]):
@@ -132,8 +142,8 @@ def row_lines(i, r, indent="   "):
 
 
 def _head(indent="   "):
-    return _screen.paint(indent + _screen.pad("#", 3) + _screen.pad("종류", 14) + _screen.pad("표기", 18) + _screen.pad("자리", 10)
-                         + _screen.pad("위 공정", 10) + _screen.pad("판단(LLM)", 48) + "처분", "head")
+    return _screen.paint(indent + _screen.pad("#", 3) + _screen.pad("종류", 30) + _screen.pad("표기", 18) + _screen.pad("자리", 26)
+                         + _screen.pad("문서 상위", 30) + _screen.pad("판단(LLM)", 48) + "처분", "head")
 
 
 def lines(rows, title, indent="   "):
@@ -385,13 +395,15 @@ def _one(rows, i, who, ask):
     return None
 
 
-def loop(rows, who, *, title, ask=None):
-    """**한 고리** — LLM 판단 → 한 줄씩(B204 ⑥) → 끝에 요약 + 번호로 다시 열기 · `True` 계속 · `False` 멈춤."""
+def loop(rows, who, *, title, ask=None, note=None):
+    """**한 고리** — LLM 판단 → 한 줄씩(B204 ⑥) → 끝에 요약 + 번호로 다시 열기 · `True` 계속 · `False` 멈춤 · `note` 머리 아래 한 줄(B237 ⑥)."""
     from core.state import gate_judge as GJ
     GJ.judge(rows, live=True)
     for r in rows:
         auto(r, who)
     _screen.say(_screen.paint(f"   {title}", "head"))
+    if note:
+        _screen.say(f"   {note}", "aux")
     todo = [i for i, r in enumerate(rows, 1) if not r.get("done")]
     while True:
         for i in todo:
