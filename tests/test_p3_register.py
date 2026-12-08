@@ -781,7 +781,7 @@ _ws221.delete_cols(8)
 _ws221["F4"], _ws221["F5"], _ws221["H2"], _ws221["H4"] = "광학 현미경", "비전 검사", "메모", "창작 메모"   # 다른 말 헤더의 값도 다른 판 · 더 살릴 열
 _wb221.save(_d190 / "MH221.xlsx")
 _mem221 = _RIV215.memory(DT190, [str(_d190 / "MH221.xlsx")])
-_said221 = iter(["H = 비고 · context 없음 · F 설명 검사 방법 열 · X = 새필드", "진행"])
+_said221 = iter(["비고는 H열 · context는 이 양식에 없음 · 측정방법은 F열 · 새필드는 X열", "진행"])   # 고침(B238 ② — 명령 꼴 → 문장)
 _IV215._ask = (lambda p="", *_a: "1" if p.strip().startswith("Q") else next(_said221))
 with contextlib.redirect_stdout(io.StringIO()) as _buf221:
     try:
@@ -792,12 +792,13 @@ with contextlib.redirect_stdout(io.StringIO()) as _buf221:
 _o221 = _buf221.getvalue()
 _rows221 = {r["field"]: r for r in _IV215.matching(_mem221, _IV215._mock_match(_mem221["headers"], _mem221))}
 _dec221 = [d["decision"] for d in _IV215.match_decisions(_hist221[-1]["match"])]
-_q221 = [q for q in _hist221[0]["questions"] if q["q"].startswith("[매칭]")]
-show("B221 ⓑ ⓒ 매칭 — 읽지 않음 열(대응 › 담당) 질문 · 줄 0 · 같은 헤더 그대로 · 띄어쓰기만 다른 헤더 ✔ · 값이 다른 다른 말 헤더 ? · 질문 = ? 줄 · "
-     "명령(H = 비고 · context 없음 · F 설명) 적용 · 새 필드는 멈춤 줄 · 확정이 「<필드>는 <열문자>열」 결정",
+_q221 = [q for q in _hist221[0]["questions"] if "기억과 어긋남" not in q["q"]]
+show("B221 ⓑ ⓒ 매칭 — 읽지 않음 열(대응 › 담당) 질문 · 줄 0 · 같은 헤더 그대로 · 띄어쓰기만 다른 헤더 ✔ · 값이 다른 다른 말 헤더 ? · 필드 질문 0 · "
+     "문장 답(비고는 H열 · context 없음 · ?인 측정방법은 F열)이 확정 · 새 필드는 멈춤 줄 · 확정이 「<필드>는 <열문자>열」 결정",
+     # 고침(B238 ② — 필드마다 질문(`match_questions`) · 명령 꼴(`match_commands`) 지움: 질문은 어긋남만 · 사람 문장은 `from_answer`로 확정)
      "대응 › 담당" not in _o221 and _rows221["설비"]["how"] == "그대로" and _rows221["process_ref"]["how"] == "✔"
-     and _rows221["측정방법"]["how"] == "?" and len(_q221) == sum(1 for r in _rows221.values() if r["how"] == "?")
-     and "X = 새필드 — 멈춤: 새 필드는 스키마 개정이다" in _o221 and "--schema-only" in _o221
+     and _rows221["측정방법"]["how"] == "?" and not _q221
+     and "새필드는 X열 — 멈춤: 새 필드는 스키마 개정이다" in _o221 and "--schema-only" in _o221
      and {"process_ref는 B열", "측정방법는 F열", "비고는 H열", "context는 이 양식에 없음"} <= set(_dec221),
      " / ".join(ln.strip() for ln in _o221.splitlines() if "매칭 —" in ln or "←" in ln or "적용" in ln or "멈춤" in ln)[:1500] + f" · 결정 {_dec221}")
 show("B221 ⓓ 열쇠 — LLM 후보가 헤더로 와도 열문자로 와도 같은 매칭 표 · 열 확인을 다시 묻는 일 0(열문자 답이 맞춰진다)",
@@ -817,8 +818,43 @@ _hd221 = [int(re.search(r"그대로 (\d+)", x).group(1)) for x in _buf221r.getva
 show("B221 ⓔ 헤더 행 — 교정 「3~4행」 뒤 다음 라운드의 기억 · 매칭이 그 행으로(그대로 줄이 는다)",
      len(_hd221) == 2 and _hd221[1] > _hd221[0] and "헤더 행 [3, 4]" in _buf221r.getvalue(), str(_hd221))
 
+# ── B238 다른 양식 문답 — 읽지 않음 열은 어긋남 0 · 매칭은 표 한 장 · 문장 답(`from_answer`) · 신호 줄(창작 MH238 = MH215에서 읽지 않던
+#    '대응 › 담당'을 남기고 빈 칸만(0 → 0.5 · 고유값 2 → 1) · 이어지지 않는 헤더 셋 — 고치기 전 화면은 보고의 ⓪ 재현)
+print("\n■ B238 다른 양식 문답 — 읽지 않음 열 어긋남 0 · 필드 질문 0 · 문장 답이 확정 · 이어지는 필드가 적으면 신호 줄")
+_wb238 = _ox.load_workbook(_m215)
+_ws238 = _wb238.active
+_ws238["B2"], _ws238["F3"], _ws238["G3"], _ws238["E3"], _ws238["H5"] = "공정 명", "검사방법", "대처", "기준값", None
+_wb238.save(_d190 / "MH238.xlsx")
+_mem238 = _RIV215.memory(DT190, [str(_d190 / "MH238.xlsx")])
+_s238 = iter(["측정방법은 F열 · 대응계획은 이 양식에 없음", "진행"])
+_IV215._ask = (lambda p="", *_a: "" if p.strip().startswith("Q") else next(_s238))
+with contextlib.redirect_stdout(io.StringIO()) as _b238:
+    try:
+        _h238 = _IV215._interview({"human": {"doc_type": f"{DT190}@MH238", "samples": [str(_d190 / "MH238.xlsx")], "hint": ""},
+                                   "system": {"reader_head": []}}, memory=_mem238)
+    finally:
+        _IV215._ask = _ask0
+_o238 = _b238.getvalue()
+_r2_238 = _o238.split("[라운드 2]")[-1]
+show("B238 ⓑ 읽지 않음 — 표본에 있고 빈 칸 · 고유값 수가 바뀐 읽지 않음 열(대응 › 담당) 어긋남 0 · 더 살릴 열 후보 줄에만",
+     "대응 › 담당" not in _IV215.mismatches(_mem238) and not any("대응 › 담당" in q["q"] for q in _h238[0]["questions"])
+     and "더 살릴 열 후보 1: H 대응 › 담당" in _o238, str([q["q"][:40] for q in _h238[0]["questions"]]))
+_d238 = {}
+_IV215.answer_matches([{"field": "규격", "column": "E", "why": "", "from_answer": "규격은 E열"}], "측정방법은 F열", _mem238, _d238)
+show("B238 ⓒ 문장 답 — 라운드 1 질문 = 어긋남 질문(필드 질문 0) · 교정 문장 하나로 둘째 라운드에 확정 · 없음 · 조각이 답에 없으면 후보 · "
+     "교정 뒤 바로 진행이어도 확정 요약이 `enforce`가 읽는 꼴",
+     len(_h238[0]["questions"]) == len(_IV215.mismatches(_mem238)) and "교정 예: <필드>는 K열" in _o238
+     and re.search(r"측정방법\s+← .*→ F '관리항목 › 검사방법'  확정", _r2_238) and re.search(r"대응계획\s+← .*→ 없음", _r2_238)
+     and _h238[-1]["match"].get("대응계획", 0) is None and not _d238
+     and ("측정방법", "", "F") in _V213._COL.findall(" ".join(d["decision"] for d in _IV215._summarize(
+         {}, [{"round": 1, "answers": [], "answer": "교정: 측정방법은 F열"}]))), _r2_238[:900])
+_few238 = _IV215.match_lines(_IV215.matching(_mem238, []), _mem238)
+show("B238 ⓓ 신호 — 이어지는 필드가 절반 미만이면 머리 아래 신호 줄(--as 다음 줄 · 멈춤 0) · 절반 이상이면 0",
+     "이어지는 필드 3/11 — 같은 종류의 다른 양식이 아닐 수 있다" in _few238[1] and "--as <새 이름> --interview" in _few238[1]
+     and "이어지는 필드" not in _o238, _few238[1])
+
 _P.ensure(_FX.FIXTURE_ADAPTERS / f"{DT190}@MH221.py").write_text(_src215.replace("[1, 3]", "[2, 3]"), encoding="utf-8")   # 옛 헤더로 읽는 초안
-_said221g = iter(["", "'설비'는 설비로 읽는다", "진행"])
+_said221g = iter(["", "측정방법은 F열", "'설비'는 설비로 읽는다", "진행"])   # 고침(B238 ② — 매칭 질문 답 → 교정 문장)
 _SC221, _scs = __import__("cli._screen", fromlist=["x"]), None
 _scs = (_SC221.ask, _SC221.interactive)
 _SC221.ask = lambda p: "1" if p.strip().startswith("Q") else "y" if "[Y" in p else next(_said221g, "진행")
