@@ -1227,6 +1227,8 @@ show("B239 ⓓ 사람 말 — 말투 셋 각각 되보임 + 적용(셋째는 dat
      and _said239["헤더는 6~7행"][0].endswith("→ 적용 0") and _auto239[0].endswith("근거가 사람 말에 없다 → 적용 0")
      and "header_row [4, 6] — 근거 '머리글은 4행부터 6행까지' · 사실 ✔" in _ri239.stdout,
      str(_said239) + " · " + str(_auto239))
+for _x in [*_FX.FIXTURE_ADAPTERS.glob(f"{DT239}*.py"), *_FX.FIXTURE_SCHEMAS.glob(f"{DT239}*.json")]:
+    _x.unlink()                                                                  # 픽스처 뿌리에 쓴 초안은 걷는다(B220과 같은 결)
 show("B239 ⓕ 지운 것 — 사람 글을 꼴로 읽던 `_HR` · `_COL` · `_hr_of` 0(소스 대조)",
      not re.search(r"\b_HR\b|\b_COL\b|_hr_of", (ROOT / "cli" / "register" / "variant.py").read_text(encoding="utf-8")
                    + (ROOT / "cli" / "interview.py").read_text(encoding="utf-8")), "")
