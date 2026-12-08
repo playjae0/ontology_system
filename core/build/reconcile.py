@@ -74,22 +74,15 @@ def chunk_line(ck, run=None, lens=None):
 
 # ---------------------------------------------------------------- 조각 좌표
 def coord_cells(env):
-    """조각 좌표의 출처 — `(조각 수, Counter(자기 · 문서 좌표 · 학습 · LLM 태깅 · 없음), 합 밖 Counter)`.
-    봉투의 `meta` 표시에서(태깅이 남긴 것 · 새 계산 0) — 표 · 산문 같은 함수."""
+    """조각 좌표의 출처 — `(조각 수, Counter(자기 · 상위 칸 · 문서 좌표 · 학습 · LLM 태깅 · 없음), 합 밖 Counter)`.
+    출처는 한 함수(`normalizer.coord_source` — B237 ②) · 연결은 자기 칸 — 표 · 산문 같은 함수."""
+    from parser.normalizer import coord_source
     pcs = (env or {}).get("records") or (env or {}).get("chunks") or []
     cell, side = Counter(), Counter()
     for p in pcs:
         m = p.get("meta") or {}
-        if not p.get("process_ref"):
-            cell["없음"] += 1
-        elif m.get("coord_from_doc"):
-            cell["문서 좌표"] += 1
-        elif m.get("coord_tag_source") == "learned":
-            cell["학습"] += 1
-        elif m.get("coord_tag_source") == "live":
-            cell["LLM 태깅"] += 1
-        else:
-            cell["자기"] += 1                       # 범위 안 해소(scope)도 자기 표기에서 온 좌표다
+        s = coord_source(p)
+        cell["자기" if s == "연결" else s] += 1          # 범위 안 해소(scope)도 자기 표기에서 온 좌표다
         if m.get("coord_other"):                  # 줄기 밖 공정 이름 구간 — 그 공정 좌표(합 안에서는 자기 · B157 ③)
             side["다른 공정 구간"] += 1
         if m.get("coord_ignored"):                # 조상 표기 — 문서 좌표 그대로
@@ -103,7 +96,7 @@ def coord_cells(env):
 
 def coord_line(env):
     n, cell, side = coord_cells(env)
-    order = ("자기", "문서 좌표", "학습", "LLM 태깅", "없음")
+    order = ("자기",) + (("상위 칸",) if cell.get("상위 칸") else ()) + ("문서 좌표", "학습", "LLM 태깅", "없음")
     return line("조각 좌표", n, [(k, cell.get(k, 0), "") for k in order],
                 note=(_sub(side) + " — 합 밖") if side else "")
 

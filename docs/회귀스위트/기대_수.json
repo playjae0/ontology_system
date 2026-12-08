@@ -11,35 +11,35 @@
   },
   "test_g3": {
    "n": 77,
-   "secs": 2
+   "secs": 1
   },
   "test_query": {
    "n": 101,
-   "secs": 17
+   "secs": 15
   },
   "test_ops": {
    "n": 62,
-   "secs": 6
+   "secs": 4
   },
   "test_intake": {
    "n": 100,
-   "secs": 20
+   "secs": 21
   },
   "test_ingest_view": {
    "n": 80,
-   "secs": 36
+   "secs": 39
   },
   "test_coord": {
-   "n": 101,
-   "secs": 15
+   "n": 106,
+   "secs": 17
   },
   "test_catalog": {
    "n": 104,
-   "secs": 31
+   "secs": 30
   },
   "test_safety": {
    "n": 36,
-   "secs": 63
+   "secs": 64
   },
   "test_judge": {
    "n": 111,
@@ -47,27 +47,27 @@
   },
   "test_build": {
    "n": 84,
-   "secs": 29
+   "secs": 25
   },
   "test_rebuild": {
    "n": 52,
-   "secs": 24
+   "secs": 30
   },
   "test_g6_rehearsal": {
    "n": 18,
-   "secs": 7
+   "secs": 6
   },
   "test_structure": {
    "n": 120,
-   "secs": 47
+   "secs": 49
   },
   "test_g6_capture": {
    "n": 12,
-   "secs": 26
+   "secs": 27
   },
   "test_g6_close": {
    "n": 41,
-   "secs": 41
+   "secs": 44
   },
   "test_contract": {
    "n": 70,
@@ -87,23 +87,23 @@
   },
   "test_p1_form": {
    "n": 35,
-   "secs": 3
+   "secs": 2
   },
   "test_p1_media": {
    "n": 23,
-   "secs": 5
+   "secs": 8
   },
   "test_p2": {
    "n": 69,
-   "secs": 6
+   "secs": 7
   },
   "test_p3_register": {
    "n": 113,
-   "secs": 32
+   "secs": 35
   },
   "test_p3_prompt": {
    "n": 60,
-   "secs": 2
+   "secs": 1
   },
   "test_p3_gate": {
    "n": 79,
@@ -119,31 +119,31 @@
   },
   "test_p3_screen": {
    "n": 52,
-   "secs": 7
+   "secs": 8
   },
   "test_p3_ledger": {
    "n": 46,
-   "secs": 2
+   "secs": 3
   },
   "test_p3_flow": {
    "n": 69,
-   "secs": 12
+   "secs": 11
   },
   "test_2a_gateway": {
    "n": 78,
-   "secs": 11
+   "secs": 10
   },
   "test_viewer": {
    "n": 62,
-   "secs": 2
+   "secs": 3
   },
   "verify_roundtrip": {
    "n": 50,
-   "secs": 0
+   "secs": 1
   },
   "test_site": {
    "n": 42,
-   "secs": 21
+   "secs": 24
   }
  },
  "log": [
@@ -1554,6 +1554,14 @@
    "from": 195,
    "to": 120,
    "why": "B236 옛 길(문서 사다리 · 시트 확인 · 목차 초안 · 비교 명령)을 재던 조각 셋을 지웠다(part_g6_split · toc_cases · struct_path) · 사다리 조각은 읽기 재료만 남김 · 새 길 조각은 B236 완료판정으로 다시 씀"
+  },
+  {
+   "at": "2026-12-08",
+   "head": "78e7701",
+   "suite": "test_coord",
+   "from": 101,
+   "to": 106,
+   "why": ""
   }
  ]
 }

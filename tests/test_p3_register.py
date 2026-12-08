@@ -1001,7 +1001,7 @@ show("B217 ⓔ 작은 셋 — 이어갈까 문면(넣을까 · n이면 무엇이
      f"{_kp217[:1]} · {(_dash217.stdout + _dash217.stderr)[-160:]} · {[(x.returncode, (x.stdout + x.stderr)[-120:]) for x in _oh217]}")
 show("B217 ⓒ 상위로 — 사람이 고른 판: 파싱 보고 · 인입 [5/7] 끝 · show report에 `좌표 상위로 붙음 n행` 줄",
      [tuple(x) for x in (_u217.report.get("normalizer") or {}).get("coord_up") or []] == [("노칭", 1), ("스태킹", 2)]
-     and "좌표 상위로 붙음 3행 — process_ref 빔(노칭 1행 · 스태킹 2행에 붙었다)" in _i217.stdout and "좌표 상위로 붙음 3행" in _s217.stdout,
+     and "좌표 상위로 붙음 3행 — process_ref 빔(노칭 1행 → 노칭(sub) · 스태킹 2행 → 스태킹(sub)에 붙었다)" in _i217.stdout and "좌표 상위로 붙음 3행" in _s217.stdout,
      f"{(_u217.report.get('normalizer') or {}).get('coord_up')} · " + " / ".join(ln.strip() for ln in (_i217.stdout + _s217.stdout).splitlines()
                                                                           if "상위로 붙음" in ln)[:300] + " ‖ 보고 " + (_s217.stdout + _s217.stderr)[:800])
 

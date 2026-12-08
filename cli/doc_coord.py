@@ -109,11 +109,19 @@ def decide(doc, doc_id, spec=None, ask=True, write=True, prose=False):
                 record(doc_id, coord, "사람")
             src = "사람"
     print(f"   문서 좌표 — {coord or '없음'} (출처: {src})")
-    return coord, src
+    return (Named(coord, src) if coord else coord), src
+
+
+class Named(str):
+    """문서 좌표 이름 + 출처 `src`(사람 · 기록 · 파일명) — 이름으로는 그대로 글 · 파싱이 봉투 `doc_coord_src`에 남긴다(B237 ⑤)."""
+    def __new__(cls, name, src):
+        (s := super().__new__(cls, name)).src = src
+        return s
 
 
 def coord_counts(env):
     """조각 좌표의 출처별 수(B102 ⑦ — 표·산문 같은 함수) — 봉투의 `meta` 표시에서(새 계산 0)."""
+    from parser.normalizer import coord_source
     pcs = (env or {}).get("records") or (env or {}).get("chunks") or []
     out = {"조각": len(pcs), "자기": 0, "문서 좌표": 0, "태깅": 0, "없음": 0,
            "다른 공정 구간": 0, "위 공정 표기": 0, "공유 별칭 건너뜀": 0, "공유 별칭 범위 안 해소": 0}
@@ -126,16 +134,9 @@ def coord_counts(env):
         out["덱과 연결이 다른 쪽"] = len(other)
     for p in pcs:
         m = p.get("meta") or {}
-        if not p.get("process_ref"):
-            out["없음"] += 1
-        elif m.get("coord_from_doc"):
-            out["문서 좌표"] += 1
-        elif m.get("coord_tag_source") in ("learned", "live"):
-            out["태깅"] += 1
-        elif m.get("coord_from_link"):
-            pass                                   # 「연결」 칸이 센다 (B228 ②)
-        else:
-            out["자기"] += 1                       # 범위 안 해소(scope)도 자기 표기에서 온 좌표다
+        k = {"학습": "태깅", "LLM 태깅": "태깅", "연결": None}.get(coord_source(p), coord_source(p))   # 출처 한 함수(B237 ②) · 연결은 「연결」 칸(B228 ②)
+        if k:
+            out[k] = out.get(k, 0) + 1                 # 「상위 칸」은 있을 때만 칸이 선다
         if m.get("coord_tag_source") == "scope":
             out["공유 별칭 범위 안 해소"] += 1          # 원 표기는 meta.coord_tag_from (B104 ①)
         if m.get("coord_other"):
@@ -150,12 +151,9 @@ def coord_counts(env):
 def pair_report(env):
     """**판정 전 좌표 쌍 표**(B105 ③) — `(쌍 표, 확인된 쌍 열쇠들)`. 구축과 같은 함수·같은 해소(좌표 층 빌더 ·
     `core.build.coord_scan.scan` — 사전 · 저해상도 사다리 · 극성 하강 · `Builder.coord_verdicts`) · 큐 0 · LLM 0."""
-    from core.build import coord_scan
-    from core.build.build import Builder
+    from core.build import coord_scan, skeleton_review
     from core.state import coord_acks
-    from core.state.bootstrap import coord_layer, load_config, open_graph
-    lay = coord_layer()
-    b = Builder(open_graph(lay), load_config(lay), None, "(공정 짝)", lay)
+    b = skeleton_review.builder("(공정 짝)")
     t = coord_scan.table(coord_scan.scan(env, b))
     done = coord_acks.acked()
     return t, {k for k in t["pairs"] if coord_acks.key(*k) in done}

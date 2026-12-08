@@ -61,10 +61,12 @@ def cmd_report(args):
           f"임베딩→판정 {su['임베딩']} · 겹침→판정 {su['겹침']} · 신규 {su['신규']} · "
           f"불확실 {su['불확실']} · 보류 {su['보류']} · LLM 호출 {su['호출']} · "
           f"토큰 {su['토큰']}")
-    from parser.normalizer import coord_up_line   # 좌표 상위로 붙은 행(대장의 anchor lowres — B217 ②)
-    _up = Counter(r.get("surface") for r in rows if r.get("role") == "anchor" and r.get("verdict") == "lowres")
-    if coord_up_line(sorted(_up.items())):
-        print("  " + coord_up_line(sorted(_up.items())))
+    from parser.normalizer import coord_up, coord_up_line   # 좌표 상위로 붙은 행(B217 ② · 붙은 노드 · 단 B237 ③)
+    _penv = paths.parsed(f"{doc}.json")              # 상위 칸 글자는 봉투에서(대장 행은 못 붙은 행의 글자를 잃는다) · 붙은 노드는 대장
+    _up = coord_up(json.loads(_penv.read_text(encoding="utf-8")).get("records")) if _penv.exists() else []
+    if _up:
+        from core.build.skeleton_review import up_where
+        print("  " + coord_up_line(_up, up_where(dict(_up))))
     for ln in diag:                              # 머리 → 원인 묶음 → 목차 나무 (B149)
         print(ln)
     from cli import coord_table                  # 좌표마다 한 줄 — 인입 그룹 끝과 같은 함수(B176 ②)
@@ -204,20 +206,17 @@ def _report_extra(data, rows):
                                                           data))    # 맞춤표 — 인입 끝과 같은 함수 (B112 ①)
 
 
-def _coord_src(meta):
-    """조각 좌표의 출처 — 문서 좌표 · 제목·시트 · 학습 · 태깅 · 자기."""
-    m = meta or {}
-    if m.get("coord_from_doc"):
-        return "문서 좌표"
+def _coord_src(c):
+    """조각 좌표의 출처 — 상위 칸 · 문서 좌표 · 제목·시트 · 학습 · 태깅 · 자기(앞 둘은 출처 한 함수 `normalizer.coord_source` — B237 ②)."""
+    from parser.normalizer import coord_source
+    m, s = c.get("meta") or {}, coord_source(c)
+    if s in ("상위 칸", "문서 좌표"):
+        return s
     if m.get("coord_tag_source") == "scope":            # 원 표기가 공유 별칭이었다 (B104 ①)
         return ("제목·시트 · " if m.get("coord_from_section") else "") + f"공유 별칭 범위 안({m.get('coord_tag_from')})"
     if m.get("coord_from_section"):
         return "제목·시트"
-    if m.get("coord_tag_source") == "learned":
-        return "학습"
-    if m.get("coord_tag_source"):
-        return "태깅"
-    return "자기"
+    return {"LLM 태깅": "태깅", "연결": "자기", "없음": "자기"}.get(s, s)
 
 
 def _trace(doc, rows, span=40):
@@ -248,7 +247,7 @@ def _trace(doc, rows, span=40):
         if _bt:
             print(f"     소속       {_bt}")
         from parser.normalizer import coord_text
-        print(f"     좌표       {coord_text(c.get('process_ref')) or '없음'} ({_coord_src(m)})")
+        print(f"     좌표       {coord_text(c.get('process_ref')) or '없음'} ({_coord_src(c)})")
         text = c.get("text") or ""
         if text and r.get("surface"):
             low = fold_latin(text)

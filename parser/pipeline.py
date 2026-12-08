@@ -498,7 +498,9 @@ def _env_extras(env, res, doc_coord, dk_tally, nodes=None, labels=None, boxes=No
     if interpret is not None:
         env["interpret"] = interpret
     if doc_coord:
-        env["doc_coord"] = doc_coord
+        env["doc_coord"] = str(doc_coord)
+        if getattr(doc_coord, "src", None):           # 문서 좌표의 출처(사람 · 기록 · 파일명 — B237 ⑤ · 판정 0)
+            env["doc_coord_src"] = doc_coord.src
     if labels:
         env["field_labels"] = labels
     if dk_tally:

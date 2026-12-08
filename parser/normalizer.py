@@ -74,22 +74,30 @@ def coord_refs(value):
     return out
 
 
+def coord_source(p):
+    """**조각 좌표의 출처 한 함수**(B237 ② — 화면 넷이 센다 · 봉투 표시에서) — 자기 · 상위 칸 · 문서 좌표 · 학습 · LLM 태깅 · 연결 · 없음."""
+    m, g = p.get("meta") or {}, p.get(COORD_FIELDS[1])
+    if not p.get(COORD_FIELDS[0]):
+        return "상위 칸" if isinstance(g, str) and g.strip() and not null_marker(g) and not m.get("group_from_ref") else "없음"
+    return "문서 좌표" if m.get("coord_from_doc") else {"learned": "학습", "live": "LLM 태깅"}.get(m.get("coord_tag_source")) or (
+        "연결" if m.get("coord_from_link") else "자기")
+
+
 def coord_up(records):
     """**좌표 상위로 붙는 행**(B217 ② — 좌표 칸이 비고 상위 칸이 있다 · 구축이 상위에 붙인다) → `[(상위, 행 수)]`(이름 차례)."""
     low = {}
-    for p in records or []:
-        g = p.get(COORD_FIELDS[1])
-        if not coord_refs(p.get(COORD_FIELDS[0])) and isinstance(g, str) and g.strip():
-            low[g] = low.get(g, 0) + 1
+    for g in (p[COORD_FIELDS[1]] for p in records or [] if coord_source(p) == "상위 칸"):     # 출처 한 함수(B237 ②)
+        low[g] = low.get(g, 0) + 1
     return sorted(low.items())
 
 
-def coord_up_line(ups):
-    """그 한 줄(등록 관문 · 인입 [5/7] · `show report`가 같은 문면) — 없으면 None."""
+def coord_up_line(ups, at=None):
+    """그 한 줄(등록 관문 · 인입 [5/7] · `show report`가 같은 문면 · `at`이면 상위마다 `→ 경로(단)` — B237 ③) — 없으면 None."""
     if not ups:
         return None
     return (f"좌표 상위로 붙음 {sum(n for _g, n in ups):,}행 — {COORD_FIELDS[0]} 빔("
-            + " · ".join(f"{g} {n}행" for g, n in ups[:5]) + (" …" if len(ups) > 5 else "") + "에 붙었다)")
+            + " · ".join(f"{g} {n}행" + (f" → {at[g]}" if at and at.get(g) else "") for g, n in ups[:5]) + (" …" if len(ups) > 5 else "")
+            + "에 붙었다)")
 
 
 def coord_value(refs):

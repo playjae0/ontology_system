@@ -768,4 +768,77 @@ init.init(fresh_=True, all_=True)
 for d in set(_made):
     (HINTS / f"{d}.json").unlink(missing_ok=True)
     (HINTS / f"{d}@outline.json").unlink(missing_ok=True)
+# ── B237 — 좌표 우선순위(행 ref → 행 상위 칸 → 문서 좌표) · 출처 한 함수 · 상위 붙음 경로 · 단 · 쌍 줄 행 위치 · 원문 칸 · 전체 행 md
+print("\n■ B237 — 상위 칸이 있는 ref 빈 행은 상위 칸 노드에 · 출처 「상위 칸」 · 경로 · 단 · 쌍 줄 행 위치 · 원문 칸 · md")
+import json as _J237, subprocess as _SP237, sys as _S237                               # noqa: E402
+from openpyxl import Workbook as _WB237                                                  # noqa: E402
+from cli import gate_table as _GT237, report_cause as _RC237, show_report as _SHR237    # noqa: E402
+from core.build import reconcile as _RE237                                              # noqa: E402
+from core.state import fixtures as _FX237, registry                                   # noqa: E402
+with contextlib.redirect_stdout(io.StringIO()):
+    init.init(fresh_=True, all_=True)
+    bootstrap("process", echo=False)
+_clean_acks()
+with contextlib.suppress(Exception):
+    registry.unregister("b237cp")                                              # 등록 단은 클린이 남긴다 — 다시 돌 때
+_P.ensure(_P.adapters("b237cp.py")).write_text((_FX237.ADAPTERS / "cp.py").read_text(encoding="utf-8").replace(
+    '"doc_type": "cp"', '"doc_type": "b237cp"').replace('"required": ["process_ref", "설비", "관리항목"]', '"required": ["설비", "관리항목"]'),
+    encoding="utf-8")                                                                   # 공정명 빈 칸을 받는 판(창작)
+_P.ensure(_P.schemas("b237cp.json")).write_text(_J237.dumps({**_J237.loads(_P.fixture_schemas("cp.json").read_text(
+    encoding="utf-8")), "doc_type": "b237cp"}, ensure_ascii=False), encoding="utf-8")
+registry.register("b237cp", layer="process", adapter="adapters/b237cp.py", schema="schemas/b237cp.json", adapter_version="1.0",
+                  approved_by="시험", approved_at="2026-12-08T00:00:00+00:00")
+#: 행(R4~) — ref 있음 · 상위 맞음 둘 / 상위 어긋남 셋 / 상위 빔 · 문서 좌표 밖 넷 / ref 빔 · 상위 골격 노드 셋 / 골격 밖 하나 / N/A 하나 / 모두 빔 하나
+_R237 = [("노칭", "노칭 타발"), ("노칭", "전극 언와인딩")] + [("스태킹", "노칭 타발")] * 3 + [("", "적층")] * 4 + [("스태킹", "")] * 3 \
+    + [("코팅", ""), ("N/A", ""), ("", "")]
+_wb = _WB237()
+_ws = _wb.active
+_ws.title = "관리계획서"
+for _r in [["CP (창작)"], ["CP-B237"], ["공정구분", "공정번호", "공정명", "극성", "설비", "관리항목", "규격", "측정방법", "대응계획", "적용모델", "개정일"]] + [
+        [g or None, f"OP-{i}", r or None, "both", f"설비{i}", f"항목{i}", "±1", "측정", "대응", None, "2026-12-08"] for i, (g, r) in enumerate(_R237)]:
+    _ws.append(_r)
+_x237 = Path(tempfile.mkdtemp(prefix="b237_")) / "노칭_CP_B237.xlsx"             # 파일명 조각 「노칭」 → 문서 좌표 제안(비대화형 수락)
+_wb.save(_x237)
+_o237 = _SP237.run([_S237.executable, str(ROOT / "run.py"), "ingest-file", str(_x237), "--doc-type", "b237cp", "--allow-mock"],
+                   capture_output=True, text=True, cwd=str(ROOT), stdin=_SP237.DEVNULL).stdout
+_e237 = _J237.loads(_P.parsed("노칭_CP_B237.json").read_text(encoding="utf-8"))
+_rec = {r["source_locator"].split("!")[1]: r for r in _e237["records"]}
+_an237 = {r["locator"].split("!")[1]: r for r in LG.read("노칭_CP_B237")["rows"] if r.get("role") == "anchor"}
+_up237 = [_an237[f"R{i}"] for i in (13, 14, 15)]
+show("B237 ⓐ 우선순위 — ref 빔 · 상위 칸 행 셋은 봉투 ref 빔(문서 좌표 0) · 구축 뒤 상위 칸 노드(lowres) / 상위 칸 골격 밖 행은 보류(문서 좌표 0) / "
+     "N/A · 모두 빔 행은 문서 좌표 / 쌍 줄은 둘(상위 칸 3행 · 문서 좌표 4행 — ref 빈 행 0)",
+     all(not _rec[f"R{i}"].get("process_ref") and not (_rec[f"R{i}"].get("meta") or {}).get("coord_from_doc") for i in (13, 14, 15, 16))
+     and {r["verdict"] for r in _up237} == {"lowres"} and len({r["node_id"] for r in _up237}) == 1 and _an237["R16"].get("hold")
+     and all(_rec[f"R{i}"]["meta"].get("coord_from_doc") for i in (17, 18)) and "공정 짝 — 어긋남 2짝(7행)" in _o237,
+     [(k, _rec[k].get("process_ref"), _an237[k].get("verdict")) for k in ("R13", "R16", "R17")])
+_srcs = {"doc_coord": _DC237 if (_DC237 := DC.coord_counts(_e237)) else {}}
+show("B237 ⓑ 출처 한 함수 — 네 화면(좌표 줄 · 맞춤표 · 보고 원인 · 값 추적) 모두 「상위 칸」 4 · 다른 칸 그대로(자기 9 · 문서 좌표 2) · "
+     "네 자리에 옛 판정(`coord_from_doc` 직접 읽기) 0",
+     _DC237.get("상위 칸") == 4 and (_DC237["자기"], _DC237["문서 좌표"]) == (9, 2) and _RE237.coord_cells(_e237)[1]["상위 칸"] == 4
+     and sum(_RC237._src(r) == "상위 칸" for r in _e237["records"]) == 4 and sum(_SHR237._coord_src(r) == "상위 칸" for r in _e237["records"]) == 4
+     and not any("coord_from_doc" in (ROOT / f).read_text(encoding="utf-8") for f in (
+         "core/build/reconcile.py", "cli/doc_coord.py", "cli/report_cause.py", "cli/show_report.py")), str(_DC237))
+_sr237 = _SP237.run([_S237.executable, str(ROOT / "run.py"), "show", "report", "노칭_CP_B237"], capture_output=True, text=True,
+                    cwd=str(ROOT), stdin=_SP237.DEVNULL).stdout
+_UP = "스태킹 3행 → 스태킹(sub) · 코팅 1행 → 보류(골격에 없음)"
+show("B237 ⓒ 경로 · 단 — 상위 붙음 줄에 `<상위 칸> n행 → <경로>(<단>)` · 골격 밖은 `→ 보류(골격에 없음)` — 인입 · show report 같은 꼴",
+     _UP in _o237 and _UP in _sr237, [ln.strip() for ln in (_o237 + _sr237).splitlines() if "상위로 붙음" in ln][:2])
+_pr237 = [r for r in PA196.step_rows(_e237) if r["kind"] == "pair"]
+_ln237 = {r["surface"]: " ".join(_screen.strip_ansi(x) for x in _GT237.row_lines(1, r)) for r in _pr237}
+show("B237 ⓓ 쌍 줄 — 상위 칸 어긋남 `3행 · R6 · R7 · R8` · 원문 상위 칸 / 문서 좌표 어긋남 `4행 · R9 · R10 · R11 …` · "
+     "`노칭(문서 좌표 · 출처 파일명)` · 「실제 위」 그대로 · 종류 칸 둘",
+     "상위 칸 어긋남" in _ln237["노칭 타발"] and "3행 · R6 · R7 · R8" in _ln237["노칭 타발"] and "스태킹" in _ln237["노칭 타발"]
+     and "문서 좌표 어긋남(상위 칸 빔)" in _ln237["적층"] and "4행 · R9 · R10 · R11 …" in _ln237["적층"]
+     and "노칭(문서 좌표 · 출처 파일명)" in _ln237["적층"] and all("실제 위" in v for v in _ln237.values()), str(_ln237)[:400])
+_a0, _screen.answer = _screen.answer, (lambda *a, **k: False)                      # 처분 표 고리 — 첫 물음에서 멈춤
+with contextlib.redirect_stdout(io.StringIO()) as _g237:
+    PA196.gate(_e237)
+_screen.answer = _a0
+_md237 = _P.export("coord_pairs_노칭_CP_B237.md").read_text(encoding="utf-8")
+_mdo = OR196.pair_md(OR196.skeleton_cells("process"))
+show("B237 ⓔ md — 쌍마다 모든 행 위치 · 원문 칸 글자 · 상위 붙음 행 위치 · 노드 · 처분 표 아래 안내 줄 · ops review도 같은 md 자리",
+     "전체 행 — " in _g237.getvalue() and all(f"관리계획서!R{i} |" in _md237 for i in range(6, 13)) and "| 관리계획서!R6 | 스태킹 | 노칭 타발 |" in _md237
+     and "| 관리계획서!R9 |  | 적층 |" in _md237 and "관리계획서!R13 · 관리계획서!R14 · 관리계획서!R15" in _md237 and "코팅 1행 → 보류(골격에 없음)" in _md237
+     and _mdo.startswith("전체 행 — ") and _mdo.endswith("coord_pairs_노칭_CP_B237.md"), _md237[:300])
+registry.unregister("b237cp")
 done()
