@@ -77,6 +77,34 @@ def merged_names(sh, hr):
     return out
 
 
+def row_facts(sh, n=None):
+    """**행 사실**(B239 ① — 쓰기 0 · 판정 0) — 행마다 `{행, 글자 칸, 빈 행(글자 · 병합 0), 병합, 제목 의심(사용 열 전부에 걸친 한 행 병합)}`."""
+    cells, w = sh.get("cells") or {}, sh.get("max_col") or 0
+    mg = [[v for x in str(rng).split(":", 1) for v in _idx(x)] for rng in sh.get("merged") or [] if ":" in str(rng)]
+    return [{"행": r, "글자 칸": k, "빈 행": not k and not on, "병합": len(on), "제목 의심": any(m[1] == m[3] == r and m[0] <= 1 and m[2] >= w for m in on)}
+            for r in range(1, min(n or 10 ** 6, sh.get("max_row") or 0) + 1)
+            for k in [sum(1 for c in range(1, w + 1) if norm_label(cells.get(f"{_col(c)}{r}")))] for on in [[m for m in mg if m[1] <= r <= m[3]]]]
+
+
+def header_candidate(raw, exp):
+    """**헤더 범위 후보**(B239 ① — 사실에서 · LLM 0) — `({header_row, data_start_row}, 글)` · `(None, 까닭)`: 데이터 첫 행에서 위로 빈 행을 건너뛴 행 = 끝 · 위로 빈 행 · 제목 의심 전까지 = 시작."""
+    (sh, err), sp = sheet_of(raw, exp), span((exp or {}).get("header_row"))
+    if err or not sp:
+        return None, "후보 없음 — 시트 · 헤더 행을 모른다"
+    f = {x["행"]: x for x in row_facts(sh)}
+    d = next(r for r in range(int(exp.get("data_start_row") or sp[1] + 1), 10 ** 6) if not f.get(r, {}).get("빈 행"))
+    e = next((r for r in range(d - 1, 0, -1) if not f.get(r, {}).get("빈 행", True)), 0)
+    a = next((r + 1 for r in range(e - 1, 0, -1) if f[r]["빈 행"] or f[r]["제목 의심"]), 1)
+    if e < 1 or f.get(e, {}).get("제목 의심"):
+        return None, "후보 없음 — 데이터 위에 헤더로 볼 행이 없다"
+    miss = header_row_suspect(raw, {**exp, "header_row": [a, e]})                     # 매핑한 열 전부에 이름이 서나 — 같은 판정
+    if miss:
+        return None, f"후보 없음 — {', '.join(miss['empty_columns'])}열은 {a}~{e}행에 이름이 없다"
+    gap = [str(r) for r in range(e + 1, d) if f[r]["빈 행"]]
+    return ({"header_row": [a, e], "data_start_row": d},
+            f"코드가 본 후보: header_row [{a}, {e}] · data_start_row {d}" + (f" ({', '.join(gap)}행 빈 행)" if gap else ""))
+
+
 def title_row_suspect(raw, exp):
     """**제목 행 의심**(경고 — FAIL 아님) — 범위 맨 윗행이 사용 열 전부에 걸친 병합 하나면 그 행 번호 · 아니면 None."""
     hr = (exp or {}).get("header_row")

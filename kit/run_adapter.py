@@ -244,10 +244,10 @@ def preflight(mod, raw, label):
                    f"열문자로 지정하거나 {it['candidates']!r}로 합쳐라")
         else:
             det = (f"{it['field']}: {it['value']}열 {hr_}행이 비었다 — "
-                   f"header_row 의심")
+                   f"header_row 의심 · {preflight_mod.header_candidate(raw, exp)[1]}")      # 고칠 범위는 코드가 사실에서 (B239 ①)
         show(G26, False, det + _profile_line(exp, it))
     if not bad:
-        show(G26, not suspect, (suspect or {}).get("reason", ""))
+        show(G26, not suspect, (suspect or {}).get("reason", "") + (f" · {preflight_mod.header_candidate(raw, exp)[1]}" if suspect else ""))
     actual = preflight_mod.header_labels(raw, hr, exp)
     show(f"G24  header_row {hr_}행에 헤더 {len(actual)}개 존재", len(actual) >= 5, str(actual[:4]))
     _t = preflight_mod.title_row_suspect(raw, exp)

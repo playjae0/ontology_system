@@ -18,6 +18,7 @@ from pathlib import Path
 from core import paths
 from core.state import registry, store
 from cli.register import REVIEW, _load, write_file
+from parser import preflight as pf
 
 
 def work(doc_type, name):
@@ -142,7 +143,7 @@ def _decisions(doc_type):
 def _told(st, name=None):
     """사람 결정의 글 — `--instruct`(사람) + **그 작업 자리의 문답 확정 사항**(B220 ② — `name`이 오면) · 그 안에 이름이 나온 헤더 ·
     필드는 잠금에서 뺀다(자동 지시는 세지 않는다)."""
-    return " ".join([str(i.get("instruction") or "") for i in (st or {}).get("instructions") or []
+    return "\n".join([str(i.get("instruction") or "") for i in (st or {}).get("instructions") or []
                      if str(i.get("by") or "").startswith("사람")]
                     + [" ".join(str(d.get(k) or "") for k in ("topic", "decision", "reason")) for d in (_decided(name) if name else [])])
 
@@ -235,46 +236,70 @@ def orphans(name, st, mod=None):
     return [u for u in ledger.unmappable_of(schema, mod)[2] if u["field"] not in mine]
 
 
-_HR = re.compile(r"header_row\s*\[?\s*(\d+)\s*(?:,\s*(\d+))?\s*\]?|(\d+)\s*~\s*(\d+)\s*행")
-_COL = re.compile(r"([A-Za-z_가-힣]+)\s*[은는]\s*(?:'([^']+)'|([A-Z]{1,2})\s*열)")
 _ENF = "# ── 문답에서 정한 값 (B220 ③)"
 
 
-def enforce(name, st):
-    """**문답에서 정한 것은 코드가 지킨다**(B220 ③ — LLM 0) — 사람 결정(문답 확정 · `--instruct`)의 `header_row [a, b]` · `a~b행` ·
-    `<필드>는 '<헤더>'` · `<필드>는 <열문자>열`이 초안과 다르면 작업 사본에 그 값을 쓴다 · 고친 줄 목록(꼴을 못 읽으면 빈 목록)."""
+def mock_told(text, keys=("header_row", "data_start_row", "columns")):
+    """**mock LLM의 `told`**(창작 규칙 — 실제 LLM 대역 · 운영 판정은 이 꼴을 모른다) — 조각마다 데이터 · 헤더 행 번호 · `<필드>는 <열>` · `quote` = 그 조각."""
+    out = []
+    for q in (x.strip() for x in re.split(r"[·;\n]|\.\s|교정:|→", text or "") if x.strip()):
+        n, d = re.findall(r"(\d+)\s*(?=[~행])", q), re.search(r"데이터\D*(\d+)", q)
+        out += ([{"key": "data_start_row", "value": d[1], "quote": q}] if d else [{"key": "header_row", "quote": q, "value": json.dumps(
+            [int(x) for x in n[:2]] if len(n) > 1 else int(n[0]))}] if n and re.search("헤더|머리글|header_row", q) else [])
+        out += [{"key": f"columns.{m[1]}", "value": json.dumps(m[2] or m[3], ensure_ascii=False), "quote": m[0]}
+                for m in re.finditer(r"([A-Za-z_가-힣]+)\s*[은는]\s*(?:'([^']+)'|([A-Z]{1,2})\s*열)", q)]
+    return [t for t in out if t["key"].split(".")[0] in keys]
+
+
+def _fact(raw, e, k, v):
+    """사실 대조(B239 ② — LLM 0) — 그 값으로 헤더 이름이 서고 열이 풀리면 None · 아니면 까닭."""
+    if k == "header_row":
+        e = pf.fill_data_start({x: y for x, y in {**e, k: v}.items() if x != "data_start_row"})
+        return "그 범위로 헤더 이름이 서지 않는다" if pf.resolve_columns(raw, e)[1] or pf.header_row_suspect(raw, e) else None
+    if k == "data_start_row":
+        f = {x["행"]: x for x in pf.row_facts(pf.sheet_of(raw, e)[0] or {})}
+        return None if v in f and not f[v]["빈 행"] and v > (pf.span(e.get("header_row")) or (0, 0))[1] else "그 행이 빈 행이거나 헤더 범위 안이다"
+    bad = [b for b in pf.resolve_columns(raw, {**e, "columns": {**(e.get("columns") or {}), k[8:]: v}})[1] if b["field"] == k[8:]]
+    return "그 열이 표본에서 풀리지 않는다" if bad or k[8:] not in (e.get("columns") or {}) else None
+
+
+def enforce(name, st, samples=()):
+    """**사람 지시의 적용**(B220 ③ · B239 ② — 정규식 0) — 생성 답의 `told`를 근거(`quote`가 사람 글에 그대로) · 사실(`_fact`)로 대조해 쓴다 · 되보임 줄."""
     from cli.register import draft as draft_mod
     from cli.register.gate import _FILLED_MARK
-    path = draft_mod._at(st["adapter"])
+    from core.llm import gateway
+    path, tp = draft_mod._at(st["adapter"]), REVIEW / name / "told.json"           # 생성 답의 told · mock은 같은 사람 글에서 창작 규칙
+    told = mock_told(_told(st, name)) if gateway.use_mock() else json.loads(tp.read_text(encoding="utf-8")) if tp.exists() else []
     try:
         exp = _load(path, f"enf_{split(name)[1] or name}").ADAPTER.get("expects") or {}
+        raw = draft_mod.read_sample(samples[0])
     except Exception:                              # noqa: BLE001
         return []
-    text, want = _told(st, name), {}
-    m = _HR.search(text)
-    if m:
-        a, b = (m[1], m[2]) if m[1] else (m[3], m[4])
-        hr = [int(a), int(b)] if b else int(a)
-        if hr != exp.get("header_row"):
-            want["header_row"] = hr
-            if int(exp.get("data_start_row") or 0) <= max([hr] if isinstance(hr, int) else hr):
-                want["data_start_row"] = max([hr] if isinstance(hr, int) else hr) + 1
-    cols, labs = exp.get("columns") or {}, [str(x) for x in exp.get("header_labels") or []]
-    from parser.normalizer import _col
-    for f, lab, letter in _COL.findall(text):                 # 헤더 이름은 그 열문자와도 같다(관문이 열문자로 찍은 뒤)
-        if f in cols and cols[f] not in (lab or letter, _col(labs.index(lab) + 1) if lab in labs else None):
-            want[f"columns.{f}"] = lab or letter
-    if not want:
-        return []
-    src = path.read_text(encoding="utf-8").split(_FILLED_MARK)[0].split(_ENF)[0].rstrip("\n")
-    body = [f'ADAPTER["expects"]["columns"][{k[8:]!r}] = {v!r}' if k.startswith("columns.") else f'ADAPTER["expects"][{k!r}] = {v!r}'
-            for k, v in want.items()]
-    if REVIEW not in path.parents:
-        path = REVIEW / name / "adapter.py"
-        st["adapter"] = str(draft_mod._rel(path))
-    write_file(path, src + "\n\n" + _ENF + "\n" + "\n".join(body) + "\n")
-    old = lambda k: cols.get(k[8:]) if k.startswith("columns.") else exp.get(k)                   # noqa: E731
-    return [f"   문답에서 정한 값으로 고침 — {k} {old(k)!r} → {v!r}" for k, v in want.items() if k != "data_start_row"]
+    fold, out, want = (lambda t: " ".join(str(t or "").split())), [], {}
+    for t in sorted(told, key=lambda t: {"header_row": 0, "data_start_row": 1}.get(t.get("key"), 2)):
+        k, q = str(t.get("key") or ""), str(t.get("quote") or "")
+        try:
+            v = json.loads(t.get("value"))
+        except (TypeError, ValueError):
+            v = t.get("value")
+        why = "근거가 사람 말에 없다" if not q or fold(q) not in fold(_told(st, name)) else _fact(raw, {**exp, **want}, k, v)
+        old = (exp.get("columns") or {}).get(k[8:]) if k.startswith("columns.") else exp.get(k)
+        want.update({} if why else {k: v})                   # 통과한 사람 지시는 매번 전부 구획에 (다시 써도 같다)
+        out.append(f"   사람 지시를 이렇게 읽었다: {k} {v!r} — 근거 {q!r} · " + (
+            f"{why} → 적용 0" if why and why.startswith("근거") else f"사실 ✗ {why}" + (f" · {pf.header_candidate(raw, exp)[1]}" if "." not in k else "")
+            + " → 적용 0" if why else "사실 ✔ → " + (f"적용({old!r} → {v!r})" if old != v else "그대로")))
+    sp = pf.span(want.get("header_row"))
+    if sp and "data_start_row" not in want:                # 헤더만 말했으면 데이터 첫 행은 범위 끝 + 1(이미 그 아래면 그대로)
+        want["data_start_row"] = max(int(exp.get("data_start_row") or 0), sp[1] + 1)
+    if want:
+        src = path.read_text(encoding="utf-8").split(_FILLED_MARK)[0].split(_ENF)[0].rstrip("\n")
+        body = [f'ADAPTER["expects"]["columns"][{k[8:]!r}] = {v!r}' if k.startswith("columns.") else f'ADAPTER["expects"][{k!r}] = {v!r}'
+                for k, v in want.items()]
+        if REVIEW not in path.parents:
+            path = REVIEW / name / "adapter.py"
+            st["adapter"] = str(draft_mod._rel(path))
+        write_file(path, src + "\n\n" + _ENF + "\n" + "\n".join(body) + "\n")
+    return out
 
 
 def identity(schema):

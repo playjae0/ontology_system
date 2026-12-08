@@ -429,7 +429,7 @@ def _cmd_generate_package(doc_type, layer, samples, hint, no_fewshot,
             "reader_head": [{"path": str(s), "head": _h,
                              "열_프로파일": [
                                  {**profile.profile(sh), "시트": sh.get("name"),
-                                  "헤더행_제외": False}
+                                  "헤더행_제외": False, "행_사실": preflight.row_facts(sh, reader.OBSERVE_ROWS)}   # B239 ①
                                  for sh in (_raw.get("sheets") or [])]}
                             for s in samples
                             for _raw in [reader.read(str(s))]
