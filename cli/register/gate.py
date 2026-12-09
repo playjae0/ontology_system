@@ -543,6 +543,8 @@ def stamp_system_fields(st, samples):
         # 표류 감지가 조용히 죽는다. 관문의 G26이 그 사실을 말한다(해석 실패도 거기서).
         return _write_stamp(st, path, None, want_ver, a.get("adapter_version"))
     actual = preflight.header_labels(raw, exp["header_row"], exp)
+    for _ln in ledger.stamp_unmappable(st["doc_type"], st, raw, exp):     # 안 읽음 목록도 열문자로 (B241 ①)
+        print(_ln)
     if not actual:
         return _write_stamp(st, path, None, want_ver, a.get("adapter_version"))
     declared = [reader.norm_label(x) for x in (exp.get("header_labels") or [])]
@@ -685,8 +687,7 @@ def machine_gate(doc_type, st, samples, pkg=None, *, fix=True):
             print(_vn)
         orphan = variant_mod.orphans(doc_type, st)                   # 안 읽은 열 — 관문 · 뷰 · status 한 함수 (B220 ①)
         if orphan:
-            print(f"   스키마 대장에 없는 열 {len(orphan)}건 — "
-                  f"{[u['field'] for u in orphan]}")
+            print(f"   스키마 대장에 없는 열 {len(orphan)}건 — {ledger.col_names(orphan)}")
         verdict = ledger.gate_verdict(ok, True, orphan)
         st["harness_out"] = out
         # 판정이 어느 열을 말하면 그 행이 미해결이다 — 대장만 보고 넘어가지 않게.
@@ -704,7 +705,7 @@ def machine_gate(doc_type, st, samples, pkg=None, *, fix=True):
             print(f"     {ln}")
         if orphan and not (auto or ask):
             # 하네스는 통과했는데 대장만 어긋났다 — 재생성 지시가 될 문면이 있다.
-            auto = [f"[FAIL] 원본 헤더의 열 {[u['field'] for u in orphan]}이 스키마의 "
+            auto = [f"[FAIL] 원본 헤더의 열 {ledger.col_names(orphan)}이 스키마의 "
                     f"fields에도 unmappable에도 없다 — 전 열이 둘 중 하나에 있어야 한다"]
         # **관문 자체 결함만 남았으면 묻지 않는다**(B62 ④ · B59 ② `GATE_SELF`) —
         # 재생성으로 못 고치는 것을 두고 「더 돌릴까」를 묻는 것은 비용만 쓰는 질문이다.
@@ -715,11 +716,12 @@ def machine_gate(doc_type, st, samples, pkg=None, *, fix=True):
             return _gate_done(doc_type, "FAIL")
         if "G26" in _codes and variant_mod.ask_header(doc_type, st, samples):   # 사실로 안 갈린 헤더 범위는 사람이 고르고 코드가 쓴다 (B240 ②)
             continue
-        # **같은 실패가 되풀이되면 멈춘다** — 이 함수의 머리말이 이미 말하는 성질이다:
-        # 「같은 항목이 또 실패하면 프롬프트가 그것을 못 고치는 것」. 기본값이 Y가
-        # 되면서(B62 ④) 이 자리가 **유일한 종료 조건**이 됐다 — 없으면 비대화형
-        # 실행이 같은 산출을 무한히 다시 받는다(실측: mock에서 대안본이 없으면
-        # `draft_mod.draft`가 같은 초안을 돌려줘 루프가 끝나지 않았다).
+        _ao = orphan and orphan[0].get("col") and variant_mod.ask_orphans(doc_type, st, samples, orphan)   # 남는 열은 물음 (B241 ③)
+        if _ao == "again":
+            continue
+        if _ao:                                                      # 「아니오」가 있다 — 읽을 필드가 필요하다 · 멈춤 줄은 물음이 냈다
+            return _gate_done(doc_type, "FAIL")
+        # **같은 실패가 되풀이되면 멈춘다**(B62 ④ — 기본값 Y 뒤 유일한 종료 조건 · 없으면 비대화형 실행이 같은 초안을 무한히 다시 받는다)
         if tries >= 1 and _codes == prev_codes:
             print(f"   같은 FAIL이 되풀이된다 ({' · '.join(_codes) or '?'}) — "
                   f"재생성이 이것을 못 고친다. 여기서 끝낸다.")

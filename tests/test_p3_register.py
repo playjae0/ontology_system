@@ -1303,6 +1303,65 @@ show("B240 ⓒ ⓔ 물음 — 4 · 8을 고르면 코드가 _ENF 구획에 heade
 for _x in [*_FX.FIXTURE_ADAPTERS.glob(f"{DT240}*.py"), *_FX.FIXTURE_SCHEMAS.glob(f"{DT240}*.json")]:
     _x.unlink()                                                                  # 픽스처 뿌리에 쓴 초안은 걷는다
 
+# ── B241 안 읽음 목록도 시스템이 열문자로 — 글자 대조 0 · 남는 열은 물음(창작: B240 표본 + G '구분 › 비고' · H '분류 › 메모|비고' · I '담당자')
+print("\n■ B241 안 읽음 목록 — 열문자 확정 · 남는 열은 물음")
+DT241, _d241 = "b241cp", _TMP / "b241"
+_d241.mkdir()
+for _f, _h3 in (("B241", "메모"), ("B241b", "비고")):
+    _wb241 = _ox.load_workbook(_d240 / "B240.xlsx")
+    for _c, _v in {"G2": "구분", "G3": "비고", "H2": "분류", "H3": _h3, "I2": "담당자", **{f"{x}{r}": f"{x}{r}" for x in "GHI" for r in (8, 9, 10)}}.items():
+        _wb241.active[_c] = _v
+    _wb241.active.merge_cells("I2:I4")
+    _wb241.save(_d241 / f"{_f}.xlsx")
+_raw241 = _RD215.read(str(_d241 / "B241.xlsx"))
+_e241 = {**_V213._load(_FX.ADAPTERS / "cp.py", "b241e").ADAPTER["expects"], "header_row": [2, 4], "data_start_row": 8}
+
+
+def _stamp241(names, raw=_raw241):
+    _p = _P.ensure(_TMP / "b241s" / "schema.json")
+    _p.write_text(json.dumps({"unmappable": [{"field": n, "kind": "excluded", "reason": "창작"} for n in names]}, ensure_ascii=False), encoding="utf-8")
+    _st = {"schema": str(_p)}
+    _ln = Rledger.stamp_unmappable("b241x", _st, raw, _e241)
+    return [u.get("col") for u in json.loads(Rdraft._at(_st["schema"]).read_text(encoding="utf-8"))["unmappable"]], _ln
+
+
+for _n, _src in ((DT241, _a240), ("b241am", _a240.replace('"header_row": [2, 7],', '"header_row": [2, 4], "data_start_row": 8,'))):
+    for _r in ("", "_rev1"):
+        _P.ensure(_FX.FIXTURE_ADAPTERS / f"{_n}{_r}.py").write_text(_src.replace(DT240, _n), encoding="utf-8")
+        _P.ensure(_FX.FIXTURE_SCHEMAS / f"{_n}{_r}.json").write_text(json.dumps({**_sc190, "doc_type": _n, "unmappable": [
+            {"field": x, "kind": "excluded", "reason": "창작"} for x in (["비고", "메모", "담당자"] if _n == DT241 else ["비고", "담당자"])]},
+            ensure_ascii=False), encoding="utf-8")
+_g241 = run("generate", DT241, "process", str(_d241 / "B241.xlsx"))                              # 끝 마디 꼴 · 헤더 범위 [2, 7]
+_r241 = run("review", DT241, "--instruct", "헤더는 2~4행 · 데이터는 8행부터")                       # 코드가 범위를 [2, 4]로 고친 뒤
+_u241 = json.loads((REVIEW / DT241 / "schema.json").read_text(encoding="utf-8"))["unmappable"]
+_fm241 = [_stamp241(x) for x in (["G", "H", "I"], ["구분 › 비고", "분류 › 메모", "I 담당자"])]
+_am241 = _stamp241(["비고", "담당자"], _RD215.read(str(_d241 / "B241b.xlsx")))
+_n241 = run("generate", "b241am", "process", str(_d241 / "B241b.xlsx"))                           # 같은 끝 마디가 두 열 · 비대화형
+show("B241 ⓑ 확정 — 안 읽음이 끝 마디 · 열문자 · 합친 이름(· 열문자 먼저) 어느 꼴이어도 시스템이 col을 달고 대장에 없는 열 0 · 기계 관문 PASS · "
+     "헤더 범위를 코드가 [2, 7] → [2, 4]로 고친 뒤에도 같다 · 같은 끝 마디가 두 열이면 FAIL 문면에 후보 둘 · 비대화형은 물음 0 · 목록 + review 줄",
+     [u.get("col") for u in _u241] == ["G", "H", "I"] and all(f[0] == ["G", "H", "I"] and not f[1] for f in _fm241)
+     and all("스키마 대장에 없는 열" not in x.stdout and "기계 관문(하네스): PASS" in x.stdout for x in (_g241, _r241))
+     and _am241[0] == [None, "I"] and "옛 꼴 — 안 읽음 '비고'(열 2개: G, H)" in _am241[1][0]
+     and "[FAIL] 원본 헤더의 열 G '구분 › 비고' · H '분류 › 비고'이" in _n241.stdout and "모두 안 읽음 [Y]" not in _n241.stdout
+     and '▶ python -m cli.register review b241am --instruct "H열은 <필드>로 읽는다"' in _n241.stdout,
+     f"{_u241} · {_fm241} · {_am241} · " + _n241.stdout[-600:])
+_q241 = {}
+for _a in ("n", "Y"):
+    shutil.rmtree(REVIEW / "b241am", ignore_errors=True)
+    _q241[_a] = _pty240("generate", "b241am", "process", str(_d241 / "B241b.xlsx"), "--no-basic", answers=_a + "\n")
+_s241 = json.loads((REVIEW / "b241am" / "state.json").read_text(encoding="utf-8"))
+_v241 = run("review", "b241am", "--instruct", "다시 본다")
+_x241 = [u for u in json.loads((REVIEW / "b241am" / "schema.json").read_text(encoding="utf-8"))["unmappable"] if u["reason"] == "사람(관문 물음)"]
+show("B241 ⓒ 물음(pty) — 남는 열 둘에 Y면 작업 사본 unmappable에 excluded 둘(col G · H) · 사람 지시 1건 · 다음 관문 PASS · review 뒤에도 같다 · "
+     "n이면 멈춤 줄 + review --instruct 줄",
+     "     G '구분 › 비고'   예: G8, G9" in _q241["Y"] and [(u["col"], u["kind"]) for u in _x241] == [("G", "excluded"), ("H", "excluded")]
+     and [i["by"] for i in _s241.get("instructions") or []].count("사람(관문 물음)") == 1 and "기계 관문(하네스): PASS" in _v241.stdout
+     and "기계 관문 PASS — **뷰까지" in _q241["Y"] and "스키마 대장에 없는 열" not in _v241.stdout
+     and "G '구분 › 비고' — 읽을 필드가 필요하다 · 여기서 멈춘다" in _q241["n"] and "같은 FAIL이 되풀이된다" not in _q241["n"],
+     _q241["Y"][-900:] + " ‖ " + _q241["n"][-400:] + " ‖ " + _v241.stdout[-300:])
+for _x in [*_FX.FIXTURE_ADAPTERS.glob("b241*.py"), *_FX.FIXTURE_SCHEMAS.glob("b241*.json")]:
+    _x.unlink()                                                                  # 픽스처 뿌리에 쓴 초안은 걷는다
+
 # ============================================================ B25 골격 확정
 
 done()
