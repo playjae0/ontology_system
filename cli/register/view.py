@@ -94,7 +94,7 @@ def _build_view_anomalies(st, results, harness_ok, harness_out, schema, mod):
                           "where": st["doc_type"]})
     for u in orphan:
         anomalies.append({"kind": "failure",
-                          "message": f"'{u['field']}' 열이 스키마 대장에 없다 — "
+                          "message": f"{' '.join(filter(None, (u.get('col'), repr(u['field']))))} 열이 스키마 대장에 없다 — "
                                      f"생성이 빠뜨렸거나 문서 양식이 바뀌었다",
                           "where": st["doc_type"]})
 

@@ -232,8 +232,9 @@ def orphans(name, st, mod=None):
         schema = json.loads(draft_mod._at(st["schema"]).read_text(encoding="utf-8"))
     except Exception:                              # noqa: BLE001
         return []
-    mine = {str(u.get("field") if isinstance(u, dict) else u) for u in (of(name) or {}).get("unmappable") or []}
-    return [u for u in ledger.unmappable_of(schema, mod)[2] if u["field"] not in mine]
+    if schema.get("unmappable") is not None:                     # 변형의 제외 목록도 대장에 — 같은 열문자 판정 (B241 ②)
+        schema = {**schema, "unmappable": schema["unmappable"] + [u if isinstance(u, dict) else {"field": str(u)} for u in (of(name) or {}).get("unmappable") or []]}
+    return ledger.unmappable_of(schema, mod)[2]
 
 
 _ENF = "# ── 문답에서 정한 값 (B220 ③)"
@@ -270,7 +271,7 @@ def enforce(name, st, samples=()):
     from core.llm import gateway
     path, tp = draft_mod._at(st["adapter"]), REVIEW / name / "told.json"           # 생성 답의 told · mock은 같은 사람 글에서 창작 규칙
     told = (mock_told(_told(st, name)) if gateway.use_mock() else json.loads(tp.read_text(encoding="utf-8")) if tp.exists() else []) + [
-        t for i in st.get("instructions") or [] for t in i.get("told") or []]                       # 사람이 고른 값(B240 ② — 같은 꼴)
+        t for i in st.get("instructions") or [] for t in i.get("told") or [] if t.get("key") != "unmappable"]   # 사람이 고른 값(B240 ② — 안 읽음은 관문 입구가 · B241)
     told = list({(t.get("key"), t.get("value")): t for t in reversed(told)}.values())           # 같은 값이면 앞의 근거 하나
     try:
         exp = _load(path, f"enf_{split(name)[1] or name}").ADAPTER.get("expects") or {}
@@ -302,6 +303,34 @@ def enforce(name, st, samples=()):
             st["adapter"] = str(draft_mod._rel(path))
         write_file(path, src + "\n\n" + _ENF + "\n" + "\n".join(body) + "\n")
     return out
+
+
+def ask_orphans(name, st, samples, orphan):
+    """**남는 열 물음**(B241 ③ — 열문자 확정 뒤에도 대장에 없는 열 · 답은 고른 값 · 말 해석 0) — 안 읽음으로 고른 열은 사람 지시로 기록(`told`
+    꼴 · 적용은 관문 입구 `ledger.stamp_unmappable`) · 전부 고르면 "again" · 「아니오」가 있으면 멈춤 줄과 칠 줄 · "stop" · 비대화형이면 목록과 칠 줄만."""
+    from cli import _screen
+    from cli.register import draft as draft_mod, ledger
+    from core.state import store
+    try:
+        exp = _load(draft_mod._at(st["adapter"]), f"ask_{split(name)[1] or name}").ADAPTER.get("expects") or {}
+        cells, d = (pf.sheet_of(draft_mod.read_sample(samples[0]), exp)[0] or {}).get("cells") or {}, int(exp.get("data_start_row") or 1)
+    except Exception:                              # noqa: BLE001
+        cells, d = {}, 1
+    print(f"   스키마에 없는 열 {len(orphan)} — 안 읽음으로 둘까 (열마다: 열문자 '합친 이름' · 값 예 둘)")
+    for u in orphan:
+        print(f"     {u['col']} {u['field']!r}   예: {', '.join([str(cells[k]) for r in range(d, d + 50) if str(cells.get(k := u['col'] + str(r)) or '').strip()][:2]) or '—'}")
+    a = _screen.interactive() and _screen.answer("   모두 안 읽음 [Y] · 하나씩 [s] · 아니오 [n] > ", "text", eof=None)
+    a = a.strip().lower() if isinstance(a, str) else None                       # 터미널이 아니거나 입력이 끝났으면 고른 것 0
+    pick = orphan if a in ("", "y") else [u for u in orphan if a == "s" and (_screen.answer(
+        f"     {u['col']} {u['field']!r} 안 읽음 [Y/n] > ", "text", eof=None) or "").strip().lower() in ("", "y")]
+    if pick:                                       # 사람 지시 기록 — 고른 값은 `told` 꼴(적용은 관문 입구)
+        st.setdefault("instructions", []).append({"n": st.get("revision", 0), "instruction": f"안 읽음으로 둔다 — {ledger.col_names(pick)}", "at": store._now(),
+                                                  "by": "사람(관문 물음)", "told": [{"key": "unmappable", "quote": f"{u['col']} {u['field']!r}", "value": json.dumps(
+                                                      {**u, "kind": "excluded", "reason": "사람(관문 물음)"}, ensure_ascii=False)} for u in pick]})
+    for u in (x for x in orphan if x not in pick):
+        print((f"   {u['col']} {u['field']!r} — 읽을 필드가 필요하다 · 여기서 멈춘다\n" if a is not None else "")
+              + f"   ▶ python -m cli.register review {name} --instruct \"{u['col']}열은 <필드>로 읽는다\"")
+    return None if a is None else "again" if len(pick) == len(orphan) else "stop"
 
 
 def ask_header(name, st, samples):

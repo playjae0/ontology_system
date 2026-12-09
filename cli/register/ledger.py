@@ -105,8 +105,8 @@ def col_values(cols):
     return out
 
 
-def _unmapped_labels(exp, adapter_mod):
-    """어댑터가 **출력하지 않는** 헤더 라벨 — 차집합 복원.
+def _unmapped_cols(exp, adapter_mod):
+    """어댑터가 **읽지 않는** 헤더 열 — `[(열문자, 이름)]` (B241 ② — 판정은 열문자 · 이름은 화면과 옛 꼴 대조에만).
 
     구판 스키마의 복원 재료이자, 신판에서 `orphan`(대장에 없는 열)을 찾는 재료다.
     `columns`가 가리키는 열은 여기 오지 않는다 — **구조 필드**(`process_ref`·
@@ -116,28 +116,48 @@ def _unmapped_labels(exp, adapter_mod):
     labels, cols = exp.get("header_labels") or [], exp.get("columns") or {}
     if not labels or not cols:
         return []
-    # **위치 가정을 두지 않는다**(문서 6 §6.4-6: "빈 셀은 배열에 넣지 않는다").
-    # `labels`의 i번째가 i+1번째 열이라고 보면 헤더 행에 빈 칸이 하나만 있어도
-    # 그 뒤 전부가 한 칸씩 밀려 **엉뚱한 열이 UNMAPPABLE로 뜬다** — 사람이
-    # 판정해야 할 것이 화면에서 바뀌는 셈이다.
-    #
-    # 대신 **실물 헤더에서 열 문자를 다시 읽는다.** 읽을 수 없으면(표본 경로가
-    # 없거나 포맷 패키지가 없으면) 위치 가정으로 떨어지되 **그 사실을 남긴다** —
-    # 조용히 틀린 답을 내지 않는다.
-    # **리스트를 펼쳐 센다**(B64 ①) — `columns` 값은 열문자·라벨·리스트 셋이고,
-    # 합친 열도 **쓴 열**이다. 펼치지 않으면 집합에 리스트가 들어가 계산이 깨지거나
-    # (대조표 6) 합쳐진 둘째 열이 orphan으로 잘못 뜬다.
+    # **위치 가정을 두지 않는다**(문서 6 §6.4-6: "빈 셀은 배열에 넣지 않는다") — 헤더 행에 빈 칸이 하나만 있어도
+    # 그 뒤 전부가 한 칸씩 밀린다. 대신 **실물 헤더에서 열 문자를 다시 읽는다.** 읽을 수 없으면 위치 가정으로
+    # 떨어지되 **그 사실을 남긴다** · `columns` 리스트는 펼쳐 센다(B64 ①) · 한 이름이 두 열이면 열마다(D-82).
     used = col_values(cols)
     pos = _label_columns(exp, adapter_mod)
     if pos:
-        # 라벨의 열 **전부**가 쓰였을 때만 쓴 것이다 — 둘 중 하나만 쓰면 나머지는
-        # 판정되지 않은 열이고, 그것이 화면에서 사라지면 안 된다(D-82).
-        return [lab for lab, letters in pos.items()
-                if any(x not in used for x in letters)]
+        return [(x, lab) for lab, letters in pos.items() for x in letters if x not in used]
     store.append_defect(
         f"UNMAPPABLE 복원이 위치 가정으로 떨어졌다 — 실물 헤더를 읽지 못했다 "
         f"(doc_type={(getattr(adapter_mod, 'ADAPTER', {}) or {}).get('doc_type')})")
-    return [labels[i] for i in range(len(labels)) if _col(i + 1) not in used]
+    return [(_col(i + 1), labels[i]) for i in range(len(labels)) if _col(i + 1) not in used]
+
+
+def col_names(items):
+    """화면의 열 — `K '구분 › 비고'`(열문자가 없는 옛 꼴은 지금 화면 그대로 이름 목록)."""
+    return " · ".join(f"{u['col']} {u['field']!r}" for u in items) if items and items[0].get("col") else str([u["field"] for u in items])
+
+
+def stamp_unmappable(doc_type, st, raw, exp):
+    """**안 읽음 목록도 시스템이 열문자로 확정한다**(B241 ① — `columns`와 같은 해석 `preflight.resolve_columns` · 관문 입구 · 멱등) — 항목마다
+    `col`을 단다(`field`가 `K …`처럼 열문자로 시작하면 그 열) · 관문 물음에서 사람이 고른 열(사람 지시 `told`)을 더한다 · 변형이면 그 변형의
+    재료에(스키마는 그대로 — B190) · 못 풀면 `col` 없이(옛 꼴 — 글자 대조) 줄을 돌려준다."""
+    from cli.register import variant as variant_mod
+    try:
+        v, p = variant_mod.of(doc_type), draft_mod._at(st["schema"])
+        sc = v or json.loads(p.read_text(encoding="utf-8"))
+    except (KeyError, OSError, ValueError):
+        return []
+    items = [u if isinstance(u, dict) else {"field": str(u)} for u in sc.get("unmappable") or []] + [
+        json.loads(t["value"]) for i in st.get("instructions") or [] for t in i.get("told") or [] if t.get("key") == "unmappable"]
+    got, bad = preflight.resolve_columns(raw, {**exp, "columns": {str(i): x[0] if len(x) > 1 and preflight.COL_LETTERS.match(x[0]) else " ".join(x)
+                                                                  for i, x in enumerate(str(u.get("field") or "").split() for u in items)}})
+    out, nb = {}, {b["field"] for b in bad}
+    for i, u in enumerate(items):
+        u = {**{k: x for k, x in u.items() if k != "col"}, **({} if str(i) in nb else {"col": got[str(i)]})}
+        out.setdefault(u.get("col") or u["field"], u)
+    if items and list(out.values()) != sc.get("unmappable"):          # 변형은 그 재료에 · 아니면 스키마 작업 사본에(원본 초안은 손대지 않는다)
+        p = p if v or REVIEW in p.parents else _dir(doc_type) / "schema.json"
+        st["schema"] = st["schema"] if v else str(draft_mod._rel(p))
+        variant_mod._keep(doc_type, "unmappable", list(out.values())) if v else draft_mod._write_schema(p, json.dumps({**sc, "unmappable": list(out.values())}, ensure_ascii=False))
+    return ["   옛 꼴 — 안 읽음 " + " · ".join(f"{b['value']!r}(" + (f"열 {len(b['candidates'])}개: {', '.join(b['candidates'])}" if b["reason"] == "ambiguous"
+            else "헤더에 없음" if b["reason"] == "not_found" else "헤더 빈 칸") + ")" for b in bad) + "은 열문자로 풀리지 않아 이름 글자로 대조한다"] if bad else []
 
 
 def unmappable_of(schema, adapter_mod):
@@ -162,7 +182,7 @@ def unmappable_of(schema, adapter_mod):
         return [], [{"field": f, "kind": "undecided",
                      "reason": "구판 스키마 — 판정 기록이 없다 "
                                "(generate --resume으로 다시 뽑으면 갈린다)"}
-                    for f in _unmapped_labels(exp, adapter_mod)], []
+                    for f in dict.fromkeys(lab for _c, lab in _unmapped_cols(exp, adapter_mod))], []
     excluded, undecided = [], []
     for u in declared:
         item = dict(u) if isinstance(u, dict) else {"field": str(u), "reason": ""}
@@ -177,10 +197,10 @@ def unmappable_of(schema, adapter_mod):
                 f"(field={item.get('field')!r})")
             item = {**item, "kind": "undecided"}
         undecided.append(item)
-    named = {i.get("field") for i in excluded + undecided}
-    orphan = [{"field": lab, "kind": "orphan",
-               "reason": "스키마 대장에 없다 — 생성이 빠뜨렸거나 문서 양식이 바뀌었다"}
-              for lab in _unmapped_labels(exp, adapter_mod) if lab not in named]
+    named, new = {i.get("col") or i.get("field") for i in excluded + undecided}, any(i.get("col") for i in excluded + undecided)
+    orphan = list({c if new else lab: {"field": lab, **({"col": c} if new else {}), "kind": "orphan",     # 열문자 열쇠 · `col` 없는 옛 꼴은 글자로 (B241 ②)
+                                       "reason": "스키마 대장에 없다 — 생성이 빠뜨렸거나 문서 양식이 바뀌었다"}
+                   for c, lab in _unmapped_cols(exp, adapter_mod) if c not in named and lab not in named}.values())
     return excluded, undecided, orphan
 
 
@@ -316,12 +336,9 @@ def sync_ledger(doc_type, st, samples=None):
                 got.append(f)
     label_of = _labels_by_col(exp, mod, samples or st.get("samples"))
     kind = {}
-    for u in unmappable_of(schema, mod)[0]:
-        kind[u["field"]] = ("decided", "UNMAPPABLE")
-    for u in unmappable_of(schema, mod)[1]:
-        kind[u["field"]] = ("open:undecided", None)
-    for u in unmappable_of(schema, mod)[2]:
-        kind[u["field"]] = ("open:orphan", None)
+    for n, k in enumerate((("decided", "UNMAPPABLE"), ("open:undecided", None), ("open:orphan", None))):
+        for u in unmappable_of(schema, mod)[n]:
+            kind[u.get("col") or u["field"]] = k                    # 열문자 열쇠 (B241 ②)
     # 이전 판단의 열쇠는 **(열 · 필드)**다(B162) — 열만이면 한 열의 두 행이 서로의
     # 판단을 덮는다. 필드 없는 행은 열로 찾는다(코드가 아직 그 열을 쓰지 않는 자리).
     prev_pair, prev_col = {}, {}
@@ -340,7 +357,7 @@ def sync_ledger(doc_type, st, samples=None):
     for col in cols:
         lab = label_of.get(col)
         for fld in fields_of.get(col) or [None]:
-            st_role = kind.get(lab, (None, None))
+            st_role = kind.get(col) or kind.get(lab, (None, None))
             role = (fields.get(fld) or {}).get("role") if fld else st_role[1]
             status = "decided" if fld else (st_role[0] or "open:orphan")
             row = {"col": col, "label": lab, "role": role, "field": fld,
