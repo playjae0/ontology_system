@@ -3,59 +3,59 @@
  "suites": {
   "test_g1_g2": {
    "n": 86,
-   "secs": 6
+   "secs": 4
   },
   "test_places": {
    "n": 32,
-   "secs": 11
+   "secs": 9
   },
   "test_g3": {
    "n": 77,
-   "secs": 2
+   "secs": 1
   },
   "test_query": {
    "n": 101,
-   "secs": 16
+   "secs": 14
   },
   "test_ops": {
    "n": 62,
-   "secs": 6
+   "secs": 4
   },
   "test_intake": {
    "n": 100,
-   "secs": 27
+   "secs": 20
   },
   "test_ingest_view": {
    "n": 80,
-   "secs": 43
+   "secs": 46
   },
   "test_coord": {
    "n": 106,
-   "secs": 18
+   "secs": 15
   },
   "test_catalog": {
    "n": 104,
-   "secs": 35
+   "secs": 29
   },
   "test_safety": {
    "n": 36,
-   "secs": 72
+   "secs": 66
   },
   "test_judge": {
    "n": 111,
-   "secs": 30
+   "secs": 27
   },
   "test_build": {
    "n": 84,
-   "secs": 33
+   "secs": 24
   },
   "test_rebuild": {
    "n": 52,
-   "secs": 28
+   "secs": 27
   },
   "test_g6_rehearsal": {
    "n": 18,
-   "secs": 8
+   "secs": 6
   },
   "test_structure": {
    "n": 120,
@@ -63,15 +63,15 @@
   },
   "test_g6_capture": {
    "n": 12,
-   "secs": 31
+   "secs": 23
   },
   "test_g6_close": {
    "n": 41,
-   "secs": 49
+   "secs": 43
   },
   "test_contract": {
    "n": 70,
-   "secs": 17
+   "secs": 14
   },
   "test_p1_core6": {
    "n": 44,
@@ -91,35 +91,35 @@
   },
   "test_p1_media": {
    "n": 23,
-   "secs": 9
+   "secs": 5
   },
   "test_p2": {
    "n": 69,
-   "secs": 5
+   "secs": 6
   },
   "test_p3_register": {
-   "n": 120,
-   "secs": 43
+   "n": 122,
+   "secs": 37
   },
   "test_p3_prompt": {
    "n": 60,
-   "secs": 2
+   "secs": 1
   },
   "test_p3_gate": {
    "n": 79,
-   "secs": 6
+   "secs": 4
   },
   "test_p3_view": {
    "n": 32,
-   "secs": 6
+   "secs": 5
   },
   "test_p3_recover": {
    "n": 38,
-   "secs": 2
+   "secs": 1
   },
   "test_p3_screen": {
    "n": 52,
-   "secs": 12
+   "secs": 6
   },
   "test_p3_ledger": {
    "n": 46,
@@ -127,11 +127,11 @@
   },
   "test_p3_flow": {
    "n": 69,
-   "secs": 13
+   "secs": 11
   },
   "test_2a_gateway": {
    "n": 78,
-   "secs": 12
+   "secs": 9
   },
   "test_viewer": {
    "n": 62,
@@ -139,11 +139,11 @@
   },
   "verify_roundtrip": {
    "n": 50,
-   "secs": 1
+   "secs": 0
   },
   "test_site": {
    "n": 42,
-   "secs": 29
+   "secs": 22
   }
  },
  "log": [
@@ -1577,6 +1577,14 @@
    "suite": "test_p3_register",
    "from": 116,
    "to": 120,
+   "why": ""
+  },
+  {
+   "at": "2026-12-09",
+   "head": "7b363a9",
+   "suite": "test_p3_register",
+   "from": 120,
+   "to": 122,
    "why": ""
   }
  ]

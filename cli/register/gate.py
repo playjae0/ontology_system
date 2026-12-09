@@ -713,6 +713,8 @@ def machine_gate(doc_type, st, samples, pkg=None, *, fix=True):
             print(f"   남은 FAIL이 관문 자체 결함뿐이다 ({' · '.join(_codes)}) — "
                   f"재생성으로 고칠 수 없어 묻지 않고 끝낸다")
             return _gate_done(doc_type, "FAIL")
+        if "G26" in _codes and variant_mod.ask_header(doc_type, st, samples):   # 사실로 안 갈린 헤더 범위는 사람이 고르고 코드가 쓴다 (B240 ②)
+            continue
         # **같은 실패가 되풀이되면 멈춘다** — 이 함수의 머리말이 이미 말하는 성질이다:
         # 「같은 항목이 또 실패하면 프롬프트가 그것을 못 고치는 것」. 기본값이 Y가
         # 되면서(B62 ④) 이 자리가 **유일한 종료 조건**이 됐다 — 없으면 비대화형
