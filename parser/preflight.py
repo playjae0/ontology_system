@@ -87,16 +87,27 @@ def row_facts(sh, n=None):
 
 
 def header_candidate(raw, exp):
-    """**헤더 범위 후보**(B239 ① — 사실에서 · LLM 0) — `({header_row, data_start_row}, 글)` · `(None, 까닭)`: 데이터 첫 행에서 위로 빈 행을 건너뛴 행 = 끝 · 위로 빈 행 · 제목 의심 전까지 = 시작."""
+    """**헤더 범위 후보**(B239 ① · B240 ① — 사실에서 · LLM 0) — `({header_row, data_start_row}, 글)` · 고를 목록 `({ends, data, start, rows}, 글)` ·
+    `(None, 까닭)`: 데이터 첫 행에서 위로 빈 행을 건너뛴 행 = 끝 · 위로 빈 행 · 제목 의심 전까지 = 시작 · 끝과 데이터 사이에 빈 행이 없으면 어디까지 헤더인지
+    사실로 안 갈린다 — 시작부터 데이터 위까지 중 매핑한 열 전부에 이름이 서고 병합을 가르지 않는 행이 둘 이상이면 고를 목록(행 미리보기와)."""
     (sh, err), sp = sheet_of(raw, exp), span((exp or {}).get("header_row"))
     if err or not sp:
         return None, "후보 없음 — 시트 · 헤더 행을 모른다"
-    f = {x["행"]: x for x in row_facts(sh)}
-    d = next(r for r in range(int(exp.get("data_start_row") or sp[1] + 1), 10 ** 6) if not f.get(r, {}).get("빈 행"))
+    f, d0 = {x["행"]: x for x in row_facts(sh)}, int(exp.get("data_start_row") or sp[1] + 1)
+    d = next(r for r in range(d0, 10 ** 6) if not f.get(r, {}).get("빈 행"))
     e = next((r for r in range(d - 1, 0, -1) if not f.get(r, {}).get("빈 행", True)), 0)
     a = next((r + 1 for r in range(e - 1, 0, -1) if f[r]["빈 행"] or f[r]["제목 의심"]), 1)
     if e < 1 or f.get(e, {}).get("제목 의심"):
         return None, "후보 없음 — 데이터 위에 헤더로 볼 행이 없다"
+    cut = {r for m in ([v for x in str(g).split(":", 1) for v in _idx(x)] for g in sh.get("merged") or [] if ":" in str(g)) for r in range(m[1], m[3])}
+    ends = [r for r in range(a, d) if r not in cut and not header_row_suspect(raw, {**exp, "header_row": [a, r]})] if e == d - 1 else [e]
+    if len(ends) > 1:                                                                  # 사람이 고른다 (B240 ② — 물음은 관문)
+        cells, ds = sh.get("cells") or {}, sorted({d0, d})
+        rows = {r: " · ".join([t for t in (norm_label(cells.get(f"{_col(c)}{r}")) for c in range(1, (sh.get("max_col") or 0) + 1)) if t][:3])[:30]
+                for r in range(a, d)}
+        return ({"ends": ends, "data": ds, "start": a, "rows": rows},
+                f"코드가 가르지 못함 — 헤더 끝 후보 {' · '.join(map(str, ends))}(행 미리보기는 물음에) · 데이터 첫 행 후보 {' · '.join(map(str, ds))}")
+    e = (ends or [e])[0]
     miss = header_row_suspect(raw, {**exp, "header_row": [a, e]})                     # 매핑한 열 전부에 이름이 서나 — 같은 판정
     if miss:
         return None, f"후보 없음 — {', '.join(miss['empty_columns'])}열은 {a}~{e}행에 이름이 없다"

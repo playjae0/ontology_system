@@ -269,7 +269,9 @@ def enforce(name, st, samples=()):
     from cli.register.gate import _FILLED_MARK
     from core.llm import gateway
     path, tp = draft_mod._at(st["adapter"]), REVIEW / name / "told.json"           # 생성 답의 told · mock은 같은 사람 글에서 창작 규칙
-    told = mock_told(_told(st, name)) if gateway.use_mock() else json.loads(tp.read_text(encoding="utf-8")) if tp.exists() else []
+    told = (mock_told(_told(st, name)) if gateway.use_mock() else json.loads(tp.read_text(encoding="utf-8")) if tp.exists() else []) + [
+        t for i in st.get("instructions") or [] for t in i.get("told") or []]                       # 사람이 고른 값(B240 ② — 같은 꼴)
+    told = list({(t.get("key"), t.get("value")): t for t in reversed(told)}.values())           # 같은 값이면 앞의 근거 하나
     try:
         exp = _load(path, f"enf_{split(name)[1] or name}").ADAPTER.get("expects") or {}
         raw = draft_mod.read_sample(samples[0])
@@ -300,6 +302,34 @@ def enforce(name, st, samples=()):
             st["adapter"] = str(draft_mod._rel(path))
         write_file(path, src + "\n\n" + _ENF + "\n" + "\n".join(body) + "\n")
     return out
+
+
+def ask_header(name, st, samples):
+    """**헤더 범위 물음**(B240 ② — 코드 후보가 고를 목록일 때 · 답은 고른 값 · 말 해석 0) — 고르면 사람 지시로 기록(`told` 꼴 그대로 — 적용은
+    `enforce`)하고 True · 비대화형이면 목록과 칠 줄만."""
+    from cli import _screen
+    from cli.register import draft as draft_mod
+    from core.state import store
+    try:
+        exp = _load(draft_mod._at(st["adapter"]), f"ask_{split(name)[1] or name}").ADAPTER.get("expects") or {}
+        c = pf.header_candidate(draft_mod.read_sample(samples[0]), exp)[0] or {}
+    except Exception:                              # noqa: BLE001
+        return False
+    if "ends" not in c:
+        return False
+    print(f"   헤더 범위를 고른다 — 데이터 첫 행 {c['data'][0]} 위의 글자 행")
+    for r, t in c["rows"].items():
+        print(f"     {r}행  {t or '—'}")
+    e = _screen.interactive() and _screen.answer(f"   헤더 끝 행 [{'/'.join(map(str, c['ends']))}] > ", "text", eof=None)
+    d = _screen.answer(f"   데이터 첫 행 [{'/'.join(map(str, c['data']))}] > ", "text", eof=None) if e else None
+    if not (e and d and e.isdigit() and int(e) in c["ends"] and d.isdigit() and int(d) in c["data"]):
+        print(f"   ▶ python -m cli.register review {name} --instruct \"헤더는 {c['start']}~<끝>행 · 데이터는 {c['data'][0]}행부터\"")
+        return False
+    a, e, d = c["start"], int(e), int(d)
+    st.setdefault("instructions", []).append({"n": st.get("revision", 0), "instruction": f"헤더는 {a}~{e}행 · 데이터는 {d}행부터", "at": store._now(),
+                                              "by": "사람(헤더 범위 선택)", "told": [{"key": "header_row", "value": json.dumps([a, e]), "quote": f"헤더는 {a}~{e}행"},
+                                                                                {"key": "data_start_row", "value": str(d), "quote": f"데이터는 {d}행부터"}]})
+    return True
 
 
 def identity(schema):

@@ -876,7 +876,7 @@ _in221 = _ing213(_d190 / "MH221B.xlsx", "--doc-type", DT190)
 _g221 = _buf221g.getvalue()
 show("B221 ⓒ 확정 매칭 → 생성 초안에 코드가 씀(process_ref B · 측정방법 F) → 관문 PASS → confirm → 같은 양식 다른 문서 인입 PASS",
      "columns.process_ref 'B' — 근거 'process_ref는 B열' · 사실 ✔ → 적용('공정명' → 'B')" in _g221   # 고침(B239 ② — 되보임 줄)
-     and "columns.측정방법 'F' — 근거 '측정방법는 F열' · 사실 ✔ → 적용('관리항목 › 측정방법' → 'F')" in _g221
+     and re.search(r"columns.측정방법 'F' — 근거 '측정방법[은는] F열' · 사실 ✔ → 적용\('관리항목 › 측정방법' → 'F'\)", _g221)   # 고침(B240 — 같은 값이면 앞의 근거)
      and _cf221.returncode == 0 and "[성공]" in _in221.stdout,
      " / ".join(ln.strip() for ln in _g221.splitlines() if "이렇게 읽었다" in ln or "기계 관문(하네스)" in ln) + f" · confirm {_cf221.returncode} "
      + (_cf221.stdout + _cf221.stderr)[-300:] + f" · 인입 {_in221.stdout[-300:]}")
@@ -1232,6 +1232,76 @@ for _x in [*_FX.FIXTURE_ADAPTERS.glob(f"{DT239}*.py"), *_FX.FIXTURE_SCHEMAS.glob
 show("B239 ⓕ 지운 것 — 사람 글을 꼴로 읽던 `_HR` · `_COL` · `_hr_of` 0(소스 대조)",
      not re.search(r"\b_HR\b|\b_COL\b|_hr_of", (ROOT / "cli" / "register" / "variant.py").read_text(encoding="utf-8")
                    + (ROOT / "cli" / "interview.py").read_text(encoding="utf-8")), "")
+
+
+# ── B240 헤더와 데이터 사이의 안내 행 — 사실로 안 갈리면 고를 목록 · 사람이 고르고 코드가 쓴다(창작: 1행 제목 · 헤더 2~4행(병합 · 칸 높이 다름) · 5~7행 안내 · 8행부터 데이터)
+print("\n■ B240 헤더 범위 — 사실로 안 갈리면 목록 · 물음 · 고른 값은 코드가")
+DT240, _d240 = "b240cp", _TMP / "b240"
+_d240.mkdir()
+_wb240 = _ox.Workbook()
+(_ws240 := _wb240.active).title = "관리계획서"
+for _c, _v in {"A1": "창작 관리계획서 B240", "A3": "공정명", "B2": "설비", "B3": "설비명", "C2": "현재 관리", "C3": "예방", "D3": "검출", "E2": "규격",
+               "F2": "대응", "F3": "계획", "A5": "(안내) 공정명을 적는다", "C6": "(단위) ㎛", "B7": "(예시) 노칭 프레스"}.items():
+    _ws240[_c] = _v
+for _m in ("A1:F1", "A3:A4", "C2:D2", "E2:E4"):
+    _ws240.merge_cells(_m)
+for _i, _r in enumerate([["노칭", "노칭 프레스", "버 높이", "현미경", "30㎛", "연마"], ["스태킹", "스태커", "정렬도", "비전", "±0.2", "보정"],
+                         ["노칭", "금형", "마모", "육안", "—", "교체"]], 8):
+    [_ws240.cell(_i, _j, _v) for _j, _v in enumerate(_r, 1)]
+_wb240.save(_d240 / "B240.xlsx")
+_a240 = (re.sub(r'"columns": \{.*?\n        \},', '"columns": {"process_ref": "A", "설비": "B", "관리항목": "C", "측정방법": "D", "규격": "E", '
+                '"대응계획": "F"},', (_FX.ADAPTERS / "cp.py").read_text(encoding="utf-8"), flags=re.S).replace('"doc_type": "cp"', f'"doc_type": {DT240!r}')
+         .replace('"header_row": 3,', '"header_row": [2, 7],').replace('"data_start_row": 4,', '"fill_down": {"fields": ["process_ref"], "scope": []},')
+         .replace('marks={exp["ditto_mark"]})', 'marks={exp["ditto_mark"]}, blank=exp["fill_down"]["fields"], scope=exp["fill_down"]["scope"])'))
+_lab240 = '"columns": {"process_ref": "공정명", "설비": "설비 › 설비명", "관리항목": "현재 관리 › 예방", "측정방법": "현재 관리 › 검출", "규격": "규격", "대응계획": "대응 › 계획"},'
+for _n, _src in (("", re.sub(r'"columns": \{.*?\},', _lab240, _a240, count=1, flags=re.S)), ("_rev1", _a240.replace('"header_row": [2, 7],', '"header_row": 7,')),
+                 ("_rev2", _a240)):
+    _P.ensure(_FX.FIXTURE_ADAPTERS / f"{DT240}{_n}.py").write_text(_src, encoding="utf-8")
+    _P.ensure(_FX.FIXTURE_SCHEMAS / f"{DT240}{_n}.json").write_text(json.dumps({**_sc190, "doc_type": DT240}, ensure_ascii=False), encoding="utf-8")
+_g240 = run("generate", DT240, "process", str(_d240 / "B240.xlsx"))
+_raw240 = _RD215.read(str(_d240 / "B240.xlsx"))
+_c240 = _PF215.header_candidate(_raw240, _V213._load(_FX.FIXTURE_ADAPTERS / f"{DT240}_rev1.py", "b240c").ADAPTER["expects"])
+show("B240 ⓑ ⓓ 후보 — 헤더와 데이터 사이에 글이 있는 행이면 고를 목록(헤더 끝 4 · 5 · 6 · 7 · 데이터 첫 행 8 · 행 미리보기) · G26 문면에 틀린 범위 0 "
+     "(빈 행 사이인 B239 표본은 후보 하나 — B239 ⓑ 그대로) · 비대화형은 물음 0 · 같은 목록 + review --instruct 다음 줄",
+     _c240[0]["ends"] == [4, 5, 6, 7] and _c240[0]["data"] == [8] and _c240[0]["rows"][5].startswith("(안내)")
+     and "코드가 가르지 못함 — 헤더 끝 후보 4 · 5 · 6 · 7(행 미리보기는 물음에) · 데이터 첫 행 후보 8" in _g240.stdout
+     and "코드가 본 후보: header_row [2, 7]" not in _g240.stdout and "헤더 범위를 고른다 — 데이터 첫 행 8 위의 글자 행" in _g240.stdout
+     and "헤더 끝 행 [" not in _g240.stdout and f'▶ python -m cli.register review {DT240} --instruct "헤더는 2~<끝>행 · 데이터는 8행부터"' in _g240.stdout, str(_c240))
+
+
+def _pty240(*argv, answers=""):
+    import pty
+    pid, fd = pty.fork()
+    if pid == 0:                                                                 # pragma: no cover
+        _os.chdir(str(ROOT))
+        _os.execv(sys.executable, [sys.executable, str(ROOT / "run.py"), "register", *argv, "--allow-mock"])
+    _os.write(fd, answers.encode())
+    out = b""
+    with contextlib.suppress(OSError):                                           # 물음은 터미널에서만 선다 — 답을 미리 써 넣는다
+        while (_b := _os.read(fd, 4096)):
+            out += _b
+    _os.waitpid(pid, 0)
+    return _SC220.strip_ansi(out.decode("utf-8", "replace"))
+
+
+shutil.rmtree(REVIEW / DT240, ignore_errors=True)
+_p240 = _pty240("generate", DT240, "process", str(_d240 / "B240.xlsx"), "--no-basic", answers="4\n8\n")
+_s240 = json.loads((REVIEW / DT240 / "state.json").read_text(encoding="utf-8"))
+_ad240 = (REVIEW / DT240 / "adapter.py").read_text(encoding="utf-8")
+_rec240 = _V213._load(REVIEW / DT240 / "adapter.py", "b240w").extract(_raw240)
+_rv240 = run("review", DT240, "--instruct", "다시 본다")
+show("B240 ⓒ ⓔ 물음 — 4 · 8을 고르면 코드가 _ENF 구획에 header_row [2, 4] · data_start_row 8 · 되보임 · 다음 관문 G26 · G52 PASS(데이터 첫 행을 선언한 "
+     "[2, 4] 판 그대로 PASS) · 5~7행은 어디서도 읽히지 않음(첫 레코드 R8 · 헤더 이름에 안내 글 0) · 사람 지시 기록 1건 · 재생성 뒤에도 같은 값",
+     "헤더 끝 행 [4/5/6/7] >" in _p240 and "     5행  (안내) 공정명을 적는다" in _p240
+     and "사람 지시를 이렇게 읽었다: header_row [2, 4] — 근거 '헤더는 2~4행' · 사실 ✔ → 적용([2, 7] → [2, 4])" in _p240
+     and "ADAPTER[\"expects\"]['header_row'] = [2, 4]\nADAPTER[\"expects\"]['data_start_row'] = 8" in _ad240
+     and all(f"[PASS] {g}" in _s240.get("harness_out", "") for g in ("G26", "G52")) and str(_rec240[0]["source_locator"]).endswith("R8")
+     and not re.search(r"\(안내\)|\(단위\)|\(예시\)", _ad240.split("header_labels")[-1])
+     and [i["by"] for i in _s240.get("instructions") or []].count("사람(헤더 범위 선택)") == 1
+     and "header_row [2, 4] — 근거 '헤더는 2~4행' · 사실 ✔" in _rv240.stdout and "기계 관문(하네스): PASS" in _rv240.stdout,
+     _p240[-1200:] + " ‖ " + _rv240.stdout[-400:])
+for _x in [*_FX.FIXTURE_ADAPTERS.glob(f"{DT240}*.py"), *_FX.FIXTURE_SCHEMAS.glob(f"{DT240}*.json")]:
+    _x.unlink()                                                                  # 픽스처 뿌리에 쓴 초안은 걷는다
 
 # ============================================================ B25 골격 확정
 
