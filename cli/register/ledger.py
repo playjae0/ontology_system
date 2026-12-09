@@ -13,7 +13,6 @@ from parser import pipeline, preflight, profile, reader, tagger
 from parser.normalizer import _col
 from pathlib import Path
 import json
-import re
 from cli.register import draft as draft_mod
 from cli.register import REVIEW, _load, write_file
 
@@ -136,7 +135,7 @@ def col_names(items):
 
 def stamp_unmappable(doc_type, st, raw, exp):
     """**안 읽음 목록도 시스템이 열문자로 확정한다**(B241 ① — `columns`와 같은 해석 `preflight.resolve_columns` · 관문 입구 · 멱등) — 항목마다
-    `col`을 단다(`field`가 `K …`처럼 열문자로 시작하면 그 열) · 관문 물음에서 사람이 고른 열(사람 지시 `told`)을 더한다 · 변형이면 그 변형의
+    `col`을 단다(`field`가 `K 구분 › 비고`처럼 열문자 + 그 열 이름이면 그 열) · 관문 물음에서 사람이 고른 열(사람 지시 `told`)을 더한다 · 변형이면 그 변형의
     재료에(스키마는 그대로 — B190) · 못 풀면 `col` 없이(옛 꼴 — 글자 대조) 줄을 돌려준다."""
     from cli.register import variant as variant_mod
     try:
@@ -146,8 +145,9 @@ def stamp_unmappable(doc_type, st, raw, exp):
         return []
     items = [u if isinstance(u, dict) else {"field": str(u)} for u in sc.get("unmappable") or []] + [
         json.loads(t["value"]) for i in st.get("instructions") or [] for t in i.get("told") or [] if t.get("key") == "unmappable"]
-    got, bad = preflight.resolve_columns(raw, {**exp, "columns": {str(i): x[0] if len(x) > 1 and preflight.COL_LETTERS.match(x[0]) else " ".join(x)
-                                                                  for i, x in enumerate(str(u.get("field") or "").split() for u in items)}})
+    nm = {c: lab for lab, cs in preflight.label_columns(raw, exp).items() for c in cs}       # 첫 낱말은 그 열 이름이 나머지 글일 때만 열문자 (B242 ③)
+    got, bad = preflight.resolve_columns(raw, {**exp, "columns": {str(i): x[0] if len(x) > 1 and nm.get(x[0]) == preflight.norm_label(" ".join(x[1:]))
+                                                                  else " ".join(x) for i, x in enumerate(str(u.get("field") or "").split() for u in items)}})
     out, nb = {}, {b["field"] for b in bad}
     for i, u in enumerate(items):
         u = {**{k: x for k, x in u.items() if k != "col"}, **({} if str(i) in nb else {"col": got[str(i)]})}
@@ -254,26 +254,6 @@ def _save_ledger(doc_type, rows):
     return rows
 
 
-def _col_named(text, row):
-    """이 문면이 **이 열을 이름으로 부르는가** — 열문자·라벨·필드 중 하나로.
-
-    **못 정하면 건드리지 않는다**가 규칙이라 매칭은 좁게 잡는다: 열문자는 따옴표
-    안이거나 `D열`이거나 낱말 경계에 선 것만 센다. 한 글자 열문자가 아무 문장에나
-    걸리면 **엉뚱한 행이 미해결로 뒤집힌다.**
-    """
-    text = text or ""
-    for key in (row.get("label"), row.get("field")):
-        if key and key in text:
-            return True
-    col = row.get("col") or ""
-    if not col:
-        return False
-    if f"'{col}'" in text or f'"{col}"' in text or f"{col}열" in text:
-        return True
-    return re.search(rf"(?<![A-Za-z0-9]){re.escape(col)}(?![A-Za-z0-9가-힣])",
-                     text) is not None
-
-
 def _labels_by_col(exp, mod, samples):
     """열문자 → 헤더 라벨. **표본에서 읽는다** — 어댑터의 `SAMPLE`은 있을 수도 없다.
 
@@ -376,72 +356,26 @@ def sync_ledger(doc_type, st, samples=None):
 
 
 def mark_ledger_fails(doc_type, fails):
-    """관문 FAIL이 **이름을 부른 열**에 미해결 태그를 단다 — `open:G26`.
-
-    판정이 그 열을 말하는데 대장이 `decided`로 남아 있으면, 대장을 보고 넘어간
-    사람이 막힌 자리를 못 본다.
-    """
+    """관문 FAIL이 **관련 열로 낸 값**(하네스의 열 줄 `↳ {"열": […], "필드": […]}` — 문면 해석 0 · B242 ②)의 행에 미해결 태그 — `open:G26`."""
     rows = read_ledger(doc_type)
-    if not rows:
-        return rows
-    for r in rows:
-        for code, _label, detail in fails or []:
-            if _col_named(detail, r):
-                r["status"] = f"open:{code}"
-                break
-    return _save_ledger(doc_type, rows)
+    for code, _label, detail in fails or []:
+        for ln in str(detail).splitlines():
+            got = json.loads(ln.split("↳ ", 1)[1]) if "↳ {" in ln else {}
+            for r in rows:
+                if r.get("col") in (got.get("열") or []) or r.get("field") in (got.get("필드") or []):
+                    r["status"] = f"open:{code}"
+    return _save_ledger(doc_type, rows) if rows else rows
 
 
-def apply_to_ledger(doc_type, text, by):
-    """문답의 확정 사항·사람 지시를 대장에 반영한다 — **매칭은 결정적이다**.
-
-    `apply_instruction_to_decisions`(B60 ②)와 같은 규칙이다: 문면이 어느 열을
-    이름으로 부르면 그 행을, 아니면 아무 행도 건드리지 않는다. **추측으로 행을
-    고치지 않는다** — 어느 열인지 못 정한 지시는 이력(`instructions`)에만 남는다.
-
-    role 이름이 문면에 **정확히 하나** 있으면 그 행의 role로 삼는다. 둘 이상이면
-    무엇을 고르는지가 판단이라 손대지 않는다.
-
-    **한 열에 행이 둘 이상이면 필드 이름을 부른 행만**이다(B162) — 열문자 · 라벨은
-    그 열의 행 전부가 같아서 어느 필드인지 못 정한다.
-    """
+def set_role(doc_type, at, role, by):
+    """`told` `role.<열문자|필드>`의 적용(B242 ① — 관문 입구) — 그 행 하나(한 열에 필드가 둘이면 필드로만 · B162)의 role · 고친 행 수(못 정하면 0)."""
     rows = read_ledger(doc_type)
-    if not rows or not (text or "").strip():
+    hit = [r for r in rows if r.get("field") == at] or [r for r in rows if r.get("col") == at]
+    if len(hit) != 1 or role not in draft_mod._ROLES:
         return 0
-    named = [r for r in draft_mod._ROLES if re.search(rf"(?<![A-Za-z]){r}(?![A-Za-z])", text)]
-    per_col = {}
-    for r in rows:
-        per_col.setdefault(r.get("col"), []).append(r.get("field") or "")
-    hit = 0
-    for r in rows:
-        if not _col_named(text, r):
-            continue
-        mates, fld = per_col[r.get("col")], r.get("field") or ""
-        if len(mates) > 1:
-            # 같은 열의 더 긴 필드 이름이 이 이름을 품으면 그 자리를 빼고 본다(「규격」 · 「규격 설명」)
-            rest = text
-            for m in mates:
-                if fld and m != fld and fld in m:
-                    rest = rest.replace(m, "")
-            if not (fld and fld in rest):
-                continue
-        if len(named) == 1:
-            r["role"] = named[0]
-        r["by"], r["status"], hit = by, "decided", hit + 1
-    if hit:
-        _save_ledger(doc_type, rows)
-    return hit
-
-
-def apply_decisions_to_ledger(doc_type, decisions):
-    """문답의 `decisions[]` — 항목마다 그 문면이 부른 열에 반영한다."""
-    hit = 0
-    for d in decisions or []:
-        rd = d.get("round")
-        hit += apply_to_ledger(
-            doc_type, " ".join(str(d.get(k) or "") for k in ("topic", "decision")),
-            f"interview r{rd}" if rd is not None else "interview")
-    return hit
+    hit[0].update(role=role, by=by, status="decided")
+    _save_ledger(doc_type, rows)
+    return 1
 
 
 def ledger_block(doc_type, rows=None):

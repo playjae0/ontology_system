@@ -398,17 +398,11 @@ def _cmd_review_instruct(doc_type, st, instruct):
     st.setdefault("instructions", []).append(
         {"n": st["revision"], "instruction": instruct, "at": store._now(),
          "by": "사람(검수 지시)"})
-    # **지시는 확정 사항을 갱신한다**(B60 ②) — draft가 패키지를 읽기 **전에**.
-    # 지시와 결정이 따로 살면 이 재생성이 옛 결정을 다시 쓴다.
+    # **지시는 확정 사항의 새 항목이다**(B60 ② — draft가 패키지를 읽기 전에) · 어느 결정 · 열을 갈았나는 관문 입구가 `told`로 (B242 ①)
     _hit = ivlog.apply_instruction_to_decisions(doc_type, instruct, st["revision"])
     if _hit is not None:
         print(f"   확정 사항 갱신 — {'항목 ' + str(_hit) + '건 교체' if _hit else '새 항목 추가'}"
               f" (사람 지시 rev {st['revision']})")
-    # **지시가 열을 이름으로 부르면 대장도 갱신한다**(B67 ②) — 못 부르면
-    # 건드리지 않고 이력에만 남는다(추측으로 행을 고치지 않는다).
-    _lh = ledger.apply_to_ledger(doc_type, instruct, f"instruct rev {st['revision']}")
-    if _lh:
-        print(f"   열 판정 대장 갱신 — {_lh}열 (instruct rev {st['revision']})")
     ad, sc = draft_mod.draft(doc_type, st["revision"], instruction=instruct,
                    history=st.get("instructions"))
     if ad is None:

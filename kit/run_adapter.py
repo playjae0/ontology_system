@@ -245,7 +245,8 @@ def preflight(mod, raw, label):
         else:
             det = (f"{it['field']}: {it['value']}열 {hr_}행이 비었다 — "
                    f"header_row 의심 · {preflight_mod.header_candidate(raw, exp)[1]}")      # 고칠 범위는 코드가 사실에서 (B239 ①)
-        show(G26, False, det + _profile_line(exp, it))
+        show(G26, False, det + _profile_line(exp, it) + "\n              ↳ " + json.dumps(       # 관련 열 · 필드 — 정해진 꼴 한 줄(대장이 값으로 읽는다 · B242 ②)
+            {"열": it.get("candidates") or ([it["value"]] if it["reason"] == "empty" else []), "필드": [it["field"]]}, ensure_ascii=False))
     if not bad:
         show(G26, not suspect, (suspect or {}).get("reason", "") + (f" · {preflight_mod.header_candidate(raw, exp)[1]}" if suspect else ""))
     actual = preflight_mod.header_labels(raw, hr, exp)
