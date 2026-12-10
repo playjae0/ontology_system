@@ -19,6 +19,7 @@ from core import paths
 from core.state import registry, store
 from cli.register import REVIEW, _load, write_file
 from parser import preflight as pf
+from parser.normalizer import _col
 
 
 def work(doc_type, name):
@@ -96,7 +97,6 @@ def prepare(doc_type, layer, samples, name=None):
 
 def pairs(adapter_path):
     """어댑터 하나의 `(원본 헤더 차례, {헤더: 필드})` — `expects.header_labels`(A열부터) × `columns`({필드: 열문자}) · 셀 수 없으면 None."""
-    from parser.normalizer import _col
     from parser.reader import norm_label
     try:
         exp = _load(Path(adapter_path), f"pairs_{Path(adapter_path).stem}").ADAPTER.get("expects") or {}
@@ -159,7 +159,8 @@ def match(name, adapter_path, st=None):
     gone = {H[h]: h for h in H if h not in labels and H[h] and H[h] not in kept}
     rest = [h for h in labels if h not in H and h not in C]
     ren = [(h, gone[D[h]]) for h in rest if D.get(h) in gone]
-    told = _told(st, name)
+    keys, hs = {t["key"] for t in told_of(name, st, adapter_path) if t["ok"]} if st else set(), (pairs(adapter_path) or ([], {}))[0]
+    said = lambda h: any(f"{p}.{x}" in keys for p in ("unlock", "columns") for x in (D.get(h), H.get(h), _col(hs.index(h) + 1) if h in hs else 0) if x)  # noqa: E731
     # 옮김(B220 ②) — 물려받은 헤더를 초안이 읽지 않고 그 필드를 다른 헤더가 읽는다
     moved = [(h, H[h], next(a for a in labels if a != h and D.get(a) == H[h])) for h in labels
              if h in H and H[h] and not D.get(h) and H[h] in set(D.values())]
@@ -167,7 +168,7 @@ def match(name, adapter_path, st=None):
     return {"from": inh.get("from") or [], "same": [h for h in labels if h in H], "renamed": ren, "moved": moved,
             "new": [h for h in rest if h not in dict(ren) and h not in to], "gone": [h for f, h in gone.items() if f not in {D[a] for a, _ in ren}],
             "conflict": [h for h in labels if h in C], "H": H, "C": C, "D": D, "at": inh.get("at") or {},
-            "told": {h for h in labels if h in told} | {h for h, f, a in moved if f in told or a in told}}
+            "told": {h for h in labels if said(h)} | {h for h, f, a in moved if said(h) or said(a)}}       # 사람이 부른 헤더 — told 키로 (B242 ①)
 
 
 def table(name, m):
@@ -240,8 +241,9 @@ def orphans(name, st, mod=None):
 _ENF = "# ── 문답에서 정한 값 (B220 ③)"
 
 
-def mock_told(text, keys=("header_row", "data_start_row", "columns")):
-    """**mock LLM의 `told`**(창작 규칙 — 실제 LLM 대역 · 운영 판정은 이 꼴을 모른다) — 조각마다 데이터 · 헤더 행 번호 · `<필드>는 <열>` · `quote` = 그 조각."""
+def mock_told(text, keys=("header_row", "data_start_row", "columns", "role", "decision", "unlock"), heads=(), decisions=()):
+    """**mock LLM의 `told`**(창작 규칙 — 실제 LLM 대역 · 운영 판정은 이 꼴을 모른다) — 조각마다 데이터 · 헤더 행 번호 · `<필드>는 <열>` · 부른 헤더(이름 ·
+    끝 마디 · `<열>열` — `heads` (열문자, 이름)) → `unlock` · 그 열 + role 이름 하나 → `role` · 결정 주제가 든 조각 → `decision.<차례>` · `quote` = 그 조각."""
     out = []
     for q in (x.strip() for x in re.split(r"[·;\n]|\.\s|교정:|→", text or "") if x.strip()):
         n, d = re.findall(r"(\d+)\s*(?=[~행])", q), re.search(r"데이터\D*(\d+)", q)
@@ -249,7 +251,29 @@ def mock_told(text, keys=("header_row", "data_start_row", "columns")):
             [int(x) for x in n[:2]] if len(n) > 1 else int(n[0]))}] if n and re.search("헤더|머리글|header_row", q) else [])
         out += [{"key": f"columns.{m[1]}", "value": json.dumps(m[2] or m[3], ensure_ascii=False), "quote": m[0]}
                 for m in re.finditer(r"([A-Za-z_가-힣]+)\s*[은는]\s*(?:'([^']+)'|([A-Z]{1,2})\s*열)", q)]
+        own = "지시 (rev" in q or any(q in " ".join(str(x.get(k) or "") for k in ("topic", "decision", "reason")) for x in decisions
+                                       if not str(x.get("topic")).startswith("지시 (rev"))     # 결정 글 자신은 지시가 아니다
+        cs = list(dict.fromkeys([c for c, h in heads if h and (h in q or h.split(" › ")[-1] in q)] + re.findall(r"\b([A-Z]{1,2})\s*열", q)))
+        rl = [r for r in ("anchor", "entity", "attribute", "content", "meta") if r in q] or (["content"] if "내용" in q else [])
+        out += [{"key": f"role.{c}", "value": json.dumps(rl[0]), "quote": q} for c in cs if len(rl) == 1 and not own]
+        out += [{"key": f"unlock.{c}", "value": json.dumps(c), "quote": q} for c, h in heads if h and re.search(f"['「]({re.escape(h)}|{re.escape(h.split(' › ')[-1])})['」]", q)]
+        out += [{"key": f"decision.{i}", "value": json.dumps(q, ensure_ascii=False), "quote": q} for i, x in enumerate(decisions, 1)
+                if not own and not str(x.get("topic")).startswith("지시 (rev") and (str(x.get("topic")) in q or "헤더" in str(x.get("topic")) and re.search("헤더|머리글", q))]
     return [t for t in out if t["key"].split(".")[0] in keys]
+
+
+def told_of(name, st, adapter=None):
+    """**사람 지시의 `told`**(B239 ② · B242 ① — 한 길) — 생성 답(실호출 `told.json` · mock은 같은 사람 글에서 창작 규칙) + 사람이 고른 값(B240 ·
+    안 읽음은 관문 입구가 — B241) · 같은 (키, 값)이면 앞의 근거 하나 · `ok` = 근거 조각이 사람 글 안에."""
+    from cli.register import interview as ivlog, ledger
+    from core.llm import gateway
+    text, tp, fold = _told(st, name), REVIEW / str(name) / "told.json", (lambda t: " ".join(str(t or "").split()))
+    hs = (pairs(adapter) or ([], {}))[0] if adapter else []                     # mock의 헤더 — 대장(표본에서 읽은 열)이 있으면 그것
+    told = (mock_told(text, heads=[(r["col"], r.get("label")) for r in ledger.read_ledger(name)] if name and ledger.read_ledger(name) else
+                      [(_col(i), h) for i, h in enumerate(hs, 1)], decisions=ivlog.live(name) if name else []) if gateway.use_mock()
+            else json.loads(tp.read_text(encoding="utf-8")) if tp.exists() else []) + [
+        t for i in st.get("instructions") or [] for t in i.get("told") or [] if t.get("key") != "unmappable"]
+    return [{**t, "ok": bool(t.get("quote")) and fold(t["quote"]) in fold(text)} for t in {(t.get("key"), t.get("value")): t for t in reversed(told)}.values()]
 
 
 def _fact(raw, e, k, v):
@@ -265,32 +289,38 @@ def _fact(raw, e, k, v):
 
 
 def enforce(name, st, samples=()):
-    """**사람 지시의 적용**(B220 ③ · B239 ② — 정규식 0) — 생성 답의 `told`를 근거(`quote`가 사람 글에 그대로) · 사실(`_fact`)로 대조해 쓴다 · 되보임 줄."""
-    from cli.register import draft as draft_mod
+    """**사람 지시의 적용 — 한 자리**(B220 ③ · B239 ② · B242 ① — 관문 입구 · 정규식 0) — `told`를 근거 · 사실로 대조해 쓴다 · 되보임 줄: 헤더 · 데이터
+    행 · 열 → 어댑터 구획 · `role.<열문자|필드>` → 대장 행 · `decision.<차례>` → 확정 사항(먼저 — 갈린 결정 글이 남은 지시를 다시 내지 않게) ·
+    `unlock.<열문자|필드>` → 잠금에서 뺀다(`match`가 같은 키를 읽는다)."""
+    from cli.register import draft as draft_mod, interview as ivlog, ledger
     from cli.register.gate import _FILLED_MARK
-    from core.llm import gateway
-    path, tp = draft_mod._at(st["adapter"]), REVIEW / name / "told.json"           # 생성 답의 told · mock은 같은 사람 글에서 창작 규칙
-    told = (mock_told(_told(st, name)) if gateway.use_mock() else json.loads(tp.read_text(encoding="utf-8")) if tp.exists() else []) + [
-        t for i in st.get("instructions") or [] for t in i.get("told") or [] if t.get("key") != "unmappable"]   # 사람이 고른 값(B240 ② — 안 읽음은 관문 입구가 · B241)
-    told = list({(t.get("key"), t.get("value")): t for t in reversed(told)}.values())           # 같은 값이면 앞의 근거 하나
+    path = draft_mod._at(st["adapter"])
     try:
         exp = _load(path, f"enf_{split(name)[1] or name}").ADAPTER.get("expects") or {}
         raw = draft_mod.read_sample(samples[0])
     except Exception:                              # noqa: BLE001
         return []
-    fold, out, want = (lambda t: " ".join(str(t or "").split())), [], {}
-    for t in sorted(told, key=lambda t: {"header_row": 0, "data_start_row": 1}.get(t.get("key"), 2)):
-        k, q = str(t.get("key") or ""), str(t.get("quote") or "")
-        try:
-            v = json.loads(t.get("value"))
-        except (TypeError, ValueError):
-            v = t.get("value")
-        why = "근거가 사람 말에 없다" if not q or fold(q) not in fold(_told(st, name)) else _fact(raw, {**exp, **want}, k, v)
-        old = (exp.get("columns") or {}).get(k[8:]) if k.startswith("columns.") else exp.get(k)
-        want.update({} if why else {k: v})                   # 통과한 사람 지시는 매번 전부 구획에 (다시 써도 같다)
-        out.append(f"   사람 지시를 이렇게 읽었다: {k} {v!r} — 근거 {q!r} · " + (
-            f"{why} → 적용 0" if why and why.startswith("근거") else f"사실 ✗ {why}" + (f" · {pf.header_candidate(raw, exp)[1]}" if "." not in k else "")
-            + " → 적용 0" if why else "사실 ✔ → " + (f"적용({old!r} → {v!r})" if old != v else "그대로")))
+    out, want, rev = [], {}, st.get("revision", 0)
+    heads = set(exp.get("columns") or {}) | {r["col"] for r in ledger.read_ledger(name)}
+    for first in (True, False):
+        for t in sorted((t for t in told_of(name, st) if t["key"].startswith("decision.") == first),
+                        key=lambda t: {"header_row": 0, "data_start_row": 1}.get(t.get("key"), 2)):
+            k, q, (fam, _d, at) = str(t.get("key") or ""), str(t.get("quote") or ""), str(t.get("key") or "").partition(".")
+            try:
+                v = json.loads(t.get("value"))
+            except (TypeError, ValueError):
+                v = t.get("value")
+            old = next((r.get("role") for r in ledger.read_ledger(name) if at in (r.get("col"), r.get("field"))), None) if fam == "role" else (
+                (ivlog.live(name)[int(at) - 1:int(at)] or [{}])[0].get("decision") if fam == "decision" and at.isdigit() and int(at) > 0 else
+                (exp.get("columns") or {}).get(at) if fam == "columns" else exp.get(k))
+            why = "근거가 사람 말에 없다" if not t["ok"] else (
+                None if ledger.set_role(name, at, v, f"instruct rev {rev}") else "그 열(필드)이 대장에 하나로 서지 않거나 role이 닫힌 목록 밖이다") if fam == "role" else (
+                None if ivlog.set_decision(name, at, v, q, rev) else "그 차례의 확정 사항이 없다") if fam == "decision" else (
+                None if at in heads else "그 열(필드)이 초안에 없다") if fam == "unlock" else _fact(raw, {**exp, **want}, k, v)
+            want.update({} if why or fam not in ("header_row", "data_start_row", "columns") else {k: v})   # 어댑터 구획 — 통과한 것은 매번 전부
+            out.append(f"   사람 지시를 이렇게 읽었다: {k} {v!r} — 근거 {q!r} · " + (
+                f"{why} → 적용 0" if why and why.startswith("근거") else f"사실 ✗ {why}" + (f" · {pf.header_candidate(raw, exp)[1]}" if "." not in k else "")
+                + " → 적용 0" if why else "사실 ✔ → " + (f"적용({old!r} → {v!r})" if old != v else "그대로")))
     sp = pf.span(want.get("header_row"))
     if sp and "data_start_row" not in want:                # 헤더만 말했으면 데이터 첫 행은 범위 끝 + 1(이미 그 아래면 그대로)
         want["data_start_row"] = max(int(exp.get("data_start_row") or 0), sp[1] + 1)
@@ -375,16 +405,16 @@ def schema_diff(fixed, proposed):
     return out
 
 
-def added(fixed, prop, history=None, adapter=None):
+def added(fixed, prop, history=None, adapter=None, name=None):
     """**칸 더하기**(B213 ④) — 초안이 등록 스키마의 기존 칸을 그대로(필드 정의 같음) 두고 새 칸만 더했고 그 칸(필드 키 · 그 칸의
     원본 헤더)을 사람이 지시로 불렀으면 `{새 필드: 정의}` · 아니면 None(판정 불가 — 지금 그대로)."""
     a, b = (fixed or {}).get("fields") or {}, (prop or {}).get("fields") or {}
     new = {k: b[k] for k in b if k not in a}
     if not new or any(b.get(k) != a[k] for k in a):
         return None
-    told = _told({"instructions": history})
-    head = {f: h for h, f in ((pairs(adapter) or ([], {}))[1]).items()} if adapter else {}
-    return new if all(k in told or (head.get(k) and head[k] in told) for k in new) else None
+    keys = {t["key"] for t in told_of(name, {"instructions": history}, adapter) if t["ok"]}
+    head = (_load(Path(adapter), f"add_{Path(adapter).stem}").ADAPTER.get("expects") or {}).get("columns") or {} if adapter else {}
+    return new if all({f"{p}.{x}" for p in ("columns", "unlock", "role") for x in (k, head.get(k))} & keys for k in new) else None
 
 
 def settle(name, adapter, proposed_schema, history=None):
@@ -401,7 +431,7 @@ def settle(name, adapter, proposed_schema, history=None):
         except ValueError:
             prop = {}
         diff = schema_diff(fixed, prop)
-        add = added(fixed, prop, history, adapter) if diff else None
+        add = added(fixed, prop, history, adapter, name) if diff else None
         if add:
             out = {**fixed, "schema_version": int(fixed.get("schema_version") or 1) + 1,
                    "fields": {**fixed["fields"], **add}}
@@ -485,7 +515,7 @@ def confirm(name, st, approved_by, mod, at):
         print(f"  ▶ 다음 줄: python -m cli.register review {name} --instruct \"'{open_c[0]}'는 <필드>로 읽는다\"")
         return 1
     mine = json.loads(draft_mod._at(st["schema"]).read_text(encoding="utf-8"))
-    add = added(json.loads(reg_sc.read_text(encoding="utf-8")), mine, st.get("instructions"), draft_mod._at(st["adapter"])) \
+    add = added(json.loads(reg_sc.read_text(encoding="utf-8")), mine, st.get("instructions"), draft_mod._at(st["adapter"]), name) \
         if reg_sc and draft_mod._at(st["schema"]).read_bytes() != reg_sc.read_bytes() else None
     if add:
         bad = [x for x in gate_all(dt, draft_mod._at(st["schema"]), ledger=False) if not x[1]]   # 더한 칸은 다른 변형의 열 대장 밖

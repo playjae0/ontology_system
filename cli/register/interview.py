@@ -185,41 +185,57 @@ def hint_only_decisions(text):
              "round": None}] if t else []
 
 
-def apply_instruction_to_decisions(doc_type, instruction, rev):
-    """`--instruct`가 **확정 사항을 갱신한다**(B60 ②) — LLM 0.
-
-    지시와 결정이 따로 살면 다음 재생성이 옛 결정을 다시 쓴다. 규칙은 결정적이다:
-    지시 문면에 **어느 항목의 `topic`이 그대로 들어 있으면** 그 항목의 `decision`을
-    지시로 바꾸고 `reason`에 「사람 지시 (rev N)」를 붙인다. 어느 topic도 안 들어
-    있으면 **새 항목**으로 붙인다 — 지시를 버리지 않는다(무엇에 대한 것인지 사람이
-    topic을 안 적었을 뿐이다). 매칭에 LLM을 쓰지 않는 이유: 이 갱신이 판단이 되면
-    「지시가 결정을 뒤집었다」가 사람 눈에 안 보이는 자리에서 일어난다.
-    """
+def _live(doc_type):
+    """`(패키지 경로, 패키지, 묶음 전부, 지금 표본 묶음)` — 패키지가 없으면 None."""
     path = REVIEW / doc_type / "input_package.json"
-    if not path.exists() or not (instruction or "").strip():
+    if not path.exists():
         return None
     obj = json.loads(path.read_text(encoding="utf-8"))
-    hint = (obj.get("human") or {}).get("hint")
-    batches = _hint_batches(hint)
-    live = [b for b in batches if not b.get("stale")]
-    if not live:
-        live = [_new_batch((obj.get("human") or {}).get("samples") or [])]
-        batches = batches + live
-    hit = 0
-    for b in live:
-        for d in b.get("decisions") or []:
-            t = (d.get("topic") or "").strip()
-            if t and t in instruction:
-                d["decision"] = instruction.strip()
-                d["reason"] = f"사람 지시 (rev {rev}) — 이전: {d.get('reason', '')}"
-                hit += 1
-    if not hit:
-        live[-1].setdefault("decisions", []).append(
-            {"topic": f"지시 (rev {rev})", "decision": instruction.strip(),
-             "reason": f"사람 지시 (rev {rev})", "round": None})
-    obj.setdefault("human", {})["hint"] = _merge_hint(hint, batches)
+    batches = _hint_batches((obj.get("human") or {}).get("hint"))
+    return path, obj, batches, [b for b in batches if not b.get("stale")]
+
+
+def live(doc_type):
+    """생성 입력 `[확정 사항]`에 실리는 차례 그대로의 결정 목록 — `decision.<번호>`의 번호가 이 차례다(1부터 · B242 ①)."""
+    got = _live(doc_type)
+    return [d for b in (got[3] if got else []) for d in b.get("decisions") or []]
+
+
+def _save_live(path, obj, batches):
+    obj.setdefault("human", {})["hint"] = _merge_hint((obj.get("human") or {}).get("hint"), batches)
     write_file(path, json.dumps(obj, ensure_ascii=False, indent=2) + "\n")
-    return hit
+
+
+def apply_instruction_to_decisions(doc_type, instruction, rev):
+    """`--instruct`를 확정 사항에 **새 항목**으로 둔다(B60 ② · B242 ① — 지시를 버리지 않는다 · LLM 0) — 이번 재생성은 지시 원문을 그대로
+    받고, 어느 결정을 갈았는지는 관문 입구가 `told`의 `decision.<번호>`로 대조해 쓴다(`set_decision` — 글 대조 0)."""
+    got = _live(doc_type) if (instruction or "").strip() else None
+    if not got:
+        return None
+    path, obj, batches, live_ = got
+    if not live_:
+        live_ = [_new_batch((obj.get("human") or {}).get("samples") or [])]
+        batches = batches + live_
+    live_[-1].setdefault("decisions", []).append({"topic": f"지시 (rev {rev})", "decision": instruction.strip(),
+                                                  "reason": f"사람 지시 (rev {rev})", "round": None})
+    _save_live(path, obj, batches)
+    return 0
+
+
+def set_decision(doc_type, n, text, quote, rev):
+    """`told` `decision.<번호>`의 적용(B242 ①) — 그 차례의 결정 글을 사람 지시로 갈고 그 근거 조각을 담은 지시 새 항목은 걷는다 · 번호가 없으면 False."""
+    got = _live(doc_type)
+    flat = live(doc_type)
+    if not got or not str(n).isdigit() or not 0 < int(n) <= len(flat):
+        return False
+    path, obj, batches, live_ = got
+    d = [x for b in live_ for x in b.get("decisions") or []][int(n) - 1]
+    if d.get("decision") != text:
+        d.update(decision=text, reason=f"사람 지시 (rev {rev}) — 이전: {d.get('reason', '')}")
+    for b in live_:
+        b["decisions"] = [x for x in b.get("decisions") or [] if x is d or not (str(x.get("topic")).startswith("지시 (rev") and quote in str(x.get("decision")))]
+    _save_live(path, obj, batches)
+    return True
 
 
 _BATCH_KEYS = ("decisions", "rounds", "samples")

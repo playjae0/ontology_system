@@ -21,7 +21,6 @@ import json
 from cli.register import draft as draft_mod
 from cli.register import gate
 from cli.register import interview as ivlog
-from cli.register import ledger
 from cli.register import KIT, REVIEW, ROOT, _save_state, _state, write_file
 
 
@@ -535,8 +534,6 @@ def _cmd_generate_interview(doc_type, samples, hint, pkg, d, interview):
         # **확정 요약이 생성의 입력이다**(B60 ②) — 전문은 이력으로 남고, 사람이
         # 화면에서 요약을 확인한다. 요약도 즉시 저장한다(라운드와 같은 이유).
         _batch["decisions"] = iv_finalize(pkg, rounds)
-        # 문답이 정한 열은 대장에도 간다(B67 ②) — 판단의 자리는 하나다.
-        ledger.apply_decisions_to_ledger(doc_type, _batch["decisions"])
         _persist(rounds)
         _log = ivlog.read_log(doc_type)
         _old = sum(len(_log.get(b.get("at")) or [])

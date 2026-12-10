@@ -621,7 +621,6 @@ def _instruction_of(doc_type, pkg, samples, auto, ask):
         rounds = _interview(pkg or {}, context=ask, on_round=_fp)
         _dec = iv_finalize(pkg or {}, rounds, context=ask)
         _fp(rounds, decisions=_dec)
-        ledger.apply_decisions_to_ledger(doc_type, _dec)
         answered = "; ".join(h["answer"] for h in rounds if h.get("answer"))
         # **원문은 답이 있어도 함께 보낸다**(B59 ②). 구판은 사람이 답하면
         # `"사람 문답: …"`만 보내 **예외 원문·validator 결함 목록이 지시에서

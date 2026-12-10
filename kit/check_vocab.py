@@ -11,7 +11,7 @@ subprocess로 부른다(`--layers`로 층 자리를 건넨다 — 관문과 같�
 않음)로 낸다(이미 등록된 스키마는 사람이 다시 등록한다).
 
 사용: python kit/check_vocab.py [--layers DIR] <schema.json> [<schema.json> ...]
-      → 스키마마다 JSON 한 줄 {"schema", "ok", "lines": [판정 줄 …], "attach": [부착 대상 어긋남 문면 …]}
+      → 스키마마다 JSON 한 줄 {"schema", "ok", "layer": 고칠 층, "lines": [판정 줄 …], "attach": [부착 대상 어긋남 문면 …]}
 """
 import contextlib
 import io
@@ -24,7 +24,7 @@ sys.path.insert(0, str(ROOT))            # run_adapter.py와 같은 결 — 킷�
 
 import gate_screen                        # noqa: E402
 import gate_tables as tables              # noqa: E402
-from gate_checks import attach_problems, check_vocab   # noqa: E402
+from gate_checks import _vocab, attach_problems, check_vocab   # noqa: E402
 from gate_tables import load_blocks       # noqa: E402
 
 
@@ -36,7 +36,9 @@ def one(path):
     with contextlib.redirect_stdout(buf):
         ok = check_vocab(schema, fields, Path(path).name)
     from parser import attach_rule
-    return {"schema": str(path), "ok": bool(ok),
+    tl = next((f["target_layer"] for f in fields.values() if f.get("target_layer") and any(        # 고칠 층 — 걸침 필드는 그 층 (B242 ② — 값으로)
+        f.get(k) and f[k] not in (_vocab(f["target_layer"]).get("categories") or {}) for k in ("category", "target_category"))), None)
+    return {"schema": str(path), "ok": bool(ok), "layer": tl or schema.get("layer"),
             "lines": [ln.strip() for ln in buf.getvalue().splitlines() if ln.strip()],
             "attach": [attach_rule.line(p) for p in attach_problems(schema, blocks)]}
 

@@ -250,8 +250,10 @@ show("②ⓑ 사람이 정한 판단은 뒤 관문이 지우지 않는다 (산�
      Rledger.sync_ledger("ipqc", R._state("ipqc"))
      and next(r for r in Rledger.read_ledger("ipqc")
               if r["col"] == _o67["col"]).get("by", "").startswith("instruct"))
-show("② 열을 못 집는 지시는 **대장을 건드리지 않는다** (추측으로 행을 고치지 않는다)",
-     Rledger.apply_to_ledger("ipqc", "전반적으로 더 꼼꼼히 해라", "instruct rev 99") == 0)
+show("② 열을 못 집는 지시는 **대장을 건드리지 않는다** (추측으로 행을 고치지 않는다 — told에 role 0 · 없는 열은 0행)",   # 고침(B242 — told 한 길)
+     Rledger.set_role("ipqc", "ZZ", "content", "instruct rev 99") == 0
+     and not [t for t in __import__("cli.register.variant", fromlist=["_"]).mock_told("전반적으로 더 꼼꼼히 해라", heads=[(r["col"], r.get("label")) for r in Rledger.read_ledger("ipqc")])
+              if t["key"].startswith("role.")])
 # prose에는 열이 없다 — 대장을 세우면 본문 열 하나가 「빠뜨린 열」로 뜬다(거짓).
 reset("toc_report")
 run("generate", "toc_report", "quality", str(RAW / "TOC01.xlsx"), str(RAW / "TOC02.xlsx"))
@@ -621,9 +623,9 @@ show("ⓐ 한 열 · 필드 둘 → 대장 행 둘(같은 열 · 각자 필드) 
      f"{_col162}열 {[r.get('field') for r in _on162]} · {_head162.strip()[:40]}")
 
 # ⓒ 열문자만 부르는 지시는 어느 필드인지 못 정한다 — 이력에만(문서 6 「못 집으면 이력에만」)
-_hc162 = Rledger.apply_to_ledger("ipqc", f"{_col162}열은 content다", "instruct rev 162")
+_hc162 = Rledger.set_role("ipqc", _col162, "content", "instruct rev 162")                       # 고침(B242 — told `role.<열문자|필드>`)
 _same162 = [r for r in Rledger.read_ledger("ipqc") if r.get("col") == _col162] == _on162
-_hf162 = Rledger.apply_to_ledger("ipqc", f"{_new162}은 content다", "instruct rev 162")
+_hf162 = Rledger.set_role("ipqc", _new162, "content", "instruct rev 162")
 _by162 = {r.get("field"): r.get("by") for r in Rledger.read_ledger("ipqc") if r.get("col") == _col162}
 show("ⓒ --instruct가 열문자만 부르면 그 열 두 행 변화 0 · 필드 이름을 부르면 그 행만 바뀐다",
      _hc162 == 0 and _same162 and _hf162 == 1

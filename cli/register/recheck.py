@@ -23,7 +23,6 @@ G4E). 킷은 core를 모르므로 subprocess로 부르고 층 자리를 건넨�
 from __future__ import annotations
 
 import json
-import re
 import shlex
 import subprocess
 import sys
@@ -111,9 +110,7 @@ def run(layers_dir=None):
             fails = [ln for ln in j["lines"] if ln.startswith("[FAIL]")] or j["lines"]
             for f in fails:
                 tag = next((t for t in _FIX if t in f), None)
-                # 관문 문면이 가리키는 층이 고칠 층이다(걸침 필드는 `target_layer`의 층)
-                m = re.search(r"는 (\S+) (?:카테고리|관계)에 없다", f)
-                fl = m.group(1) if m else lay
+                fl = j.get("layer") or lay                 # 고칠 층은 대조가 값으로 낸다(걸침 필드는 `target_layer`의 층 · B242 ②)
                 fix = (f"{paths.show(paths.layers(fl, 'config.json'))}의 {_FIX[tag]}"
                        if tag else "스키마와 층 config를 대조한다")
                 redo = (f" · 또는 {revise_line(dt, schema)}" if schema.get("payload_kind") != "prose" else "")

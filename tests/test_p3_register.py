@@ -1214,7 +1214,7 @@ _said239 = {}
 for _t in ("헤더는 4~6행", "머리글은 4행부터 6행까지", "7행은 빈 행이고 데이터는 8행부터다", "헤더는 6~7행"):
     _said239[_t] = _V213.enforce(DT239, {"adapter": str(_FX.FIXTURE_ADAPTERS / f"{DT239}.py"), "instructions": [{"by": "사람", "instruction": _t}]},
                                  [str(_d239 / "B239.xlsx")])
-_mt0, _V213.mock_told = _V213.mock_told, (lambda text, keys=(): [{"key": "header_row", "value": "[4, 6]", "quote": "헤더는 4~6행"}])
+_mt0, _V213.mock_told = _V213.mock_told, (lambda text, keys=(), **_k: [{"key": "header_row", "value": "[4, 6]", "quote": "헤더는 4~6행"}])
 _auto239 = _V213.enforce(DT239, {"adapter": str(_FX.FIXTURE_ADAPTERS / f"{DT239}.py"), "instructions": [{"by": "자동", "instruction": "헤더는 4~6행"}]},
                          [str(_d239 / "B239.xlsx")])
 _V213.mock_told = _mt0
@@ -1359,6 +1359,53 @@ show("B241 ⓒ 물음(pty) — 남는 열 둘에 Y면 작업 사본 unmappable�
      and "기계 관문 PASS — **뷰까지" in _q241["Y"] and "스키마 대장에 없는 열" not in _v241.stdout
      and "G '구분 › 비고' — 읽을 필드가 필요하다 · 여기서 멈춘다" in _q241["n"] and "같은 FAIL이 되풀이된다" not in _q241["n"],
      _q241["Y"][-900:] + " ‖ " + _q241["n"][-400:] + " ‖ " + _v241.stdout[-300:])
+# ── B242 사람 말은 told 한 길 — role · decision · unlock은 관문 입구 한 자리 · 문면 다시 읽기 0 · B241 잔여(창작: B241 표본 · 검수 자리 b241cp)
+print("\n■ B242 사람 말 — told 한 길 · 적용 한 자리")
+_st242, _smp242 = json.loads((REVIEW / DT241 / "state.json").read_text(encoding="utf-8")), [str(_d241 / "B241.xlsx")]
+
+
+def _say242(*said, told=()):
+    """관문 입구의 적용(`enforce`)을 사람 지시 글로 — `told`는 사람 지시 기록 안의 값(근거 · 닫힌 목록 시험)."""
+    return _V213.enforce(DT241, {**_st242, "instructions": [{"by": "사람(검수 지시)", "instruction": t} for t in said]
+                                 + [{"by": "자동", "instruction": "", "told": list(told)}]}, _smp242)
+
+
+_role242 = [_say242(t) for t in ("비고 열은 content로 읽는다", "H열은 내용으로", "구분 › 비고는 meta")]
+_led242 = {r["col"]: (r["role"], r["by"]) for r in Rledger.read_ledger(DT241)}
+_bad242 = _say242("담당자는 boss", told=[{"key": "role.I", "value": '"boss"', "quote": "담당자는 boss"}, {"key": "role.H", "value": '"meta"', "quote": "없는 말"}])
+show("B242 ⓑ role — 「비고 열은 content로 읽는다」 · 「H열은 내용으로」 · 「구분 › 비고는 meta」 셋 다 되보임 + 대장 행 role 바뀜(by instruct) · "
+     "근거가 사람 글에 없으면 적용 0 · 닫힌 목록 밖 role은 적용 0",
+     "role.G 'content' — 근거 '비고 열은 content로 읽는다' · 사실 ✔ → 적용('UNMAPPABLE' → 'content')" in _role242[0][-1]
+     and "role.H 'content' — 근거 'H열은 내용으로' · 사실 ✔ → 적용" in _role242[1][-1] and "role.G 'meta' — 근거 '구분 › 비고는 meta' · 사실 ✔ → 적용('content' → 'meta')" in _role242[2][-1]
+     and _led242["G"][0] == "meta" and _led242["H"][0] == "content" and _led242["G"][1].startswith("instruct") and _led242["I"][0] == "UNMAPPABLE"
+     and any("role.I 'boss'" in ln and "사실 ✗" in ln and ln.endswith("적용 0") for ln in _bad242)
+     and any("role.H 'meta'" in ln and ln.endswith("근거가 사람 말에 없다 → 적용 0") for ln in _bad242), f"{_role242} · {_led242} · {_bad242}")
+_pk242 = REVIEW / DT241 / "input_package.json"
+_pj242 = json.loads(_pk242.read_text(encoding="utf-8"))
+_bs242 = Rivlog._hint_batches(_pj242["human"]["hint"])
+[b for b in _bs242 if not b.get("stale")][-1].setdefault("decisions", []).insert(0, {"topic": "헤더 행", "decision": "헤더는 2~7행", "reason": "문답", "round": 1})
+_pj242["human"]["hint"] = Rivlog._merge_hint(_pj242["human"]["hint"], _bs242)
+_pk242.write_text(json.dumps(_pj242, ensure_ascii=False), encoding="utf-8")
+Rivlog.apply_instruction_to_decisions(DT241, "머리글은 2~4행이다", 9)
+_dc242 = _say242("머리글은 2~4행이다")
+_lv242 = [(d["topic"], d["decision"]) for d in Rivlog.live(DT241)]
+Rgate.stamp_system_fields(dict(_st242), _smp242)                               # 관문 차례 그대로 — 적용 뒤 스탬프 뒤 잠금
+_ul242 = _V213.match(DT241, REVIEW / DT241 / "adapter.py", {**_st242, "instructions": [{"by": "사람", "instruction": "「비고」는 이 양식에서 다르게 읽는다"}]})["told"]
+show("B242 ⓒ ⓓ 결정 · 잠금 — 「머리글은 2~4행이다」가 결정 「헤더 행」을 갈아 옛 결정 0 · 그 지시의 새 항목도 걷힘 · 「비고」로 부른 헤더가 '구분 › 비고'여도 잠금 해제",
+     "decision.1 '머리글은 2~4행이다' — 근거 '머리글은 2~4행이다' · 사실 ✔ → 적용('헤더는 2~7행' → '머리글은 2~4행이다')" in _dc242[0]
+     and ("헤더 행", "머리글은 2~4행이다") in _lv242 and not [d for d in _lv242 if "2~7행" in d[1] or d[0] == "지시 (rev 9)"]
+     and "구분 › 비고" in _ul242, f"{_dc242} · {_lv242} · {_ul242}")
+_wb242 = _ox.load_workbook(_d241 / "B241.xlsx")
+_wb242.active["H2"], _wb242.active["H3"], _wb242.active["I2"] = "NG 유형", None, "PM 주기"
+_wb242.save(_d241 / "B242.xlsx")
+Rledger.mark_ledger_fails(DT241, [["G26", "창작", 'H열 · 담당자는 여기서 말만 한다\n    ↳ {"열": ["I"], "필드": []}']])
+_src242 = "".join((ROOT / f).read_text(encoding="utf-8") for f in ("cli/register/ledger.py", "cli/register/interview.py", "cli/register/recheck.py", "cli/register/variant.py"))
+show("B242 ⓔ ⓕ 문면 다시 읽기 0 · B241 잔여 — FAIL의 열은 하네스가 낸 열 줄 값으로만(글 속 「H열」 · 이름은 0) · 소스에 글 대조 자리 0 · "
+     "「PM 주기」 · 「NG 유형」은 이름으로 · 「G 구분 › 비고」는 G열",
+     {r["col"]: r["status"] for r in Rledger.read_ledger(DT241)}.get("I") == "open:G26"
+     and not {r["col"]: r["status"] for r in Rledger.read_ledger(DT241)}.get("H", "").startswith("open:G26")
+     and not [x for x in ("_col_named", "apply_to_ledger", "apply_decisions_to_ledger", "t in instruction", "(?<![A-Za-z]){r}", "(?:카테고리|관계)에 없다") if x in _src242]
+     and _stamp241(["PM 주기", "NG 유형", "G 구분 › 비고"], _RD215.read(str(_d241 / "B242.xlsx")))[0] == ["I", "H", "G"], str(_stamp241(["PM 주기", "NG 유형"], _RD215.read(str(_d241 / "B242.xlsx")))))
 for _x in [*_FX.FIXTURE_ADAPTERS.glob("b241*.py"), *_FX.FIXTURE_SCHEMAS.glob("b241*.json")]:
     _x.unlink()                                                                  # 픽스처 뿌리에 쓴 초안은 걷는다
 
