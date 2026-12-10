@@ -82,6 +82,7 @@ class _TreeParser:
         self.chains: list[tuple[_Spec, _Spec]] = []     # (앞, 뒤) — precedes
         self.flow_lines: list[str] = []                 # 사람이 읽는 파생 흐름
         self.ambiguous: list[str] = []                  # 사전 미등재 짧은 이름
+        self.overlaps: list[str] = []                   # 범위로 갈리는 별칭 겹침 — bootstrap 화면 줄(B245 ②)
         self.old: list[str] = []                        # 옛 극성 분기 마커 — 지울 줄(B198)
 
     # -- 진입점
@@ -250,6 +251,25 @@ def old_marks(seed, parsed, labels, sep):
                         f"지울 줄 {len(lines)}:\n" + "\n".join(f"  · {x}" for x in lines))
 
 
+def overlap(x, y):
+    """**별칭 겹침의 범위 판정**(B245 ②) — 별칭을 가진 노드 x와 그 표기가 TREE 이름인 노드 y · `(거부 까닭 | None, 가르는 범위 | None)`.
+    범위는 1단(문서 좌표) → 2단(행의 상위 칸) 차례다 — 1단이 다르거나 같은 1단 안에서 둘 다 3단 이하이고 2단이 다르면 갈린다."""
+    cx, cy = [], []
+    for s, out in ((x, cx), (y, cy)):
+        while s is not None:
+            out.insert(0, s)
+            s = s.parent
+    if len(cx) == 1 or len(cy) == 1:
+        return "1단 이름과 같다", None
+    if x in cy or y in cx:
+        return "한쪽이 다른 쪽의 조상이다", None
+    if cx[0] is not cy[0]:
+        return None, "1단"
+    if len(cx) == 2 or len(cy) == 2:
+        return "같은 1단 안에서 한쪽이 2단이다(2단 이름 · 별칭은 상위 칸 열쇠)", None
+    return ("같은 2단 아래다", None) if cx[1] is cy[1] else (None, "2단 이름")
+
+
 def _register_aliases(g, seed, parsed, ids, labels, register):
     """seed ALIASES는 **사전이 아니라 원천**이다(D-47).
 
@@ -284,12 +304,14 @@ def _register_aliases(g, seed, parsed, ids, labels, register):
                     f"ALIASES 키가 모호하다: '{key}' — 접두 키를 쓰라 "
                     f"({[o.canonical for o in owners]})")
             spec = owners[0]
-        for surface in surfaces:                 # 다른 노드의 TREE 이름과 같은 별칭은 거부 — 같은 짧은 이름 묶음만 허용(B207 ②)
-            clash = [o for o in short_owners.get(surface, []) + [by_canonical.get(surface)] if o and o is not spec]
-            if clash and spec.name != surface:
-                raise SeedError(f"ALIASES '{key}'의 별칭 '{surface}'가 노드 '{clash[0].canonical}'의 이름과 같다 — 같은 개념이면 "
-                                "두 노드 이름을 같게 맞추고 맨 표기는 둘 다에(골격 팩 §6 ③ ⑤) · 다른 개념이면 그 별칭을 뺀다\n"
-                                "  ▶ 다음 줄: (골격 파일의 그 별칭을 고친 뒤)  python run.py bootstrap --dry-run")
+        for surface in surfaces:                 # 다른 노드의 TREE 이름과 같은 별칭 — 같은 짧은 이름 묶음(B207 ②) · 범위로 갈리면 허용(B245 ②)
+            for o in dict.fromkeys(o for o in short_owners.get(surface, []) + [by_canonical.get(surface)] if o and o is not spec and spec.name != surface):
+                why, by = overlap(spec, o)
+                if why:
+                    raise SeedError(f"ALIASES '{key}'의 별칭 '{surface}'가 노드 '{o.canonical}'의 이름과 같다 — 범위로 갈리지 않는다: {why} · "
+                                    "같은 개념이면 짧은 이름을 하나로 맞추고 맨 표기는 둘 다에(골격 팩 §6 ③) · 다른 개념이면 그 별칭을 빼거나 "
+                                    "상위가 붙은 꼴로\n  ▶ 다음 줄: (골격 파일의 그 별칭을 고친 뒤)  python run.py bootstrap --dry-run")
+                parsed.overlaps.append(f"범위로 갈리는 겹침: '{surface}' — {spec.canonical}(별칭) · {o.canonical}(이름) · 가르는 범위 {by}")
             register(surface, ids[spec.canonical])
     return ambiguous
 

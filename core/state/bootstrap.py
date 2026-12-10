@@ -354,6 +354,8 @@ def bootstrap(layer, echo=True):
             if parsed.ambiguous:
                 print(f"  (짧은 이름 모호 — 사전 미등재, 접두 키로만 조회: "
                       f"{parsed.ambiguous})")
+            for x in parsed.overlaps:
+                print(f"  ({x})")
         if stale:
             print(f"  ⚠ 옛 골격 노드 {len(stale)}건 잔존: {stale}")
     if echo and (loaded["loaded"] or loaded["already"] or loaded["missing"] or loaded["rejected"]):

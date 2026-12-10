@@ -76,10 +76,11 @@ def cmd_learned(args):
     rows = coord_learn.rows()
     print(f"\n■ 좌표 학습 — {len(rows):,}표기 (LLM이 채택 · 바로 쓴다 · 사람이 승격하면 골격 별칭)")
     if rows:
-        print(f"  {'지위':<6} {'표기':<20} {'골격 노드':<24} {'문서':<14} {'적중':>5}  시각")
-    for s, r in rows:
-        print(f"  {SB.MACHINE:<6} {s:<20} {r.get('canonical', ''):<24} {str(r.get('doc_id')):<14} "
-              f"{int(r.get('hits') or 0):>5,}  {r.get('at')}")
+        print(f"  {'지위':<6} {'표기':<20} {'골격 노드':<24} {'문서':<14} {'적중':>5}  시각 · 범위")
+    for s, r in rows:                                              # 범위 기억은 범위마다 한 줄(B245 ①) · 전역은 범위를 참고로
+        for sc, c in (r.get("범위") or {None: r.get("canonical", "")}).items():
+            print(f"  {SB.MACHINE:<6} {s:<20} {c:<24} {str(r.get('doc_id')):<14} {int(r.get('hits') or 0):>5,}  {r.get('at')} · "
+                  + (f"범위 {sc} 아래만" if sc else f"전역(참고 범위 {r.get('scope') or '없음'})"))
     if rows:
         print("  ▶ 다음 줄 — 맞으면 승격(골격 ALIASES로): python run.py ops learn-promote <층> <표기> "
               "--actor <이름> → python run.py bootstrap")

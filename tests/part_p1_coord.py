@@ -271,4 +271,45 @@ show("B207 ⓐ 공유 표기가 된 canonical — LLM 답 · 다음 문서 학�
      and _l207 == ["쇼트 check"] * 2 and _c207[0]["process_ref"] == "쇼트 check"
      and "학습 기억 '쇼트 check' → '쇼트체크' 지금 골격에 없음 — 다시 묻는다" in _o207.getvalue(), str(_l207))
 
+
+# B245 ①③ 같은 표기를 여러 골격 노드가 쓸 때 범위로 가른다 — 창작 골격 1단 가(P · Q) · 나(R) · P::w · Q::w(맨 표기 w) · Q::x · R::P(짧은 이름 P)
+from core.state import coord_learn as _CL245, surface_book as _SB245     # noqa: E402
+from cli import show_learn as _SL245                                     # noqa: E402
+_N245 = [{"id": c, "canonical": c, "parent": p, "aliases": a} for c, p, a in (("가", None, []), ("P", "가", []), ("Q", "가", []), ("나", None, []),
+         ("R", "나", []), ("P::w", "P", ["w"]), ("Q::w", "Q", ["w"]), ("Q::x", "Q", ["x"]), ("R::P", "R", ["P"]))]
+_c245 = []
+
+
+def _t245(ref, g=None, dc=None, ans="P::w", notice=None):
+    _c245.clear()
+    pk = lambda r, cands, **_k: _c245.append([c["canonical"] for c in cands]) or {"type": "match", "confidence": 0.9, "matched_id": ans}   # noqa: E731
+    out = tagger.tag([{"source_locator": "R1", "process_ref": ref, "process_group": g}], layer=_lay203, nodes=_N245, pick=pk, doc_id="B245",
+                     doc_coord=dc, notice=notice)[0]
+    return out["process_ref"], (out.get("meta") or {}).get("coord_tag_source"), len(_c245)
+
+
+_a245 = [_t245("B245W1", "P", "가"), _t245("B245W1"), _t245("B245W1", "Q"), _t245("B245W1", dc="P"), _t245("B245W2", "Q", ans="Q::x"), _t245("B245W2")]
+_r245 = tagger.learned()["채택"]
+_v = _SB245.learned()
+_v["채택"]["B245W3"] = {"canonical": "P::w", "layer": _lay203}
+_SB245.write_learned(_v)
+with __import__("contextlib").redirect_stdout(__import__("io").StringIO()) as _o245:
+    _a245.append(_t245("B245W3", notice=_PS203.coord_screen()[0]))
+    _SL245.cmd_learned([])
+try:
+    _CL245.promote("B245W1", "시험")
+    _e245 = ""
+except _CL245.LearnRefused as _x:
+    _e245 = str(_x)
+show("B245 ⓐ 학습 — 범위(상위 칸 P)와 기억 · 범위 없는 문서 · 다른 범위(Q)는 묻는다 · 문서 좌표 P는 적중(LLM 0) · 범위 없이 낸 답은 기억 0 · 유일한 대상은 "
+     "전역 적중 · 범위 없는 옛 기록은 안 씀 + 예고 수 · show learned에 범위 · 범위 기억 승격 거부 + 다음 줄",
+     _a245 == [("P::w", "live", 1), ("P::w", "live", 1), ("P::w", "live", 1), ("P::w", "learned", 0), ("Q::x", "live", 1), ("Q::x", "learned", 0),
+               ("P::w", "live", 1)]
+     and "canonical" not in _r245["B245W1"] and None not in _r245["B245W1"]["범위"] and _r245["B245W1"]["범위"]["P"] == "P::w"
+     and _r245["B245W2"]["canonical"] == "Q::x" and "범위 없는 옛 기억 1(다시 묻는다)" in _o245.getvalue()
+     and "범위 P 아래만" in _o245.getvalue() and "범위 기억" in _e245 and "python run.py bootstrap" in _e245, f"{_a245} · {_e245[:80]}")
+_d245 = [_t245("w", "P", "가"), _t245("w", "P"), _t245("B245W9", "P", "가", ans="P::w")]
+show("B245 ⓒ 상위 칸 — 공유 상위 칸 P가 문서 좌표 가 안에서 2단 P로 풀려 w → P::w(LLM 0) · 문서 좌표 없으면 범위 없음 · LLM 후보도 그 상위 칸 아래 먼저",
+     _d245[0] == ("P::w", "scope", 0) and _d245[1][1] != "scope" and set(_c245[0]) == {"P", "P::w"}, f"{_d245} · {_c245[:1]}")
+
 done()

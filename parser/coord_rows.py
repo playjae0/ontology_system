@@ -103,6 +103,87 @@ def ask_all(ask, pieces, refs, nodes, idx, pick, home, *, ref_field, doc_coord, 
     return memo, judged, calls, adopted
 
 
+
+def short_name(n):
+    """짧은 이름 — canonical에서 부모 접두(구문 마커 `::`)를 뗀 것 · 1 · 2단은 canonical 그대로(스냅샷의 `parent`로 — B245 ①)."""
+    c, up = n["canonical"], n.get("parent")
+    return c[len(up) + 2:] if up and c.startswith(up + "::") else c
+
+
+def needs_scope(canonical, ref, nodes, shared):
+    """**범위가 필요한 기억**(B245 ①) — 대상의 짧은 이름을 다른 골격 노드도 쓰거나(같은 짧은 이름 묶음) 표기가 공유 표기."""
+    from .namefold import key
+    t = next((n for n in nodes if n["canonical"] == canonical), None)
+    return any(key(s) == key(ref) for s in shared) or (t is not None and sum(short_name(n) == short_name(t) for n in nodes) > 1)
+
+
+def learned_hits(keys, nodes, rec, scope_of, shared, subtree):
+    """학습 기록 적중 — **(표기, 공정 칸)마다**(B245 ①) · `(적중 {열쇠: canonical}, 사라진 기억 [(표기, canonical)], 범위 없는 옛 기억 표기)`.
+    범위 기록(`범위` {범위 노드: canonical})은 행의 범위 노드(`scope_of(공정 칸)`)가 기록의 범위와 같거나 그 아래일 때만 · 범위가 필요한
+    대상의 옛 기록(범위 칸 없음)은 쓰지 않는다(지우지 않는다) · 대상이 지금 목록에 없으면 사라진 기억(다시 묻는다 · B207 ①)."""
+    have, out, gone, old = {n["canonical"] for n in nodes}, {}, {}, set()
+    for k in dict.fromkeys(keys):
+        x, s = rec.get(k[0]) or {}, scope_of(k[1])
+        c = next((v for r, v in x["범위"].items() if s and s in subtree(nodes, r)), None) if x.get("범위") else x.get("canonical")
+        if c and c not in have:
+            gone[k[0]] = c
+        elif c and not x.get("범위") and needs_scope(c, k[0], nodes, shared):
+            old.add(k[0])
+        elif c:
+            out[k] = c
+    return out, list(gone.items()), old
+
+
+def scoped_memory(memo, judged, unsure, nodes, shared, scope_of):
+    """**무엇을 기억하나**(B203 ② · B245 ①) — 판단이 확실한 답(애매 · 판단 실패 제외 — B181 ① · B182 ①) 중 범위가 필요한 대상은 (표기, 범위)로 ·
+    범위가 없으면 기억하지 않는다 · 같은 (표기, 범위)에 답이 갈리면 0 · 그 밖은 표기 열쇠(공정 칸마다 답이 같을 때만). `(전역 {표기: canonical | None},
+    범위 {표기: {범위 노드: canonical}})`."""
+    by_ref, out, need = {}, {}, set()
+    for k, v in memo.items():
+        ok = k in judged and k not in unsure
+        by_ref.setdefault(k[0], set()).add(v if ok else "?")
+        if v and needs_scope(v, k[0], nodes, shared):
+            need.add(k[0])
+            if ok and scope_of(k[1]):
+                out.setdefault(k[0], {}).setdefault(scope_of(k[1]), set()).add(v)
+    out = {r: {s: next(iter(vs)) for s, vs in m.items() if len(vs) == 1} for r, m in out.items()}
+    return ({r: next(iter(vs)) for r, vs in by_ref.items() if len(vs) == 1 and "?" not in vs and r not in need},
+            {r: m for r, m in out.items() if m})
+
+
+def learn_update(book, learn, sure, scoped, keys, nodes, kept, stamp, scope_of):
+    """학습 기록 갱신(B101 ② · B245 ①) — 채택은 바로 쓴다(`stamp` — 층 · 문서 · 시각 · 골격 판 · 목록 판 · 출처) · 적중 횟수 · null은 새 공정
+    후보로(그때의 목록 판과 — B107 ②) · 기억으로 답한 표기(`kept`)도 이 문서의 「목록에 없음」이다 · **범위 기억**은 `범위` {범위 노드: canonical}
+    (위 칸 `canonical` 없음 — 범위를 모르는 손이 쓰지 않는다) · 전역 기억은 범위를 참고로(`scope`)."""
+    refs, at, doc_id, by_canon = [k[0] for k in keys], stamp["at"], stamp["doc_id"], {n["canonical"]: n for n in nodes}
+    for r in kept:
+        c = book["목록밖"][r]
+        c["rows"] = int(c.get("rows") or 0) + refs.count(r)
+        if doc_id and doc_id not in c.setdefault("docs", []):
+            c["docs"].append(doc_id)
+        c["last_seen"] = at
+    for r in {k[0] for k in learn}:
+        x = book["채택"][r]
+        x["hits"] = int(x.get("hits") or 0) + sum(1 for k in keys if k in learn and k[0] == r)
+        x["last_hit"] = at
+    for r, v in sure.items():
+        if v:
+            book["채택"][r] = {"canonical": v, "id": by_canon[v].get("id"), "hits": 0, "scope": next((scope_of(g) for k, g in keys if k == r and scope_of(g)), None), **stamp}
+            book["목록밖"].pop(r, None)
+        else:
+            c = book["목록밖"].setdefault(r, {"rows": 0, "docs": [], "first_seen": at})
+            c["rows"] = int(c.get("rows") or 0) + refs.count(r)
+            if doc_id and doc_id not in c["docs"]:
+                c["docs"].append(doc_id)
+            c["last_seen"] = at
+            c["list_version"] = stamp["list_version"]
+    for r, m in scoped.items():
+        x = book["채택"].get(r) or {}
+        x = x if x.get("범위") else {"hits": 0}
+        book["채택"][r] = {**x, **stamp, "범위": {**(x.get("범위") or {}), **m}}
+        book["목록밖"].pop(r, None)
+    return book
+
 #: 판단 답 꼴 → [1/7] 결과 말
 VERDICT = {"match": "LLM 같다", "new": "LLM 다르다", "uncertain": "애매"}
 
@@ -118,8 +199,8 @@ def results(keys, idx, folded, scope_at, learn, kept, memo, judged):
             sc, node = scope_at[i], idx.get(ref) or folded.get(ref)
             if sc or node:
                 res, name, why = "정확", (sc[0] if sc else node)["canonical"], "범위 안 공유 별칭" if sc else "닫힌 목록 이름 · 별칭"
-            elif ref in learn:
-                res, name, why = "학습", learn[ref], "앞 문서의 같다(좌표 학습)"
+            elif k in learn:
+                res, name, why = "학습", learn[k], "앞 문서의 같다(좌표 학습)"
             elif ref in kept:
                 res, name, why = "목록 밖 기억", None, "같은 닫힌 목록 판의 목록 밖 답"
             else:

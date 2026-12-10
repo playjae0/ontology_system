@@ -38,6 +38,14 @@ def promote(surface, actor):
     rec = b["채택"].get(surface)
     if not rec:
         raise LearnRefused(f"학습 기록에 '{surface}'가 없다 — python run.py show learned")
+    if rec.get("범위"):                                                # 범위 기억은 한 노드의 별칭이 아니다(B245 ①)
+        from parser.coord_rows import short_name
+        from parser.tagger import coord_list
+        nodes = coord_list(rec.get("layer"))
+        names = {short_name(n) for n in nodes if n["canonical"] in rec["범위"].values()}
+        raise LearnRefused(f"'{surface}'는 범위 기억이다({rec['범위']}) — 같은 짧은 이름 노드 "
+                           f"{[n['canonical'] for n in nodes if short_name(n) in names]} — 골격 파일 ALIASES에 그 표기를 모두에"
+                           "(골격 팩 §6 ③) → python run.py bootstrap")
     from core.state import provisional_hand
     lay, p = provisional_hand.add_alias(rec["canonical"], surface, err=LearnRefused)   # `ALIASES`에 쓰는 자리 하나(B184 ②)
     b["채택"].pop(surface)
@@ -67,12 +75,12 @@ def reject(surface, actor):
         log_op("learn:reject", actor, [surface], "", {"surface": surface, "canonical": None, "kind": "목록밖"})
         return {"surface": surface, "canonical": None}
     surface_book.write_learned(b)
-    log_op("learn:reject", actor, [rec.get("id") or rec["canonical"]], "",
-           {"surface": surface, "canonical": rec["canonical"]})
-    return {"surface": surface, "canonical": rec["canonical"]}
+    log_op("learn:reject", actor, [rec.get("id") or rec.get("canonical") or surface], "",
+           {"surface": surface, "canonical": rec.get("canonical"), **({"범위": rec["범위"]} if rec.get("범위") else {})})
+    return {"surface": surface, "canonical": rec.get("canonical") or " · ".join(f"{c}({r} 아래)" for r, c in rec["범위"].items())}
 
 
 def sources_for(node):
     """`show node`의 좌표 학습 표기 — 이 골격 노드를 가리키는 학습 기록 `[(표기, 기록)]`."""
     return [(s, r) for s, r in book()["채택"].items()
-            if r.get("canonical") == node.get("canonical")]
+            if node.get("canonical") in [r.get("canonical"), *(r.get("범위") or {}).values()]]
