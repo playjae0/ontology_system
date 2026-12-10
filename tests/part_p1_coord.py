@@ -312,4 +312,59 @@ _d245 = [_t245("w", "P", "가"), _t245("w", "P"), _t245("B245W9", "P", "가", an
 show("B245 ⓒ 상위 칸 — 공유 상위 칸 P가 문서 좌표 가 안에서 2단 P로 풀려 w → P::w(LLM 0) · 문서 좌표 없으면 범위 없음 · LLM 후보도 그 상위 칸 아래 먼저",
      _d245[0] == ("P::w", "scope", 0) and _d245[1][1] != "scope" and set(_c245[0]) == {"P", "P::w"}, f"{_d245} · {_c245[:1]}")
 
+
+# B246 ①②④ 같은 표기를 여러 골격 노드가 쓸 때 묻고 돕는다 — 위 창작 골격(1단 가 · 나)
+import types as _ty246                                                   # noqa: E402
+from cli import doc_coord as _DC246, _screen as _SC246, provisional_ask as _PA246   # noqa: E402
+from core.state import provisional_hand as _PH246                       # noqa: E402
+from core.build import retry as _RT246                                  # noqa: E402
+_ask246, _ans246 = [], ["가", "", True, False, True, False]
+_keep246 = (_DC246._nodes, _SC246.answer, sys.stdin, _PH246._closed, tagger.coord_list)
+_DC246._nodes, _PH246._closed, tagger.coord_list = (lambda: _N245), (lambda layer=None: _N245), (lambda layer=None: _N245)
+_SC246.answer = lambda q, *a, **k: _ask246.append(q) or _ans246.pop(0)
+sys.stdin = _ty246.SimpleNamespace(isatty=lambda: True)
+_skf = _PH246.skeleton_file(_PH246.Refused)[1]
+_sk0 = _skf.read_bytes()
+with __import__("contextlib").redirect_stdout(__import__("io").StringIO()) as _o246:
+    _d246 = [_DC246.decide("무근거.xlsx", "B246D1"), _DC246.decide("무근거.xlsx", "B246D1"), _DC246.decide("무근거.xlsx", "B246D2"),
+             _DC246.decide("무근거.xlsx", "B246D3", ask=False)]
+    tagger.tag([{"source_locator": "R1", "process_ref": "w"}], layer=_lay203, nodes=_N245, doc_id="B246D2", notice=_PS203.coord_screen("B246D2")[0])
+    _sh246 = [_PA246.share("P::w", "W2"), _PA246.share("P::w", "W2"), _PA246.share("P::w", "P w2")]
+    _v = _SB245.learned()
+    _v["채택"]["B246W5"] = {"범위": {"P": "P::w"}, "layer": _lay203}
+    _SB245.write_learned(_v)
+    _pr246 = _CL245.promote("B246W5", "시험", share=_PA246.share)
+    _al246 = json.loads(_skf.read_text(encoding="utf-8"))["ALIASES"]
+    _v["채택"]["B246W6"] = {"범위": {"P": "P::w"}, "layer": _lay203}
+    _SB245.write_learned(_v)
+    try:
+        _CL245.promote("B246W6", "시험", share=_PA246.share)
+        _e246 = ""
+    except _CL245.LearnRefused as _x:
+        _e246 = str(_x)
+    _DC246._nodes = lambda: _N245[:3]
+    _one246 = _DC246.decide("무근거.xlsx", "B246D4")                # 1단 하나 · 제안 없음 — 터미널이어도 묻지 않는다
+    sys.stdin = _ty246.SimpleNamespace(isatty=lambda: False)
+    _ni246 = _PA246.share("P::w", "W2")
+_skf.write_bytes(_sk0)
+_rec246 = _DC246.recorded("B246D1") or {}
+show("B246 ⓐ 문서 단위 — 근거 없는 문서 · 터미널 · 1단 둘 → 한 번 묻는다 · 답 가 기록(사람) · 다시 넣으면 묻지 않음 · Enter → 없음 + 끝 줄 · 비대화형 · 1단 하나는 "
+     "묻지 않음 · 시트 이름 Q → 제안 'Q'(시트 이름 'Q')",
+     [d[0] for d in _d246] == ["가", "가", None, None] and _rec246.get("coord") == "가" and _rec246.get("by") == "사람"
+     and sum("어느 영역 · 공정의 문서인가(1단: 가 · 나)" in q for q in _ask246) == 2 and _one246[0] is None
+     and "문서 좌표 없음 — 범위로 푸는 표기 1행(표기 w)" in _o246.getvalue() and "--doc B246D2 --coord <이름>" in _o246.getvalue()
+     and tagger.suggest_doc_coord("무근거.xlsx", _N245, sheets=["Q"]) == ("Q", "시트 이름 'Q'"), f"{_d246} · {_ask246[:2]}")
+show("B246 ⓑ 사람 손 — 같은 짧은 이름 노드 「모두에?」 Y → [Q::w] · n → 그 노드에만 + 한 줄 · 상위가 붙은 표기는 묻지 않음 · 범위 기억 승격 Y → 둘 다 "
+     "ALIASES · n → 거부 · 비대화형은 그 노드에만 + 다음 줄",
+     _sh246 == [["Q::w"], None, []] and "B246W5" in _al246.get("P::w", []) and "B246W5" in _al246.get("Q::w", [])
+     and _pr246["canonical"] == "P::w · Q::w" and "범위 기억" in _e246 and _ni246 is None
+     and "다른 공정 문서의 이 표기는 이 노드로 간다" in _o246.getvalue() and "python run.py bootstrap" in _o246.getvalue()
+     and sum("같은 짧은 이름 노드 2곳(P::w · Q::w)" in q for q in _ask246) == 4, f"{_sh246} · {_e246[:60]}")
+_rt246 = [_RT246._learned("B245W3", None, None), _RT246._learned("B245W1", None, "P"), _RT246._learned("B245W1", "P", "가"),
+          _RT246._learned("B245W1", "R", None), _RT246._learned("B245W2", None, None)]
+_DC246._nodes, _SC246.answer, sys.stdin, _PH246._closed, tagger.coord_list = _keep246
+show("B246 ⓓ 재연결 — 옛 전역 기록(범위가 필요한 대상)은 안 씀 · 범위 기억은 문서 좌표 · 상위 칸(공유 P — 문서 좌표 가 안에서)이 범위 안일 때만 · "
+     "유일 대상 전역 기록은 그대로",
+     _rt246 == [None, "P::w", "P::w", None, "Q::x"], str(_rt246))
+
 done()

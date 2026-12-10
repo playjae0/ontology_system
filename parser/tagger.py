@@ -332,20 +332,20 @@ def scope_rows(pieces, refs, nodes, *, idx, shared, doc_coord=None, group_field=
     return out
 
 
-def suggest_doc_coord(filename, nodes, seps="_-. ()[]"):
-    """**파일명 제안**(B102 ② · LLM 0) — 구분자로 나눈 조각이 골격 이름·별칭에 정확(또는 라틴 대소문자
-    무시)으로 맞고 **가리키는 노드가 하나일 때만** 그 canonical · 아니면 None. 돌려주는 것은 `(canonical, 조각)`."""
+def suggest_doc_coord(filename, nodes, seps="_-. ()[]", sheets=()):
+    """**문서 좌표 제안**(B102 ② · B246 ① · LLM 0) — 파일명을 구분자로 나눈 조각과 **시트 이름**이 골격 이름·별칭에 정확(또는 라틴
+    대소문자 무시)으로 맞고 **가리키는 노드가 하나일 때만** 그 canonical · 아니면 None. 돌려주는 것은 `(canonical, 근거 문면)`."""
     import re
     stem = Path(str(filename)).stem
-    parts = [p for p in re.split("[" + re.escape(seps) + "]+", stem) if p] + [stem]
+    parts = [(p, f"파일명 조각 '{p}'") for p in [p for p in re.split("[" + re.escape(seps) + "]+", stem) if p] + [stem]]
     idx, shared, _a = scoped_index(nodes)
     hits = {}
-    for part in parts:
+    for part, why in parts + [(s, f"시트 이름 '{s}'") for s in sheets or () if s]:
         if part in shared:
             continue
         n = idx.get(part) or fold_hit(part, idx)
         if n is not None:
-            hits.setdefault(n["canonical"], part)
+            hits.setdefault(n["canonical"], why)
     return (next(iter(hits.items())) if len(hits) == 1 else (None, None))
 
 
@@ -512,8 +512,7 @@ def tag(pieces, *, layer=None, nodes=None, ref_field="process_ref",
     flat, axis_cut, axis_odd = strip_axis(flat, ref_field, axis_of(_snap_or_none()))   # 극성은 이름 앞에서 뗀다(B205 ① — 판단 · 기록 전)
 
     # ── ① 무LLM 사전 계산 — 무엇을 몇 번 물을지는 부르기 전에 안다.
-    refs = [p.get(ref_field) or None for p in flat]
-    pieces = flat
+    refs, pieces = [p.get(ref_field) or None for p in flat], flat
     keys, cache = [(r, p.get("process_group")) for p, r in zip(pieces, refs)], {}
     home = lambda g: (up_node(g, idx, _shared, nodes, doc_coord, cache) or {}).get("canonical")     # noqa: E731 — 상위 칸 풀이 하나(B245 ③)
     scope_of = lambda g: home(g) or doc_coord                     # noqa: E731 — 행의 범위: 상위 칸 → 문서 좌표 → 없음(B245 ①)
@@ -552,7 +551,8 @@ def tag(pieces, *, layer=None, nodes=None, ref_field="process_ref",
             "범위_안_해소_행": sum(1 for sc in scope_at if sc),
             # **좌표 진단**(B99 ⑧) — 목록 밖 표기 상위(표기 · 행 수) · LLM 전에 안다
             "목록밖_상위": sorted(((r, refs.count(r)) for r in misses),
-                                key=lambda x: (-x[1], x[0]))[:10], "극성_뗌": axis_cut, "극성_어긋남": axis_odd, "학습_사라짐": gone}
+                                key=lambda x: (-x[1], x[0]))[:10], "극성_뗌": axis_cut, "극성_어긋남": axis_odd, "학습_사라짐": gone,
+            "범위_없음": [] if doc_coord else [r for r, sc in zip(refs, scope_at) if r and sc is None and r in _shared]}   # B246 ①
     if notice is not None:
         notice(dict(plan))
 

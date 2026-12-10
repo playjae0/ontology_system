@@ -307,6 +307,10 @@ def coord_screen(doc_id=None):
                   f"목록 밖 {info['목록밖']:,}(인입에서 잠정 골격 노드 · `show learned`)"
                   + (f" · 학습 새로 {info['학습_새로']:,}" if info.get("학습_새로") else ""))
         coord_results(info, doc_id)
+        if info.get("범위_없음"):                         # 문서 좌표 없이 범위로 못 푼 공유 표기(B246 ①)
+            ss = list(dict.fromkeys(info["범위_없음"]))
+            print(f"   문서 좌표 없음 — 범위로 푸는 표기 {len(info['범위_없음']):,}행(표기 {' · '.join(ss[:5])})이 범위 없이 남는다 ▶ "
+                  f"python run.py ops relink all --doc {doc_id or '<doc_id>'} --coord <이름> --actor <이름> --apply")
 
     box = {"t": None}
 

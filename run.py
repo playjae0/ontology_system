@@ -527,7 +527,7 @@ def _dispatch(argv):
     if cmd in ("build", "query"):
         from cli._gate import require_live_or_allow
         sys.argv = [sys.argv[0], cmd] + require_live_or_allow(sys.argv[2:], command=cmd)
-    _rc = {"init": lambda: cmd_init(sys.argv[2:]),
+    table = {"init": lambda: cmd_init(sys.argv[2:]),
      "bootstrap": lambda: cmd_bootstrap(sys.argv[2:]),
      "rebuild": lambda: cmd_rebuild(sys.argv[2:]),
      # **`build`가 계약 이름이다**(문서 7 §7.1 진입점 계약) — 플랫폼이 subprocess로
@@ -549,7 +549,11 @@ def _dispatch(argv):
      "export": lambda: cmd_export(sys.argv[2:]),
      "llm-check": lambda: cmd_llm_check(sys.argv[2:]),
      "skeleton-confirm": lambda: cmd_skeleton_confirm(sys.argv[2:]),
-     "skeleton-status": lambda: cmd_skeleton_status(sys.argv[2:])}[cmd]()
+     "skeleton-status": lambda: cmd_skeleton_status(sys.argv[2:])}
+    if cmd not in table:                            # 모르는 명령 · --help — 트레이스백 대신 사용법(B246 ⑤)
+        print(f"사용법: python run.py <명령> [인자] — 명령: {' · '.join(sorted(table))}", file=sys.stderr)
+        raise SystemExit(2)                                                                      # [사용법]
+    _rc = table[cmd]()
     # **반환값을 종료 코드로 쓴다.** 안 그러면 실패한 명령이 exit 0으로 끝나
     # 플랫폼·스크립트가 "성공"으로 읽는다 — 실측: `export mermaid quality`가
     # 빈 다이어그램을 내고 0으로 끝났고, 그 뒤 실패 판정을 붙여도 여전히 0이었다.

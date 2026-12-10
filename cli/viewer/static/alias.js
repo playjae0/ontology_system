@@ -46,7 +46,7 @@ function alRow(r, withPath) {
     const d = el("details"); d.append(el("summary", "muted", `표본 ${r.samples.length}`));
     r.samples.forEach((x) => d.append(el("div", "muted", x))); s.append(d);
   }
-  const shared = r.shared.length ? `공유 ${r.shared.join(" · ")}` : "";
+  const shared = r.shared.length ? `공유 ${r.shared.join(" · ")}` + (r.rule ? ` (${r.rule})` : "") : (r.rule ? r.rule : "");
   const over = (r.overlap.length ? `겹침 ${r.overlap.join(" · ")}` : "") + (r.dict_miss ? " 사전 어긋남" : "");
   const rows = r.kind === "후보" ? `${r.rows}(보류)` : (r.dead ? "0 — 죽은 별칭" : String(r.rows))
     + (r.unknown.length ? ` · 모른다 ${r.unknown.join(" · ")}` : "");

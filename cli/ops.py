@@ -81,7 +81,8 @@ def _learn(a):
     surface = " ".join(a.args).strip()
     try:
         if a.op == "learn-promote":
-            r = coord_learn.promote(surface, a.actor)
+            from cli.provisional_ask import share
+            r = coord_learn.promote(surface, a.actor, share=share)   # 같은 짧은 이름 노드 모두에?(B246 ②)
             print(f"[승격] '{surface}' → {r['canonical']} — 골격 ALIASES에 더했다 ({r['file']})")
             print("  ▶ 다음 줄 — python run.py bootstrap   (사람 보증 별칭으로 맞는다)")
         else:

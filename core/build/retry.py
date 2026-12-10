@@ -498,6 +498,21 @@ def _withdraw_lowres(graphs, child_id, new_target, prov, heads=()):
                 e["provenance"] = [x for x in e["provenance"] if x != prov]
 
 
+def _learned(surface, up, doc_coord):
+    """재연결의 좌표 학습 적중 — 인입(`tagger.tag`)과 같은 함수 `learned_hits` · 같은 범위 차례(상위 칸 풀이 `up_node` → 문서 좌표 ·
+    범위가 필요한 대상의 옛 전역 기록은 쓰지 않는다 — B246 ④) · canonical 또는 None."""
+    from core.state import surface_book
+    from core.state.bootstrap import coord_layer
+    from parser import tagger as T
+    from parser.coord_rows import learned_hits
+    lay = coord_layer()
+    nodes = T.coord_list(lay)
+    idx, shared, _a = T.scoped_index(nodes)
+    scope_of = lambda g: (T.up_node(g, idx, shared, nodes, doc_coord, {}) or {}).get("canonical") or doc_coord   # noqa: E731
+    rec = {k: v for k, v in surface_book.learned()["채택"].items() if v.get("layer") in (None, lay)}
+    return learned_hits([(surface, up)], nodes, rec, scope_of, shared, T.subtree)[0].get((surface, up))
+
+
 def _retry_anchor(pl, item, graphs, cfgs, dic):
     """미해소 좌표 재시도 — 성공하면 **보유분을 전부 착지시킨다**(§4.4-98).
 
@@ -532,11 +547,10 @@ def _retry_anchor(pl, item, graphs, cfgs, dic):
         ref, rlay, rg = provisional.seed_at(graphs, cfgs, dic, item.get("doc_id"), surface, gi.get("parent"),
                                             pl.get("provenance"), gi)
     if ref is None:
-        # **좌표 학습 기록**(B101 ② · B113 ③) — LLM이 채택한 표기는 인입이 바로 쓴다 · 재연결도 같은 기록을 본다
-        from core.state import surface_book
-        x = surface_book.learned()["채택"].get(surface) or {}
-        if x.get("canonical"):
-            ref, rlay, rg = _tier1(x["canonical"], category, graphs, dic)
+        # **좌표 학습 기록**(B101 ② · B113 ③ · B246 ④) — 인입과 같은 적중(범위 기억은 보류 행의 상위 칸 → 문서 좌표 기록 안에서만)
+        hit = _learned(surface, (gi or {}).get("parent"), (_doc_coords().get(item.get("doc_id")) or {}).get("coord"))
+        if hit:
+            ref, rlay, rg = _tier1(hit, category, graphs, dic)
     if ref is None:
         return False                                    # 아직 골격에 없다 — 남긴다
     cfg = cfgs[rlay]

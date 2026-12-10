@@ -11,67 +11,67 @@
   },
   "test_g3": {
    "n": 77,
-   "secs": 1
+   "secs": 2
   },
   "test_query": {
    "n": 104,
-   "secs": 14
+   "secs": 15
   },
   "test_ops": {
    "n": 62,
-   "secs": 5
+   "secs": 6
   },
   "test_intake": {
    "n": 100,
-   "secs": 22
+   "secs": 24
   },
   "test_ingest_view": {
    "n": 80,
-   "secs": 35
+   "secs": 36
   },
   "test_coord": {
-   "n": 111,
+   "n": 114,
    "secs": 18
   },
   "test_catalog": {
    "n": 104,
-   "secs": 30
+   "secs": 32
   },
   "test_safety": {
    "n": 36,
-   "secs": 63
+   "secs": 67
   },
   "test_judge": {
-   "n": 111,
+   "n": 112,
    "secs": 28
   },
   "test_build": {
    "n": 84,
-   "secs": 30
+   "secs": 26
   },
   "test_rebuild": {
    "n": 52,
-   "secs": 24
+   "secs": 30
   },
   "test_g6_rehearsal": {
    "n": 18,
-   "secs": 6
+   "secs": 9
   },
   "test_structure": {
    "n": 120,
-   "secs": 46
+   "secs": 50
   },
   "test_g6_capture": {
    "n": 12,
-   "secs": 25
+   "secs": 28
   },
   "test_g6_close": {
    "n": 41,
-   "secs": 44
+   "secs": 47
   },
   "test_contract": {
    "n": 70,
-   "secs": 14
+   "secs": 16
   },
   "test_p1_core6": {
    "n": 44,
@@ -87,7 +87,7 @@
   },
   "test_p1_form": {
    "n": 35,
-   "secs": 5
+   "secs": 3
   },
   "test_p1_media": {
    "n": 23,
@@ -99,15 +99,15 @@
   },
   "test_p3_register": {
    "n": 127,
-   "secs": 48
+   "secs": 51
   },
   "test_p3_prompt": {
    "n": 60,
-   "secs": 1
+   "secs": 2
   },
   "test_p3_gate": {
    "n": 79,
-   "secs": 6
+   "secs": 5
   },
   "test_p3_view": {
    "n": 32,
@@ -115,19 +115,19 @@
   },
   "test_p3_recover": {
    "n": 38,
-   "secs": 2
+   "secs": 1
   },
   "test_p3_screen": {
    "n": 52,
-   "secs": 7
+   "secs": 10
   },
   "test_p3_ledger": {
    "n": 46,
-   "secs": 5
+   "secs": 3
   },
   "test_p3_flow": {
    "n": 69,
-   "secs": 10
+   "secs": 11
   },
   "test_2a_gateway": {
    "n": 78,
@@ -1633,6 +1633,22 @@
    "suite": "test_coord",
    "from": 109,
    "to": 111,
+   "why": ""
+  },
+  {
+   "at": "2026-12-10",
+   "head": "fcdad5b",
+   "suite": "test_coord",
+   "from": 111,
+   "to": 114,
+   "why": ""
+  },
+  {
+   "at": "2026-12-10",
+   "head": "fcdad5b",
+   "suite": "test_judge",
+   "from": 111,
+   "to": 112,
    "why": ""
   }
  ]

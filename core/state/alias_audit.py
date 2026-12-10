@@ -153,7 +153,7 @@ def siblings(world, nid, parents, kids):
 # ---------------------------------------------------------------- 짝
 def pairs(world=None, book=None, dic=None):
     """짝 전부 — 노드 경로 차례. 짝 = `{surface, layer, canonical, category, node_id, source, path, siblings, others, shared,
-    overlap, dict_miss, rows, docs, unknown, samples, dead, key}` (`key` = (표기, 층, 카테고리, canonical) — 판정 목록의 열쇠)."""
+    overlap, dict_miss, rule, rows, docs, unknown, samples, dead, key}` (`key` = (표기, 층, 카테고리, canonical) — 판정 목록의 열쇠)."""
     from core.dictionary import Dictionary
     from core.state.status import is_live
     from core.state.world import World
@@ -176,7 +176,11 @@ def pairs(world=None, book=None, dic=None):
             if not seed and not (r and r.get("status") == AB.LIVE):
                 continue
             raw.append((n, s, "골격" if seed else r.get("source")))
-    by_norm, by_key = {}, {}
+    by_norm, by_key, tree = {}, {}, {}
+    for _lay, n in w.nodes():                                   # TREE 이름(canonical · 짧은 이름) — 범위로 갈리는 겹침의 재료(B246 ③)
+        if is_live(n) and n.get("status") == "seed":
+            for k in {norm(n["canonical"]), norm(_short(n["canonical"]))}:
+                tree.setdefault(k, set()).add(n["id"])
     for n, s, _src in raw:
         by_norm.setdefault(norm(s), set()).add(n["id"])
         by_key.setdefault(_key(s), {}).setdefault(n["id"], set()).add(s)
@@ -187,12 +191,15 @@ def pairs(world=None, book=None, dic=None):
         overlap = sorted(f"{w.get(o)['canonical']}('{t}')" for o, ts in by_key[_key(s)].items() if o != nid
                          for t in ts if norm(t) != norm(s))
         u = used(s, provs.get(nid, []))
+        # **공유 규칙**(B246 ③ — 골격 팩 §6 ③ · ⑤) — 그 공정 문서가 아직 없을 수 있다: 죽은 별칭 표지를 달지 않는다
+        rule = ("같은 짧은 이름 묶음" if shared and all(_short(c) == _short(n["canonical"]) for c in shared) else
+                "범위로 갈리는 겹침" if tree.get(norm(s), set()) - {nid} else None)
         out.append({"surface": s, "layer": n.get("layer"), "canonical": n["canonical"], "category": n["category"],
                     "node_id": nid, "source": src, "path": node_path(w, nid, parents),
                     "siblings": siblings(w, nid, parents, kids)[:8],
                     "others": sorted(a["surface"] for a in n.get("aliases") or [] if a["surface"] != s)[:8],
-                    "shared": shared, "overlap": overlap, "dict_miss": nid not in (entries.get(norm(s)) or []),
-                    **u, "dead": u["rows"] == 0 and not u["unknown"]})
+                    "shared": shared, "overlap": overlap, "dict_miss": nid not in (entries.get(norm(s)) or []), "rule": rule,
+                    **u, "dead": u["rows"] == 0 and not u["unknown"] and not rule})
     out.sort(key=lambda p: (p["path"], p["surface"]))
     return out
 

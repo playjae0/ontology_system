@@ -30,7 +30,7 @@ def rows():
     return sorted(b.items(), key=lambda kv: (-int(kv[1].get("hits") or 0), kv[0]))
 
 
-def promote(surface, actor):
+def promote(surface, actor, share=None):
     """**승격** — 학습 기록을 골격 `ALIASES`로 옮긴다(사람 보증) · 기록은 지운다 · 다음 줄 `bootstrap`."""
     if not actor:
         raise LearnRefused("행위자 미지정 — 승격은 로그에 행위자를 남긴다")
@@ -38,22 +38,18 @@ def promote(surface, actor):
     rec = b["채택"].get(surface)
     if not rec:
         raise LearnRefused(f"학습 기록에 '{surface}'가 없다 — python run.py show learned")
-    if rec.get("범위"):                                                # 범위 기억은 한 노드의 별칭이 아니다(B245 ①)
-        from parser.coord_rows import short_name
-        from parser.tagger import coord_list
-        nodes = coord_list(rec.get("layer"))
-        names = {short_name(n) for n in nodes if n["canonical"] in rec["범위"].values()}
-        raise LearnRefused(f"'{surface}'는 범위 기억이다({rec['범위']}) — 같은 짧은 이름 노드 "
-                           f"{[n['canonical'] for n in nodes if short_name(n) in names]} — 골격 파일 ALIASES에 그 표기를 모두에"
-                           "(골격 팩 §6 ③) → python run.py bootstrap")
+    c = rec.get("canonical") or next(iter(rec["범위"].values()))
+    also = (share(c, surface, note=not rec.get("범위")) if share else None) or []   # 같은 짧은 이름 노드 모두에?(B246 ② — 사람이 묻는다)
+    if rec.get("범위") and not also:                                  # 범위 기억을 한 노드로 넓히지 않는다(B245 ①)
+        raise LearnRefused(f"'{surface}'는 범위 기억이다({rec['범위']}) — 같은 짧은 이름 노드 모두에 넣거나(Y) 골격 파일 ALIASES에 "
+                           "그 표기를 모두에(골격 팩 §6 ③) → python run.py bootstrap")
     from core.state import provisional_hand
-    lay, p = provisional_hand.add_alias(rec["canonical"], surface, err=LearnRefused)   # `ALIASES`에 쓰는 자리 하나(B184 ②)
+    lay, p = provisional_hand.add_alias([c, *also], surface, err=LearnRefused)   # `ALIASES`에 쓰는 자리 하나(B184 ②)
     b["채택"].pop(surface)
     surface_book.write_learned(b)
     from core.state.ops import log_op
-    log_op("learn:promote", actor, [rec.get("id") or rec["canonical"]], "",
-           {"surface": surface, "canonical": rec["canonical"], "skeleton": paths.show(p)})
-    return {"surface": surface, "canonical": rec["canonical"], "layer": lay, "file": p}
+    log_op("learn:promote", actor, [rec.get("id") or c], "", {"surface": surface, "canonical": [c, *also], "skeleton": paths.show(p)})
+    return {"surface": surface, "canonical": " · ".join([c, *also]), "layer": lay, "file": p}
 
 
 def reject(surface, actor):

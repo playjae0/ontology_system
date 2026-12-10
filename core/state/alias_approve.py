@@ -120,6 +120,9 @@ def approve(decisions, actor, made=None):
             out["refused"].append((s, str(e).splitlines()[0]))
             continue
         out["done"][how] += 1
+        ss = PH.same_short(d.get("to")) if how in (MOVE, TAKE) and d.get("to") else []    # 묻지 않는다 — 알린다(B246 ②)
+        if ss:
+            out.setdefault("share", []).append(f"'{s}' → {d['to']} — 같은 짧은 이름 노드 {ss} — 모두에 넣으려면 골격 ALIASES(§6 ③)")
         if how in (DROP, MOVE):
             out["rows"] += int(it.get("rows") or 0)
             out["docs"] += [x for x in it.get("docs") or [] if x not in out["docs"]]
@@ -129,6 +132,7 @@ def approve(decisions, actor, made=None):
         PH._replant(lay)
     rv.save()
     out["line"], out["next"] = _end_lines(out)
+    out["line"] += "".join(f" · {x}" for x in out.get("share") or [])
     return out
 
 

@@ -66,14 +66,38 @@ def _write(p, seed):
 
 
 def add_alias(canonical, surface, err=Refused, layer=None):
-    """**골격 `ALIASES`에 쓰는 자리 하나** — `canonical`(골격 노드) 아래에 `surface` · 돌려주는 것은 `(층, 파일)` · 층을 주지 않으면 좌표 층."""
+    """**골격 `ALIASES`에 쓰는 자리 하나** — `canonical`(골격 노드 · 또는 그 목록 — B246 ②) 아래에 `surface` · 쓰기 한 번 · 돌려주는 것은
+    `(층, 파일)` · 층을 주지 않으면 좌표 층."""
     lay, p = skeleton_file(err, layer)
     seed = _read(p)
-    al = seed.setdefault("ALIASES", {}).setdefault(canonical, [])
-    if surface not in al:
-        al.append(surface)
+    for c in [canonical] if isinstance(canonical, str) else canonical:
+        al = seed.setdefault("ALIASES", {}).setdefault(c, [])
+        if surface not in al:
+            al.append(surface)
     _write(p, seed)
     return lay, p
+
+
+def _closed(layer=None):
+    from core.state.bootstrap import coord_layer
+    from parser.tagger import closed_list
+    return closed_list(layer or coord_layer())
+
+
+def same_short(canonical, layer=None):
+    """그 노드와 **짧은 이름이 같은 다른 골격 노드**(B246 ② — `coord_rows.short_name` 규칙 · 지금 닫힌 목록) · canonical 목록."""
+    from parser.coord_rows import short_name
+    nodes = _closed(layer)
+    me = next((n for n in nodes if n["canonical"] == canonical), None)
+    return [n["canonical"] for n in nodes if me is not None and n is not me and short_name(n) == short_name(me)]
+
+
+def qualified(surface, canonical, layer=None):
+    """표기에 그 노드의 **상위 이름 · 상위 별칭**이 들어 있나(골격 팩 §6 ② — 그 노드에만 · 이름 표기 대조 키로)."""
+    from parser.namefold import key
+    by = {n["canonical"]: n for n in _closed(layer)}
+    up = by.get((by.get(canonical) or {}).get("parent"))
+    return up is not None and any(key(k) and key(k) in key(surface) for k in [up["canonical"], *(up.get("aliases") or [])])
 
 
 def drop_alias(canonical, surface, err=Refused, layer=None):
@@ -228,7 +252,7 @@ def promote(actor, *, nid=None, surface=None, parent=None, reason=""):
     return {"canonical": spec.canonical, "parent": up, "id": got, "file": p}
 
 
-def merge(actor, *, target, nid=None, surface=None, reason=""):
+def merge(actor, *, target, nid=None, surface=None, reason="", also=()):
     """**합침** — 표기를 골격 노드 `target`(canonical — 사람이 고정한 것)의 `ALIASES`로. 이미 세운 잠정(`nid`)이면 재구축이
     필요하다(`rebuild: True` — 그 자리에서 이름을 고치는 둘째 길 0) · 아직 세우지 않은 표기(`surface`)면 그 자리의 골격 심기."""
     from core.state.ops import log_op
@@ -247,7 +271,7 @@ def merge(actor, *, target, nid=None, surface=None, reason=""):
     if t.get(PROVISIONAL):                        # 잠정 대상(B206 ③) — 골격 파일에 노드가 없다: 그 노드의 별칭(사람 판단 기록 · ALIASES 0)
         return _merge_provisional(actor, t, n, nid, list(dict.fromkeys(words)), reason, lay, cat)
     for w in dict.fromkeys(words):
-        _lay, p = add_alias(target, w)
+        _lay, p = add_alias([target, *also], w)               # 같은 짧은 이름 노드 모두에(B246 ② — 사람이 Y)
     if n is None:
         _replant(lay)
     else:
