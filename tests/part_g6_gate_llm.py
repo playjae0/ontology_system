@@ -207,7 +207,7 @@ with contextlib.redirect_stdout(_b2):
     GT.loop([dict(_seen["row"], done=None)], "B203시험", title="t", ask=lambda q, _f=["? 1", "c"]: _f.pop(0))
 _t5 = GT._target(1, _seen["row"], "5")
 show("B203 ⓘ `m 1 5` · `k 1 5`가 같은 번호 목록(후보 다음 골격 · 이어지는 번호) · `? 1` 펼친 뒤에도 번호 같음",
-     [x["n"] for x in _pk] == list(range(1, len(_pk) + 1)) and _t5 == _pk[4] and f"{GT._no(5)} {_pk[4]['name']} —" in _b2.getvalue(),
+     [x["n"] for x in _pk] == list(range(1, len(_pk) + 1)) and _t5 == _pk[4] and f"{GT._no(1)} {_pk[0]['name']} —" in _b2.getvalue(),   # 고침(B243 — `? 1` = 1번 아래 한 단)
      f"5 = {(_t5 or {}).get('name')}")
 _rj, _oj = _go203("B203J", "B203 받침", lambda r: "스태킹 밑에 새로")
 _pj = PH.placed().get((_key203("B203 받침"), "조립")) or {}
@@ -421,6 +421,56 @@ show("B227 ⓒ 골격 칸 — 위 공정 폴딩인 줄 「cell unloading」 후�
      and _amb is None and "여럿" in _b3.getvalue() and GJ.version(_r1["skeleton"]) != GJ.version(GJ.listing("폴딩")),
      f"후보 {_near(_r1)} · {_near(_r2)} · 찾기 {_seek} · 별칭 {_alias('인스펙션::치수 Vision Unit')} · "
      f"{[ln.strip() for ln in GT.row_lines(1, _r1) if '추린 후보' in ln][:1]}")
+
+# ── B243 골격 칸 처분 화면 — 위 공정 자신이 고를 곳 맨 앞 · `?` 단계 · 칸 너비(창작: 아래가 빈 위 공정 「라미네이션」 · 골격 밖 위 공정 · 긴 표기)
+_seed["TREE"][0]["조립"].append("라미네이션")
+_sp.write_text(json.dumps(_seed, ensure_ascii=False, indent=2), encoding="utf-8")
+bootstrap("process", echo=False)
+_r243 = [{"kind": "gate", "surface": s, "up_name": u, "candidates": []} for s, u in (("라미 보조 지그", "라미네이션"), ("프레스 세척", "없는공정"),
+                                                                                  ("Electrode Sheet Auto Loading Unit", "노칭"),
+                                                                                  ("타발 부품", next(x["canonical"] for x in GJ.listing(None) if x["host"] is False)))]
+GJ.judge(_r243, live=True)
+_ln243 = [_screen.strip_ansi(x) for x in GT.row_lines(1, _r243[0])]
+with contextlib.redirect_stdout(io.StringIO()) as _b243:
+    GT._apply(1, _r243[0], "k", "1", "B243시험")
+    GT._apply(4, _r243[3], "k", "1", "B243시험")
+show("B243 ⓑ 위 공정 — 아래가 빈 위 공정 「라미네이션」이 고를 곳 1번(표 · k 안내 같은 번호) · `k 1` → 그 밑에 잠정 · 전역 맨 아래 단이면 갈 길 안내",
+     GJ.picks(_r243[0])[0]["name"] == "라미네이션" and any("위 공정 ① 라미네이션 (k 1 = 그 밑에 새로)" in x for x in _ln243)
+     and any("k 1 하위로(라미네이션 밑)" in x for x in _ln243) and any(v.get("under") == "라미네이션" for v in PH.placed().values())
+     and "✓ 새로 만들기 → 조립 › 라미네이션 › 라미 보조 지그 (잠정)" in str(_r243[0].get("done")) and "갈 길: k 1 뒤" in _b243.getvalue()
+     and not _r243[3].get("done"), f"{_ln243[:4]} · {_r243[0].get('done')} · {_b243.getvalue()[-300:]}")
+_pk243 = next(x["n"] for x in GJ.picks(_r243[1]) if x["name"] == "패키징")
+with contextlib.redirect_stdout(io.StringIO()) as _q243:
+    [GT._stage(*a) for a in ((_r243[1],), (_r243[2],), (_r243[1], _pk243))]       # `?` 둘 · `? <번호>` 하나
+_n243 = next(x["n"] for x in GJ.picks(_r243[1]) if x["name"] == "파우치 포밍")
+_qq = _q243.getvalue().split("     ① 노칭 —")
+show("B243 ⓒ `?` 단계 — 위 공정이 골격 밖이면 맨 위 단 아래 첫 단(공정 그룹 다섯 · 잎 0 · 더 아래 수) · 위 공정이 있으면 그것 + 바로 아래 한 단 · "
+     "`? <번호>`는 그 아래 한 단 — 그 번호로 `k` · `m`이 같은 노드",
+     all(f" {g} — 조립 › {g} · " in _qq[0] for g in ("노칭", "스태킹", "탭용접", "패키징", "라미네이션")) and "파우치 포밍" not in _qq[0]
+     and "더 아래 — 깊이 3" in _qq[0] and "① 노칭 — 조립 › 노칭" in _q243.getvalue() and "노칭 타발 — 조립 › 노칭 › 노칭 타발" in _qq[1]
+     and f"{GT._no(_n243)} 파우치 포밍 — 조립 › 패키징 › 파우치 포밍" in _q243.getvalue()
+     and GT._target(2, _r243[1], str(_n243))["canonical"] == next(x for x in GJ.picks(_r243[1]) if x["n"] == _n243)["canonical"],
+     _q243.getvalue()[-700:])
+
+
+def _tty243(cols):                          # pty 자식이 그 줄을 그린다(터미널일 때만 칸이 넓어진다) — 열 수는 `COLUMNS`
+    import os as _o, pty, subprocess as _sp243
+    m, s_ = pty.openpty()
+    code = ("from core.state import gate_judge as GJ; from cli import gate_table as GT; r = {'kind': 'gate', 'surface': 'Electrode Sheet Auto "
+            "Loading Unit', 'up_name': '노칭', 'candidates': []}; GJ.judge([r], live=False); print(chr(10).join(GT.row_lines(3, r)))")
+    _sp243.run([sys.executable, "-c", code], cwd=str(ROOT), stdout=s_, stderr=s_, stdin=_sp243.DEVNULL, env={**_o.environ, "COLUMNS": str(cols)})
+    _o.close(s_)
+    out = b""
+    with contextlib.suppress(OSError):
+        while (b := _o.read(m, 4096)):
+            out += b
+    return _screen.strip_ansi(out.decode("utf-8", "replace"))
+
+
+_w243, _s243, _p243 = _tty243(260), _tty243(150), "\n".join(_screen.strip_ansi(x) for x in GT.row_lines(3, _r243[2]))
+show("B243 ⓓ 칸 너비 — 넓은 터미널은 표기 33자 전문(전문 줄 0) · 좁은 터미널은 「표기 전문」 한 줄 · 비대화형은 지금 너비(18자 칸 · 전문 줄 0)",
+     " Electrode Sheet Auto Loading Unit " in _w243 and "전문:" not in _w243 and "표기 전문: Electrode Sheet Auto Loading Unit" in _s243
+     and "Electrode Sheet A… 행" in _p243 and "전문:" not in _p243, f"{_w243[:300]} ‖ {_s243[:400]}")
 
 init.init(fresh_=True, all_=True)
 for d in set(_made):
