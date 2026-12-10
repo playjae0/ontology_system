@@ -77,7 +77,7 @@ def reject(surface, actor):
     surface_book.write_learned(b)
     log_op("learn:reject", actor, [rec.get("id") or rec.get("canonical") or surface], "",
            {"surface": surface, "canonical": rec.get("canonical"), **({"범위": rec["범위"]} if rec.get("범위") else {})})
-    return {"surface": surface, "canonical": rec.get("canonical")}
+    return {"surface": surface, "canonical": rec.get("canonical") or " · ".join(f"{c}({r} 아래)" for r, c in rec["범위"].items())}
 
 
 def sources_for(node):
