@@ -24,7 +24,7 @@ def _row(it, rv):
     r = rv.get(it["k"]) or {}
     h = r.get("human") or {}
     return {"surface": it["surface"], "target": it["target"], "kind": it["kind"], "source": it.get("source"),
-            "path": it.get("path"), "shared": it.get("shared") or [], "overlap": it.get("overlap") or [],
+            "path": it.get("path"), "shared": it.get("shared") or [], "overlap": it.get("overlap") or [], "rule": it.get("rule"),
             "dict_miss": it.get("dict_miss", False), "rows": it.get("rows", 0), "docs": it.get("docs") or [],
             "unknown": it.get("unknown") or [], "samples": it.get("samples") or [], "dead": it.get("dead", False),
             "reason": it.get("reason"), "candidates": it.get("candidates") or [],

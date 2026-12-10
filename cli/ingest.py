@@ -188,7 +188,7 @@ def _sheet_gate(doc, sel, *, spec=None, dry_run=False, ask=True, coord=None):
         # **문서 좌표**도 이 관문 자리에서 정한다(B102 ② — 한 번 묻는다 · 한 줄)
         from cli import doc_coord as DC
         return roles, None, DC.decide(doc, sel["doc_id"], spec=coord, ask=ask and not dry_run,
-                                        write=not dry_run, prose=kind == "prose")[0]
+                                        write=not dry_run, prose=kind == "prose", sheets=list(roles or {}))[0]
     return None, {"status": FAIL if stop["kind"] == SG.REFUSED else SKIP,
                   "reason": stop["reason"]}, None
 

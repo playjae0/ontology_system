@@ -167,7 +167,7 @@ def payload(i, it):
                 "보류 사유": it.get("reason"), "후보 노드": it.get("candidates") or [], "행 수": it.get("rows")}
     return {"id": i, "종류": PAIR, "표기": it["surface"], "노드": it.get("path") or it.get("canonical"),
             "canonical": it.get("canonical"), "카테고리": it.get("category"), "형제": it.get("siblings") or [],
-            "그 노드의 다른 별칭": it.get("others") or [], "같은 표기를 쓰는 다른 노드": it.get("shared") or [],
+            "그 노드의 다른 별칭": it.get("others") or [], "같은 표기를 쓰는 다른 노드": it.get("shared") or [], "rule": it.get("rule"),
             "표본": (it.get("samples") or [])[:2]}
 
 

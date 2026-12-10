@@ -398,6 +398,23 @@ show("B200 ⓕ 공유 별칭 보류 — 「표기 모호 — '비전 검사'의 
      "이 행의 범위(패키징)에 없다" in _rs.get("B200F#F1", "") and "'비전 검사'의 노드 여럿(" in _rs.get("B200F#F1", "")
      and "범위 없음 — 문서 좌표(--coord) 또는 상위 칸" in _rs.get("B200G#F2", ""), " ‖ ".join(f"{k} {v}" for k, v in _rs.items()))
 
+# B246 ③ · ② 뷰어 — 공유 규칙 칸(같은 짧은 이름 묶음 · 범위로 갈리는 겹침) · 행 0이어도 죽은 별칭 아님 · LLM 재료 rule · 지시문 판 · 뷰어 승인 알림
+_sk = json.loads(_skp.read_text(encoding="utf-8"))
+for _k, _add in (("노칭::비전검사", ["비전검사", "적층"]), ("스태킹::비전검사", ["비전검사"])):
+    _sk["ALIASES"][_k] = _sk["ALIASES"].get(_k, []) + _add
+_skp.write_text(json.dumps(_sk, ensure_ascii=False, indent=2), encoding="utf-8")
+_boot()
+_pp = {(p["surface"], p["canonical"]): p for p in AA.pairs()}
+_g, _o = _pp.get(("비전검사", "노칭::비전검사")) or {}, _pp.get(("적층", "노칭::비전검사")) or {}
+_it = next(it for it in AR.items() if it["surface"] == "비전검사")
+_ap = AP.approve([{"surface": "비전 검사", "target": {"layer": "process", "canonical": "노칭::비전검사", "category": "Process"},
+                   "kind": AR.PAIR, "disposition": AP.MOVE, "to": "스태킹::비전검사"}], "B246시험")
+_pr = (ROOT / "prompts" / "0.3_alias_review.md").read_text(encoding="utf-8")
+show("B246 ⓒ 점검 — 「같은 짧은 이름 묶음」(행 0이어도 죽은 별칭 아님) · 「범위로 갈리는 겹침」 · LLM 재료 rule · 지시문 ar-1.1 한 줄 · 뷰어 승인 알림",
+     _g.get("rule") == "같은 짧은 이름 묶음" and _g.get("rows") == 0 and not _g.get("dead") and _o.get("rule") == "범위로 갈리는 겹침"
+     and AR.payload(1, _it).get("rule") == "같은 짧은 이름 묶음" and "version: ar-1.1" in _pr and "`rule`이 있는 짝은 같은 표기를" in _pr
+     and "같은 짧은 이름 노드 ['노칭::비전검사']" in _ap["line"], f"{_g.get('rule')} · {_o.get('rule')} · {_ap['line'][-90:]}")
+
 init.init(fresh_=True, all_=True)
 
 done()

@@ -311,10 +311,10 @@ print("\n■ 은퇴 명령 (B229 ① · B235 ①)")
 full_run()
 _sp5.run([sys.executable, str(ROOT / "run.py"), "all"], capture_output=True, cwd=str(ROOT), stdin=_sp5.DEVNULL)
 _gone = [_sp5.run([sys.executable, str(ROOT / "run.py"), *c], capture_output=True, text=True, cwd=str(ROOT), stdin=_sp5.DEVNULL)
-         for c in (("ingest", "x.json"), ("platform", "queue"), ("golden", "score"), ("gauges",), ("scan", "x.xlsx"))]
+         for c in (("ingest", "x.json"), ("platform", "queue"), ("golden", "score"), ("gauges",), ("scan", "x.xlsx"), ("--help",))]
 _help = (ROOT / "run.py").read_text(encoding="utf-8").split('"""')[1]
-show("은퇴 명령은 모르는 명령 길로 간다 · 도움말에 없다 · 모듈이 없다 — ingest(구 이름) · platform · golden · gauges · scan",
-     all("KeyError" in g.stderr for g in _gone)
+show("은퇴 명령 · --help는 모르는 명령 길(사용법 · rc 2 · 트레이스백 0 — B246 ⑤)로 간다 · 도움말에 없다 · 모듈이 없다 — ingest(구 이름) · platform · golden · gauges · scan",
+     all("사용법: python run.py" in g.stderr and g.returncode == 2 and "Traceback" not in g.stderr for g in _gone)
      and not any(f"run.py {c}" in _help for c in ("platform", "golden", "gauges", "scan"))
      and not (ROOT / "cli" / "platform.py").exists() and not (ROOT / "cli" / "golden.py").exists(),
      [g.stderr.strip().splitlines()[-1:] for g in _gone])

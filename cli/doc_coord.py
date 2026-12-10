@@ -78,9 +78,10 @@ def _resolve(name, nodes):
     return n["canonical"]
 
 
-def decide(doc, doc_id, spec=None, ask=True, write=True, prose=False):
+def decide(doc, doc_id, spec=None, ask=True, write=True, prose=False, sheets=()):
     """문서 좌표를 정한다 — `(canonical 또는 None, 출처)` · 한 줄을 낸다. `write=False`(`--dry-run`)면 기록하지 않는다 ·
-    `prose`(산문)면 파일명 제안을 묻지 않고는 걸지 않는다(B227 ① — 묻는 길 · 기록 · `--coord`는 그대로)."""
+    `prose`(산문)면 파일명 제안을 묻지 않고는 걸지 않는다(B227 ① — 묻는 길 · 기록 · `--coord`는 그대로) · 제안 근거는 파일명 조각과
+    시트 이름(`sheets` — B246 ①) · 터미널은 제안이 있거나 골격 1단이 둘 이상이면 한 번 묻는다(답은 기록)."""
     from parser import tagger
     nodes = _nodes()
     if spec is not None:
@@ -91,15 +92,17 @@ def decide(doc, doc_id, spec=None, ask=True, write=True, prose=False):
     elif recorded(doc_id) is not None:
         coord, src = recorded(doc_id).get("coord"), "기록"
     else:
-        sug, part = tagger.suggest_doc_coord(Path(str(doc)).name, nodes)
+        sug, part = tagger.suggest_doc_coord(Path(str(doc)).name, nodes, sheets=sheets)
+        roots = [n["canonical"] for n in nodes if not n.get("parent")]
         coord, src = sug, ("파일명" if sug else "없음")
         if prose and sug and not (ask and sys.stdin.isatty()):
             print(f"   문서 좌표 — 없음 (산문 — 파일명 제안 '{sug}'는 걸지 않는다 · 공정 문서면 --coord {sug})")
             return None, "없음"
-        # 터미널은 **제안이 있을 때만** 묻는다(수락 확인) — 제안이 없으면 없음(바꾸려면 --coord)
-        if ask and sug and sys.stdin.isatty():
+        # 터미널은 제안이 있으면(수락 확인) · 없어도 골격 1단이 둘 이상이면(어느 영역인가 — B246 ①) 한 번 묻는다
+        if ask and (sug or len(roots) > 1) and sys.stdin.isatty():
             from cli import _screen
-            ans = _screen.answer(f"   문서 좌표 — 제안 '{sug}'(파일명 조각 '{part}') · Enter=수락 · 이름 · -=없음 > ",
+            ans = _screen.answer(f"   문서 좌표 — 제안 '{sug}'({part}) · Enter=수락 · 이름 · -=없음 > " if sug else
+                                 f"   문서 좌표 — 이 문서는 어느 영역 · 공정의 문서인가(1단: {' · '.join(roots)}) · 이름 · Enter=없음 > ",
                                  "text", eof="")
             if ans is None:                  # Ctrl-C — 제안을 수락한 것으로 읽지 않는다(멈춤)
                 raise KeyboardInterrupt

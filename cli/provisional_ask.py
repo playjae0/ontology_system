@@ -42,6 +42,24 @@ def _pick(rest, cands):
     return rest or (cands[0]["name"] if cands else None)
 
 
+def share(target, surface, indent="  ", note=True):
+    """**같은 짧은 이름 노드 모두에?**(B246 ② — 골격 칸 처분 `m` · `ops learn-promote`) — 더 넣을 노드 목록 · 같은 짧은 이름 노드가 없거나
+    상위가 붙은 표기(골격 팩 §6 ②)면 묻지 않고 `[]` · 아니오 · 비대화형이면 `None`(그 노드에만 — `note`면 한 줄 · 비대화형은 다음 줄도)."""
+    import sys
+    from core.state import provisional_hand as PH
+    others = PH.same_short(target)
+    if not others or PH.qualified(surface or "", target):
+        return []
+    tty = sys.stdin.isatty()
+    if tty and _screen.answer(f"{indent}같은 짧은 이름 노드 {len(others) + 1}곳({' · '.join([target, *others])}) — 이 표기를 모두에 넣을까"
+                              "(골격 팩 §6 ③) [Y/n] > ", "Yes", eof=False):
+        return others
+    if note:
+        print(f"{indent}다른 공정 문서의 이 표기는 이 노드로 간다 — 범위 밖이면 어긋남으로 보류"
+              + ("" if tty else f" ▶ 모두에 넣으려면 골격 파일 ALIASES의 {others}에도 '{surface}'(§6 ③) → python run.py bootstrap"))
+    return None
+
+
 def decide(row, actor, ask=None, indent="     ", answer=None, under=None, at=None):
     """한 줄 — `answer`가 있으면 묻지 않고 그 답(문 · 쌍 줄은 늘 `answer` — 표 고리 `cli/gate_table`의 처분) · `under` = 새로 만들기의
     부모(골격 노드 canonical — B203 ④). 돌려주는 것 `(한 일, 재구축 필요)` · 그 줄에 쓸 수 없는 글쇠는 거부(기록 0 — B202 ③)."""
@@ -89,7 +107,8 @@ def decide(row, actor, ask=None, indent="     ", answer=None, under=None, at=Non
             target = target or (ask(f"{indent}  합칠 골격 노드 이름(Enter = 건너뜀): ") or "").strip()
             if not target:
                 return "건너뜀", False
-            r = PH.merge(actor, target=target, nid=row.get("nid"), surface=None if row.get("nid") else row["surface"])
+            also = share(target, row.get("surface") or row.get("canonical"), indent)
+            r = PH.merge(actor, target=target, nid=row.get("nid"), surface=None if row.get("nid") else row["surface"], also=also or ())
             print(f"{indent}같은 것으로 — '{' · '.join(r['surfaces'])}' → {r['target']} "
                   + ("잠정 노드의 별칭(승격하면 ALIASES로 같이 간다) · " if r.get("provisional") else "골격 ALIASES · ")
                   + (f"재구축이 필요하다 — {PH.REBUILD}" if r["rebuild"] else "이 문서의 나머지 행부터 그 골격 노드로"))
