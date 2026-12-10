@@ -19,7 +19,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from .coord_rows import MAX_UP, ask_all, axis_of, flat_rows, fold_rows, results, strip_axis
+from .coord_rows import (MAX_UP, ask_all, axis_of, flat_rows, fold_rows, learn_update, learned_hits, results, scoped_memory,
+                         strip_axis)
 from .namefold import key as name_key
 from .normalizer import coord_source
 
@@ -93,51 +94,6 @@ def _now():
 def _canon(nodes):
     """canonical 표 — 학습 · LLM 답(canonical)은 이 표로 찾는다 · 표기 색인(공유 표기가 빠진다)으로 찾지 않는다(B207 ①)."""
     return {n["canonical"]: n for n in nodes}
-
-
-def _learned_hits(misses, nodes, rec):
-    """학습 기록 적중 — **표기 정확 대조**(유사도 0) · 가리키는 골격 노드가 지금 닫힌 목록에 있을 때만 ·
-    `(적중, 사라진 기억 [(표기, canonical)])` — 사라진 기억은 다시 묻는다(B207 ①)."""
-    out, gone, by_canon = {}, [], _canon(nodes)
-    for r in misses:
-        x = rec.get(r)
-        if x and x.get("canonical") in by_canon:
-            out[r] = x["canonical"]
-        elif x and x.get("canonical"):
-            gone.append((r, x["canonical"]))
-    return out, gone
-
-def _learn_update(book, learn, memo, refs, nodes, layer, doc_id, ver=None, kept=()):
-    """학습 기록 갱신 — 채택은 바로 쓴다(출처 · 문서 · 시각 · 골격 판) · 적중 횟수 · null은 새 공정 후보로 ·
-    **null도 그때의 닫힌 목록 판과 함께 기억한다**(B107 ② `list_version` — 같은 판이면 다시 묻지 않는다) ·
-    기억으로 답한 표기(`kept`)도 이 문서의 「목록에 없음」이다 — 후보의 행 수 · 문서 · 마지막 본 때를 센다."""
-    at, by_canon = _now(), _canon(nodes)
-    for r in kept:
-        c = book["목록밖"][r]
-        c["rows"] = int(c.get("rows") or 0) + refs.count(r)
-        if doc_id and doc_id not in c.setdefault("docs", []):
-            c["docs"].append(doc_id)
-        c["last_seen"] = at
-    for r in learn:
-        x = book["채택"][r]
-        x["hits"] = int(x.get("hits") or 0) + refs.count(r)
-        x["last_hit"] = at
-    for r, v in memo.items():
-        if v:
-            node = by_canon[v]
-            book["채택"][r] = {"canonical": node["canonical"], "id": node.get("id"),
-                              "layer": layer, "doc_id": doc_id, "at": at, "hits": 0,
-                              "skeleton_version": _snap_version(layer), "list_version": ver,
-                              "출처": LEARN_SOURCE}
-            book["목록밖"].pop(r, None)
-        else:
-            c = book["목록밖"].setdefault(r, {"rows": 0, "docs": [], "first_seen": at})
-            c["rows"] = int(c.get("rows") or 0) + refs.count(r)
-            if doc_id and doc_id not in c["docs"]:
-                c["docs"].append(doc_id)
-            c["last_seen"] = at
-            c["list_version"] = ver
-    _learn_write(book)
 
 
 def list_version(nodes):
@@ -338,6 +294,15 @@ def scope_pick(ref, scoped_idx, shared):
     return scoped_idx.get(key) if key is not None else None
 
 
+def up_node(g, idx, shared, nodes, doc_coord, cache):
+    """**상위 칸 → 골격 노드**(B245 ③ — 행의 범위 · LLM 후보 범위가 같이) — 정확 · 표기 대조로 하나면 그 노드 · 공유 표기이고 문서 좌표가
+    있으면 문서 좌표 안에서 하나일 때(`scope_pick`) · 아니면 None(범위 없음). `cache` {canonical: 범위 안 색인}."""
+    n = (idx.get(g) or fold_hit(g, idx)) if g else None
+    if n is None and g and doc_coord:
+        n = scope_pick(g, cache.setdefault(doc_coord, scoped_index(nodes, doc_coord)[0]), shared)
+    return n
+
+
 def scope_rows(pieces, refs, nodes, *, idx, shared, doc_coord=None, group_field="process_group"):
     """행마다 **공유 별칭의 범위 안 해소** — `[(노드, 범위 canonical) 또는 None]` (B104 ① · B105 ①).
 
@@ -356,7 +321,7 @@ def scope_rows(pieces, refs, nodes, *, idx, shared, doc_coord=None, group_field=
                 hit = (n, doc_coord)
             else:
                 g = p.get(group_field)
-                gn = (idx.get(g) or fold_hit(g, idx)) if g else None
+                gn = up_node(g, idx, shared, nodes, doc_coord, sub)
                 if gn is not None:
                     c = gn["canonical"]
                     if c not in sub:
@@ -549,6 +514,9 @@ def tag(pieces, *, layer=None, nodes=None, ref_field="process_ref",
     # ── ① 무LLM 사전 계산 — 무엇을 몇 번 물을지는 부르기 전에 안다.
     refs = [p.get(ref_field) or None for p in flat]
     pieces = flat
+    keys, cache = [(r, p.get("process_group")) for p, r in zip(pieces, refs)], {}
+    home = lambda g: (up_node(g, idx, _shared, nodes, doc_coord, cache) or {}).get("canonical")     # noqa: E731 — 상위 칸 풀이 하나(B245 ③)
+    scope_of = lambda g: home(g) or doc_coord                     # noqa: E731 — 행의 범위: 상위 칸 → 문서 좌표 → 없음(B245 ①)
     scope_at = scope_rows(pieces, refs, nodes, idx=idx, shared=_shared, doc_coord=doc_coord)
     folded = {r: fold_hit(r, idx) for r in set(refs) if r and r not in idx}   # 2차 (B96 ④)
     exact = sum(1 for r, sc in zip(refs, scope_at)
@@ -562,10 +530,10 @@ def tag(pieces, *, layer=None, nodes=None, ref_field="process_ref",
     # **학습 기록**(B101 ②) — 사람 보증(이름·별칭) 다음, LLM 앞. 적중은 LLM 0.
     # 기록은 **좌표 층 이름이 있을 때만** 읽고 쓴다 — 층 없이 목록만 넘긴 호출은 학습과 무관하다.
     book = learned() if layer else {"채택": {}, "목록밖": {}}
-    learn, gone = _learned_hits(misses, nodes, {k: v for k, v in book["채택"].items()
-                                        if v.get("layer") in (None, layer)})
-    misses = [r for r in misses if r not in learn]
-    learn_rows = sum(1 for r in refs if r in learn)
+    learn, gone, old = learned_hits([k for k in keys if k[0] in misses], nodes, {k: v for k, v in book["채택"].items()
+                                     if v.get("layer") in (None, layer)}, scope_of, _shared, subtree)
+    misses = [r for r in misses if any(k not in learn for k in keys if k[0] == r)]
+    learn_rows = sum(1 for k in keys if k in learn)
     miss_rows -= learn_rows
     # **목록 밖 기억**(B107 ②) — 같은 표기 · 같은 닫힌 목록 판의 null 답은 다시 묻지 않는다(LLM 0 · 행은 목록 밖
     # 그대로 → orphan_anchor). 판은 목록 **내용**이다(`list_version`) — 별칭 하나가 더해져도 다시 묻는다.
@@ -577,7 +545,7 @@ def tag(pieces, *, layer=None, nodes=None, ref_field="process_ref",
     plan = {"단계": "예고", "조각": len(whole), "정확_일치": exact,
             "표기_종수": len(misses), "미스_행": miss_rows,
             "묻는_종수": len(ask), "상한": cap, "LLM": pick is not None,
-            "학습_적중": len(learn), "학습_적중_행": learn_rows,
+            "학습_적중": len({k[0] for k in learn}), "학습_적중_행": learn_rows, "학습_옛범위": len(old),
             "기억_종수": len(kept), "기억_행": sum(1 for r in refs if r in kept),
             # 공유 별칭의 범위 안 해소(B104 ① 문서 좌표 · B105 ① 행의 상위) — (표기, 범위) 종수 · 행 · LLM 0
             "범위_안_해소": len({(r, sc[1]) for r, sc in zip(refs, scope_at) if sc}),
@@ -589,19 +557,16 @@ def tag(pieces, *, layer=None, nodes=None, ref_field="process_ref",
         notice(dict(plan))
 
     # ── ② (표기, 공정 칸)마다 한 번 — 답을 기억한다(null도 · B203 ② 공정 칸 아래 먼저)
-    memo, judged, calls, adopted = ask_all(ask, pieces, refs, nodes, idx, pick,
-                                           lambda g: (idx.get(g) or fold_hit(g, idx) or {}).get("canonical") if g else None,
+    memo, judged, calls, adopted = ask_all(ask, pieces, [None if k in learn else r for k, r in zip(keys, refs)], nodes, idx, pick, home,
                                            ref_field=ref_field, doc_coord=doc_coord, notice=notice, progress=progress)
-    keys = [(r, p.get("process_group")) for p, r in zip(pieces, refs)]
     # 애매는 목록 밖으로 기억하지 않는다(B181 ① — 다음 문서도 다시 묻는다 · 보류 큐에 후보가 실린다) · 답이 없는 표기(판단 실패)도
     # 기억하지 않는다(B182 ①) · 학습은 표기 열쇠다 — 공정 칸마다 답이 같을 때만(B203 ② — 갈리면 다음에도 공정 칸마다 묻는다)
     unsure = {k for k, j in judged.items() if j.get("type") == "uncertain"}
-    by_ref = {}
-    for k, v in memo.items():
-        by_ref.setdefault(k[0], set()).add(v if k in judged and k not in unsure else "?")
-    sure = {r: next(iter(vs)) for r, vs in by_ref.items() if len(vs) == 1 and "?" not in vs}
-    if layer and (learn or sure or kept):
-        _learn_update(book, learn, sure, refs, nodes, layer, doc_id, ver, kept)
+    sure, scoped = scoped_memory(memo, judged, unsure, nodes, _shared, scope_of)        # 범위와 함께(B245 ①)
+    if layer and (learn or sure or kept or scoped):
+        _learn_write(learn_update(book, learn, sure, scoped, keys, nodes, kept, {
+            "layer": layer, "doc_id": doc_id, "at": _now(), "skeleton_version": _snap_version(layer), "list_version": ver,
+            "출처": LEARN_SOURCE}, scope_of))
 
     # **판단을 받지 못한 표기**(B182 ① — 상한 · 실패) — 행 `meta.coord_unjudged` · 인입은 잠정 노드로 세우지 않고 보류(mock은 0)
     unjudged = {k for k in keys if k[0] in misses and k[0] not in kept and k not in judged} if pick is not None else set()
@@ -640,9 +605,9 @@ def _apply(pieces, refs, idx, folded, learn, memo, nodes, ref_field, doc_type, s
             r[ref_field] = sc[0]["canonical"]
             r.setdefault("meta", {}).update(coord_tag_source="scope", coord_tag_from=ref,
                                             coord_tag_scope=sc[1])
-        if ref and node is None and learn.get(ref):
-            r[ref_field] = learn[ref]
-            node = by_canon[learn[ref]]
+        if ref and node is None and learn.get(key):
+            r[ref_field] = learn[key]
+            node = by_canon[learn[key]]
             r.setdefault("meta", {}).update(coord_tag_source="learned", coord_tag_from=ref)
         if ref and node is None and memo.get(key):
             r[ref_field] = memo[key]

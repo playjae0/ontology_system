@@ -487,9 +487,9 @@ show("B198 ⓖ seed에 @split · ::축값이 남은 골격 → bootstrap 거부 
      "지울 줄 2" in _e198 and "::cathode" in _e198 and "'노칭::anode'" in _e198
      and (sorted(open_graph("process").nodes), len(open_graph("process").edges)) == _gb198, _e198.splitlines()[0][:120] if _e198 else "거부 없음")
 
-# B207 ⓑ — seed 별칭이 다른 노드의 TREE 이름과 같으면 bootstrap · --dry-run(check) 거부 · 같은 짧은 이름 묶음의 공유 별칭은 통과
+# B207 ⓑ — seed 별칭이 범위로 갈리지 않는 다른 노드의 TREE 이름(같은 2단 아래 — B245 ②)과 같으면 bootstrap · --dry-run(check) 거부 · 같은 짧은 이름 묶음의 공유 별칭은 통과
 _s207 = json.loads(_keep61)
-_s207["ALIASES"]["적층"] = _s207["ALIASES"]["적층"] + ["cleaning"]
+_s207["ALIASES"]["적층"] = _s207["ALIASES"]["적층"] + ["스택 테이핑"]
 _seed61.write_text(json.dumps(_s207, ensure_ascii=False), encoding="utf-8")
 try:
     _d207 = " ".join(r["detail"] for r in _SK61.check("process"))
@@ -505,9 +505,36 @@ try:
     _ok207 = _SK61.check("process")
 finally:
     _seed61.write_text(_keep61, encoding="utf-8")
-show("B207 ⓑ 별칭 'cleaning'(다른 노드 이름) → bootstrap · --dry-run 거부(문면 · 다음 줄) · 두 '비전검사' 묶음의 공유 별칭은 통과",
-     "ALIASES '적층'의 별칭 'cleaning'가 노드" in _e207 and "bootstrap --dry-run" in _e207 and _e207.split("\n")[0] in _d207
+show("B207 ⓑ 별칭 '스택 테이핑'(같은 2단의 다른 노드 이름) → bootstrap · --dry-run 거부(문면 · 다음 줄) · 두 '비전검사' 묶음의 공유 별칭은 통과",
+     "ALIASES '적층'의 별칭 '스택 테이핑'가 노드" in _e207 and "bootstrap --dry-run" in _e207 and _e207.split("\n")[0] in _d207
      and _ok207 == [], (_e207 or "거부 없음")[:160])
+# B245 ② 별칭 겹침은 범위로 갈리면 허용(화면 한 줄) · 못 가르면 거부(까닭 한 줄) · ⓓ 질의는 공유 표기의 노드를 전부 잇는다(바뀐 것 0)
+from core.state.skeleton import _TreeParser as _TP245, _register_aliases as _RA245   # noqa: E402
+
+
+def _al245(al):
+    pz = _TP245({}, "::").parse([{"가": [{"P": ["w", "c"]}, {"Q": ["w", "x"]}]}, {"나": [{"R": ["P", "z"]}]}])
+    try:
+        _RA245(None, {"ALIASES": al}, pz, {x.canonical: 1 for x in pz.specs}, {}, lambda *_a: None)
+        return pz.overlaps
+    except _SE198 as e:
+        return str(e).split("범위로 갈리지 않는다: ")[-1].split(" · ")[0]
+
+
+_o245 = [_al245(a) for a in ({"P::w": ["x"], "R::P": ["P"]}, {"P::w": ["z"]}, {"P::w": ["w"], "Q::w": ["w"]}, {"P::w": ["가"]}, {"P::w": ["Q"]},
+                             {"P::w": ["c"]}, {"P": ["w"]})]
+from core.query import query as _Q245                                    # noqa: E402
+from core.dictionary import Dictionary as _D245                         # noqa: E402
+from core.graph import GraphStore as _GS245                             # noqa: E402
+_g245 = _GS245.for_layer("process", tempfile.mkdtemp())
+_i245 = sorted(_g245.add_node(c, "Process", "seed") for c in ("P::w", "Q::w"))
+show("B245 ⓑ 겹침 — 2단 다름 · 1단 다름은 통과 + 「범위로 갈리는 겹침」 줄 · 같은 짧은 이름 공유는 그대로 · 거부 넷(1단 이름 · 같은 1단의 2단 · 같은 2단 · 조상) "
+     "· ⓓ 질의는 공유 표기의 노드 전부",
+     _o245[:3] == [["범위로 갈리는 겹침: 'x' — P::w(별칭) · Q::x(이름) · 가르는 범위 2단 이름"],
+                   ["범위로 갈리는 겹침: 'z' — P::w(별칭) · R::z(이름) · 가르는 범위 1단"], []]
+     and _o245[3:] == ["1단 이름과 같다", "같은 1단 안에서 한쪽이 2단이다(2단 이름", "같은 2단 아래다", "한쪽이 다른 쪽의 조상이다"]
+     and sorted(h["node_id"] for h in _Q245.link("w 불량은?", _D245({"w": _i245}), {"process": _g245}) if h["method"] == "dict") == _i245,
+     str(_o245))
 # B209 ①③ — 큐는 문서 묶음의 메모리 판(싣기는 파일 0 · 사람 문 · 끝에서 한 번 · 예외는 버림 · 결과는 묶음 밖 싣기와 같다) · 값 충돌은
 # (노드, 칸)마다 한 줄 · 큐 항목은 그대로
 from core.build import result as _R209                                    # noqa: E402
