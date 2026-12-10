@@ -91,25 +91,25 @@ def nearby(surface, up=None, sk=None, nodes=None):
 
 def beside(up, sk):
     """**위 공정과 같은 단**(B205 ④ — 고를 곳의 셋째 묶음 · LLM 입력 밖이라 판단 기억이 흔들리지 않는다) — `listing`과 같은 꼴 ·
-    위 공정이 골격 밖이면 빈 것."""
+    위 공정 자신도(`self` — 고를 곳 맨 앞 · B243 ①) · 위 공정이 골격 밖이면 빈 것."""
     from core.state import catalog
     nid = sk.by_name.get(up) if up else None
     if not nid:
         return []
     d, bottom = sk.path(nid).count(" › "), max((sk.path(x).count(" › ") for x in sk.sk), default=0)
     return [{"name": sk.g.get(i)["canonical"].rsplit(catalog.sep(), 1)[-1], "canonical": sk.g.get(i)["canonical"], "path": sk.path(i),
-             "tier": sk.g.get(i).get("tier"), "host": d < bottom, "same": True}
-            for i in sk.g.nodes if i in sk.sk and i != nid and sk.path(i).count(" › ") == d]
+             "tier": sk.g.get(i).get("tier"), "host": d < bottom, "same": i != nid, "self": i == nid}
+            for i in sk.g.nodes if i in sk.sk and sk.path(i).count(" › ") == d]
 
 
 def picks(row):
-    """**그 줄의 고를 곳 — 번호 하나**(B203 ④) — 후보(LLM 순위) 다음 골격 목록(위 공정 아래 · `listing` 차례 · 후보와 겹치면 한 번)을
-    이어지는 번호로 `[{n, canonical, name, path, host, why, cand}]` — 화면 · `m` · `k` · 말 해석이 같은 목록을 쓴다."""
+    """**그 줄의 고를 곳 — 번호 하나**(B203 ④) — 위 공정 자신(골격 노드면 맨 앞 — `k 1` = 그 밑에 · B243 ①) · 후보(LLM 순위) 다음 골격 목록
+    (위 공정 아래 · `listing` 차례 · 겹치면 한 번)을 이어지는 번호로 `[{n, canonical, name, path, host, why, cand}]` — 화면 · `m` · `k` · 말 해석이 같은 목록."""
     from core.state import catalog
     lst = row.get("skeleton") or []
     by = {x["canonical"]: x for x in lst}
-    out = []
-    for c in row.get("candidates") or []:
+    out = [{**x, "cand": False} for x in row.get("beside") or [] if x.get("self")]
+    for c in (c for c in row.get("candidates") or [] if c["name"] not in {x["canonical"] for x in out[:1]}):
         x = by.get(c["name"]) or {"name": c["name"].rsplit(catalog.sep(), 1)[-1], "canonical": c["name"], "path": c.get("path") or c["name"]}
         out.append({**x, "why": c.get("why"), "cand": True})
     seen = {x["canonical"] for x in out}
