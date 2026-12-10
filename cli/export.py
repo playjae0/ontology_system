@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """칸 0.3 — 내보내기 — 시각화·외부 도구용 **파생물** (명세 §11 · 카드 P5).
 
-    python -m cli.export cypher [출력.cypher]    Neo4j 적재용
+    python -m cli.export cypher [출력.cypher]    Neo4j 적재용(파일)
+    python -m cli.export neo4j [--dry-run]       로컬 Neo4j에 통째로(NEO4J_URL · NEO4J_USER · NEO4J_PASSWORD · NEO4J_DB — B244)
     python -m cli.export csv    [출력디렉터리]    nodes.csv · edges.csv (Gephi·엑셀)
     python -m cli.export mermaid [층]            보고서용 다이어그램 (골격)
     python -m cli.export config [경로]           config 지도 — 층 · 카테고리 · 연결 포인트 · 점검 (B173 · `cli/export_config.py`)
@@ -62,81 +63,156 @@ def out_path(arg, default, *, as_dir=False):
     return p
 
 
+#: 이 내보내기가 정한 이름(B244 ③) — config의 카테고리 · 관계 이름과 같으면 적재 전에 멈춘다 · 묶음 크기
+FIXED, BATCH = ("Node", "Value", "Doc", "Chunk", "HAS_VALUE", "FROM", "IN", "DESCRIBES"), 1000
+
+
+def _bq(name):
+    """라벨 · 관계 이름 — 늘 역따옴표(안의 역따옴표는 두 겹 · B244 ①)."""
+    return "`" + str(name).replace("`", "``") + "`"
+
+
+def _lit(v):
+    """Cypher 리터럴 — 파일이 묶음 행을 문장 안에 쓴다(적재는 같은 행을 `$rows`로)."""
+    if isinstance(v, dict):
+        return "{" + ", ".join(f"{_bq(k)}: {_lit(x)}" for k, x in v.items()) + "}"
+    if isinstance(v, (list, tuple)):
+        return "[" + ", ".join(_lit(x) for x in v) + "]"
+    return "null" if v is None else str(v).lower() if isinstance(v, bool) else str(v) if isinstance(v, (int, float)) else _q(v)
+
+
+def rows():
+    """**고르기 한 함수**(B244 ① — 파일 · 적재가 같이) — 살아 있는 노드(겸 라벨) · 값 항목마다 하나 · 사람이 지우지 않은 엣지 · 청크(`describes`는 살아
+    있는 노드만) · 그것들의 출처 문서 — `{종류: [행]}` · 출처 문서는 `alias_book._doc_of`(`op:`는 문서 0) · 운영 기록은 싣지 않는다."""
+    from core.state.alias_book import _doc_of
+    docs = lambda ps: sorted({d for d in (_doc_of({"provenance": [p]}) for p in ps or []) if d})     # noqa: E731
+    live = {i: (lay, n) for lay, g in _world().items() for i, n in g.nodes.items() if is_live(n)}
+    out = {k: [] for k in ("doc", "node", "chunk", "value", "edge")}
+    for i, (lay, n) in live.items():
+        p = {"id": i, "name": n["canonical"], "layer": lay, "status": n.get("status"), "polarity": polarity.visible(n) or None, "tier": n.get("tier"),
+             "aliases": [a["surface"] for a in n.get("aliases") or []] or None, "provenance": [str(x) for x in n.get("provenance") or []] or None}
+        out["node"].append({"labels": [n["category"]] + _also_of(n).get("also", []), "props": {k: v for k, v in p.items() if v is not None},
+                            "docs": docs(n.get("provenance"))})
+        for name, items in (n.get("attrs") or {}).items():
+            for it in items:
+                v, ctx = it.get("value"), it.get("context") or {}
+                p = {"name": name, "value": v if isinstance(v, (str, int, float, bool)) else json.dumps(v, ensure_ascii=False),
+                     "context": json.dumps(ctx, ensure_ascii=False) if ctx else None, "polarity": ctx.get(polarity.CTX),
+                     "provenance": [str(x) for x in it.get("provenance") or []]}
+                out["value"].append({"node": i, "props": {k: x for k, x in p.items() if x is not None}, "docs": docs(it.get("provenance"))})
+    for g in _world().values():
+        out["edge"] += [{"rel": e["rel"], "src": e["src"], "dst": e["dst"], "props": {"status": e.get("status"), "provenance": [str(x) for x in e.get("provenance") or []]}}
+                        for e in g.edges if e.get("status") != "deleted_by_user" and e["src"] in live and e["dst"] in live]
+    ch = store.read(store.CHUNKS, {"chunks": {}, "describes": []})
+    on = {}
+    for d in ch.get("describes") or []:
+        on.setdefault(d["chunk_id"], []).append(d["node_id"])
+    for cid, c in (ch.get("chunks") or {}).items():
+        p = {"id": cid, "text": c.get("text"), "section": c.get("section"), "locator": c.get("source_locator"), "process_ref": c.get("process_ref")}
+        out["chunk"].append({"doc": c.get("doc_id"), "props": {k: v for k, v in p.items() if v is not None}, "nodes": [x for x in on.get(cid, []) if x in live]})
+    reg = store.read(store.DOC_REGISTRY, {})
+    for d in sorted({c["doc"] for c in out["chunk"] if c["doc"]} | {d for k in ("node", "value") for r in out[k] for d in r["docs"]}):
+        r = reg.get(d) or {}
+        p = {"doc_id": d, "doc_type": r.get("doc_type"), "revision": r.get("revision"), "first_ingested_at": r.get("first_ingested_at"),
+             "source": Path(r["source_path"]).name if r.get("source_path") else None}
+        out["doc"].append({k: v for k, v in p.items() if v is not None})
+    return out
+
+
+def plan(R):
+    """문장 한 벌(B244 ②) — `[(문장, 행 묶음)]`: 제약 → 문서 → 노드(라벨별) → 청크 → 값 → 엣지(관계별) · 묶음은 `BATCH`."""
+    from itertools import groupby
+    out = [(f"CREATE CONSTRAINT {n} IF NOT EXISTS FOR (x:{_bq(lab)}) REQUIRE x.{_bq(key)} IS UNIQUE", None)
+           for n, lab, key in (("node_id", "Node", "id"), ("doc_id", "Doc", "doc_id"), ("chunk_id", "Chunk", "id"))]
+    frm = " WITH x, r UNWIND r.docs AS d MATCH (y:`Doc` {doc_id: d}) CREATE (x)-[:`FROM`]->(y)"
+    cyp = [("UNWIND $rows AS r CREATE (x:`Doc`) SET x = r", R["doc"])]
+    for labels, grp in groupby(sorted(R["node"], key=lambda r: r["labels"]), key=lambda r: r["labels"]):
+        cyp.append((f"UNWIND $rows AS r CREATE (x:`Node`{''.join(':' + _bq(x) for x in labels)}) SET x = r.props" + frm, list(grp)))
+    cyp += [("UNWIND $rows AS r MATCH (y:`Doc` {doc_id: r.doc}) CREATE (x:`Chunk`)-[:`IN`]->(y) SET x = r.props "
+             "WITH x, r UNWIND r.nodes AS i MATCH (n:`Node` {id: i}) CREATE (x)-[:`DESCRIBES`]->(n)", R["chunk"]),
+            ("UNWIND $rows AS r MATCH (n:`Node` {id: r.node}) CREATE (n)-[:`HAS_VALUE`]->(x:`Value`) SET x = r.props" + frm, R["value"])]
+    for rel, grp in groupby(sorted(R["edge"], key=lambda r: r["rel"]), key=lambda r: r["rel"]):
+        cyp.append((f"UNWIND $rows AS r MATCH (a:`Node` {{id: r.src}}), (b:`Node` {{id: r.dst}}) CREATE (a)-[x:{_bq(rel)}]->(b) SET x = r.props", list(grp)))
+    return out + [(q, rs[k:k + BATCH]) for q, rs in cyp for k in range(0, len(rs), BATCH)]
+
+
+WIPE = "MATCH (n) WHERE n:`Node` OR n:`Value` OR n:`Doc` OR n:`Chunk` WITH n LIMIT 1000 DETACH DELETE n RETURN count(*)"
+LOOK = [f"MATCH (p:{_bq(COORD_CATEGORY)})-[r]->(q:{_bq(COORD_CATEGORY)}) RETURN p, type(r), q;",
+        "MATCH (n)-[r]-(m) WHERE n.name CONTAINS '노칭' RETURN n, r, m;",
+        f"MATCH (x)-[r]->(p:{_bq(COORD_CATEGORY)}) WHERE NOT x:{_bq(COORD_CATEGORY)} RETURN labels(x), type(r), p.name;",
+        "MATCH (n:`Node`)-[:`HAS_VALUE`]->(v:`Value`)-[:`FROM`]->(d:`Doc`)<-[:`IN`]-(c:`Chunk`)-[:`DESCRIBES`]->(n) RETURN n.name, v.name, v.value, d.doc_id, c.text LIMIT 25;"]
+
+
+def _counts(R, steps):
+    return f"노드 {len(R['node'])} · 값 {len(R['value'])} · 문서 {len(R['doc'])} · 청크 {len(R['chunk'])} · 엣지 {len(R['edge'])} · 묶음 {len(steps)}"
+
+
 def cmd_cypher(args):
-    """Neo4j 적재 스크립트.
-
-    **매핑 규칙**
-      · 노드 라벨 = `category` (Process · Unit · Property · Failure …) + `:Node`
-      · 노드 키   = `id`(ULID) — 층이 달라도 유일하다
-      · 엣지 타입 = `rel`(part_of · has_property · causes …)
-      · attribute는 **노드 속성으로 펴지 않는다** — 맥락·출처가 딸린 구조라
-        평탄화하면 그 둘이 사라진다. JSON 문자열로 통째 싣고 원본은 data/에 둔다.
-
-    **툼스톤·사람 삭제 엣지는 내보내지 않는다** — 화면에 살아 있는 것만 띄운다.
-    """
+    """Neo4j 적재 스크립트(파일) — `rows` · `plan`과 같은 행 · 같은 문장(묶음 행을 문장 안에 쓴다 · B244 ①). 매핑: 라벨 = 카테고리 + 겸 + `:Node` · 키 = id ·
+    관계 = rel · 값 · 문서 · 원문은 `Value` · `Doc` · `Chunk` · 툼스톤 · 사람 삭제 엣지는 내보내지 않는다."""
     out = out_path(args[0] if args else None, "graph.cypher")
-    L, n_node, n_edge = [], 0, 0
-
-    L += ["// 온톨로지 그래프 — data/의 JSON에서 파생 (P5: 재생성 가능물)",
-          "// 적재:  cypher-shell -f graph.cypher   또는 Neo4j Browser에 붙여넣기",
-          "",
-          "// 기존 것을 지우고 새로 올린다 — 이 파일이 진실이 아니므로 덮어써도 된다",
-          "MATCH (n:Node) DETACH DELETE n;",
-          "CREATE CONSTRAINT node_id IF NOT EXISTS FOR (n:Node) REQUIRE n.id IS UNIQUE;",
-          ""]
-
-    for lay, g in _world().items():
-        L.append(f"// ── {lay} 노드 ──")
-        for n in g.nodes.values():
-            if not is_live(n):
-                continue                       # 툼스톤은 화면에 올리지 않는다
-            props = [f"id: {_q(n['id'])}", f"name: {_q(n['canonical'])}",
-                     f"layer: {_q(lay)}", f"status: {_q(n.get('status'))}"]
-            if polarity.visible(n):
-                props.append(f"polarity: {_q(polarity.visible(n))}")
-            if n.get("tier"):
-                props.append(f"tier: {_q(n['tier'])}")
-            if n.get("aliases"):
-                props.append("aliases: [" + ", ".join(
-                    _q(a["surface"]) for a in n["aliases"]) + "]")
-            if n.get("provenance"):
-                props.append("provenance: [" + ", ".join(
-                    _q(p) for p in n["provenance"]) + "]")
-            if n.get("attrs"):
-                props.append("attrs_json: " + _q(
-                    json.dumps(n["attrs"], ensure_ascii=False)))
-            L.append(f"CREATE (:{n['category']}:Node {{{', '.join(props)}}});")
-            n_node += 1
-        L.append("")
-
-    live = {i for g in _world().values() for i, n in g.nodes.items() if is_live(n)}
-    for lay, g in _world().items():
-        L.append(f"// ── {lay} 엣지 (걸침 포함) ──")
-        for e in g.edges:
-            if e.get("status") == "deleted_by_user":
-                continue                       # 사람이 지운 것은 되살리지 않는다
-            if e["src"] not in live or e["dst"] not in live:
-                continue
-            props = [f"status: {_q(e.get('status'))}"]
-            if e.get("provenance"):
-                props.append("provenance: [" + ", ".join(
-                    _q(p) for p in e["provenance"]) + "]")
-            L.append(f"MATCH (a:Node {{id: {_q(e['src'])}}}), "
-                     f"(b:Node {{id: {_q(e['dst'])}}}) "
-                     f"CREATE (a)-[:{e['rel']} {{{', '.join(props)}}}]->(b);")
-            n_edge += 1
-        L.append("")
-
-    # 예시 질의의 라벨은 좌표 카테고리(공용 블록이 정한다) — 카테고리 이름을 코드에 적지 않는다(층 어휘 0 · B121 ①)
-    L += ["// 볼 만한 질의 몇 개",
-          f"//   MATCH (p:{COORD_CATEGORY})-[r]->(q:{COORD_CATEGORY}) RETURN p, type(r), q;",
-          "//   MATCH (n)-[r]-(m) WHERE n.name CONTAINS '노칭' RETURN n, r, m;",
-          f"//   MATCH (x)-[r]->(p:{COORD_CATEGORY}) WHERE NOT x:{COORD_CATEGORY} RETURN labels(x), type(r), p.name;"]
-
+    R = rows()
+    steps = plan(R)
+    L = ["// 온톨로지 그래프 — data/의 JSON에서 파생 (P5: 재생성 가능물) · 이 파일이 진실이 아니므로 덮어써도 된다",
+         "// 적재:  cypher-shell -f graph.cypher   (또는 python run.py export neo4j)", WIPE + ";  // 0이 될 때까지"]
+    L += [(q.replace("$rows", _lit(rs)) if rs is not None else q) + ";" for q, rs in steps] + ["// 볼 만한 질의"] + ["//   " + x for x in LOOK]
     out.write_text("\n".join(L) + "\n", encoding="utf-8")
-    print(f"[export] 노드 {n_node} · 엣지 {n_edge} → {paths.show(out)}")
-    print("  적재: cypher-shell -f " + str(paths.show(out)))
+    print(f"[export] {_counts(R, steps)} → {paths.show(out)}")
+    print("  적재: cypher-shell -f " + str(paths.show(out)) + " · 또는 python run.py export neo4j")
     print("  ※ 파생물이다 — 여기서 고친 것은 돌아오지 않는다. 고치려면 run.py ops")
+    return 0
+
+
+AGAIN = "\n  ▶ 다음 줄: python run.py export neo4j"
+
+
+def _post(url, auth, stmts, after=""):
+    """HTTP 트랜잭션 끝점 한 번(표준 라이브러리 · B244 ②) — 결과 JSON · 오류면 `SystemExit` 문면(`after` — 지운 뒤면 그 사실)."""
+    import base64
+    import urllib.error
+    import urllib.request
+    body = json.dumps({"statements": [{"statement": q, "parameters": p or {}} for q, p in stmts]}).encode("utf-8")
+    req = urllib.request.Request(url, data=body, method="POST", headers={
+        "Content-Type": "application/json", "Accept": "application/json", "Authorization": "Basic " + base64.b64encode(auth.encode()).decode()})
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            got = json.loads(r.read().decode("utf-8"))
+        bad = got.get("errors") and f"문장 오류 — {got['errors'][0].get('message', '')} — 문장: {stmts[0][0].splitlines()[0][:160]}"
+    except urllib.error.HTTPError as e:
+        bad = "인증 실패 — NEO4J_USER · NEO4J_PASSWORD를 확인한다" if e.code in (401, 403) else f"HTTP {e.code} — {url}"
+    except (urllib.error.URLError, OSError) as e:
+        bad = f"연결 안 됨 — {url} ({getattr(e, 'reason', e)}) — Neo4j Desktop에서 DBMS를 Start했나 · DBMS 상세의 HTTP 포트가 NEO4J_URL과 같은가"
+    if bad:
+        raise SystemExit(f"[neo4j] {bad}{after}{AGAIN}")                  # [상태] 문면=AGAIN
+    return got
+
+
+def cmd_neo4j(args):
+    """`export neo4j [--dry-run]` — 로컬 Neo4j에 통째로(지움 → 제약 → 문서 → 노드 → 청크 → 값 → 엣지 · B244 ②) · 접속은 환경변수뿐."""
+    import os
+    import time
+    R, t0 = rows(), time.time()
+    steps = plan(R)
+    from core.state.bootstrap import load_config
+    clash = sorted(set(FIXED) & ({str(x) for lay in discover() for k in ("categories", "relations") for x in (load_config(lay).get(k) or {})}
+                                 | {lab for r in R["node"] for lab in r["labels"]} | {e["rel"] for e in R["edge"]}))
+    if clash:
+        raise SystemExit(f"[neo4j] 이 내보내기의 고정 이름과 config 이름이 같다 — {clash} — 적재하지 않았다(섞지 않는다 — config의 그 이름을 바꾼 뒤){AGAIN}")  # [상태] 문면=AGAIN
+    if "--dry-run" in args:
+        print(f"[neo4j] 시험 — 접속 0 · {_counts(R, steps)}")
+        return 0
+    base, db = os.environ.get("NEO4J_URL", "http://localhost:7474").rstrip("/"), os.environ.get("NEO4J_DB", "neo4j")
+    if not os.environ.get("NEO4J_PASSWORD"):
+        raise SystemExit("[neo4j] 비밀번호가 없다 — 환경변수로만 받는다(파일에 쓰지 않는다)\n  ▶ 다음 줄:\n     export NEO4J_PASSWORD='<Neo4j Desktop에서 정한 비밀번호>'"  # [상태]
+                         "\n     python run.py export neo4j")
+    url, auth = f"{base}/db/{db}/tx/commit", f"{os.environ.get('NEO4J_USER', 'neo4j')}:{os.environ['NEO4J_PASSWORD']}"
+    print(f"[neo4j] {base} · DB {db} — 통째로 다시 올린다(파생물 · 되돌려 읽지 않는다)")
+    while _post(url, auth, [(WIPE, None)])["results"][0]["data"][0]["row"][0]:
+        pass
+    for q, rs in steps:
+        _post(url, auth, [(q, {"rows": rs} if rs is not None else None)], " — 앞서 올린 것은 지웠다 · 다시 치면 처음부터 올린다(파생물)")
+    print(f"[neo4j] {_counts(R, steps)} · 초 {time.time() - t0:.1f} → {base}/browser/")
+    print("  볼 만한 질의:\n" + "\n".join("    " + x for x in LOOK))
     return 0
 
 
@@ -290,7 +366,7 @@ def main(argv):
     if not argv:
         raise SystemExit(__doc__)                                         # [사용법]
     table = {"cypher": cmd_cypher, "csv": cmd_csv, "mermaid": cmd_mermaid,
-             "html": cmd_html, "config": cmd_config}
+             "html": cmd_html, "config": cmd_config, "neo4j": cmd_neo4j}
     cmd, rest = argv[0], argv[1:]
     if cmd not in table:
         raise SystemExit(f"알 수 없는 형식: {cmd}\n{__doc__}")                  # [사용법]

@@ -342,12 +342,12 @@ _vsrc = [ROOT / "cli" / "export.py", ROOT / "cli" / "viewer" / "server.py",
 _src = "".join(p.read_text(encoding="utf-8") for p in _vsrc if p.exists())
 # **재는 것은 이름이 아니라 바깥을 부르는 행위다** — 위 `_EXTERNAL` 주석이 말한
 # 그대로다. 이 파일들에는 「CDN을 쓰지 않는다」는 **문면**이 있고, 문자열 "cdn"을
-# 세면 그 문면이 위반으로 잡힌다. `http://127.0.0.1`도 뷰어 제 주소이지 바깥이
+# 세면 그 문면이 위반으로 잡힌다. `http://127.0.0.1` · localhost(Neo4j)도 제 자리이지 바깥이
 # 아니다. 그래서 자원을 실제로 불러오는 구문과 절대 URL만 센다.
 _out = [ln.strip()[:70] for ln in _src.split("\n")
         if any(m in ln.lower() for m in ("https://", "@import", "<script src=\"h",
                                          "<link href=\"h"))
-        or ("http://" in ln and "127.0.0.1" not in ln and "{HOST}" not in ln)
+        or ("http://" in ln and not any(h in ln for h in ("127.0.0.1", "{HOST}", "localhost")))
         or ('fetch("' in ln and 'fetch("/' not in ln)]
 show("뷰어·export·정적 화면에 바깥 자원을 부르는 자리 0 (벤더링 · CDN 0)",
      not _out, str(_out[:2]))
@@ -457,6 +457,94 @@ show("show bm25 — 대조군을 사람이 직접 본다",
      _sb.returncode == 0 and "대조군이다" in _sb.stdout
      and "그래프·사전·LLM을 쓰지 않는다" in _sb.stdout)
 
+
+# ── B244 `export neo4j` — 그래프와 근거(값 · 문서 · 원문)를 통째로 · cypher 파일과 한 함수(창작 그래프 · 가짜 HTTP 서버 · 드라이버 0)
+print("\n[B244] export neo4j — 한 함수 · 적재 차례 · 근거 · 문면")
+import contextlib, http.server as _hs244, io, os as _os244, types as _ty244   # noqa: E401,E402
+from cli import export as EX                                                # noqa: E402
+
+_n244 = [{"id": "N1", "canonical": "노칭 공정", "category": "Process Step", "status": "auto", "provenance": ["DA#R1", "op:merge"],
+          "attrs": {"버 높이": [{"context": {"polarity": "cathode"}, "value": 30, "provenance": ["DA#R2"]},
+                               {"context": {"polarity": "anode"}, "value": 20, "provenance": ["DB#R5", "op:fix"]}],
+                    "규격": [{"context": {}, "value": [1, 2], "provenance": ["op:set"]}]}, "_also": ["Unit-Kind"]},
+         {"id": "N2", "canonical": "금형", "category": "Part", "status": "auto", "provenance": ["DB#R5"]},
+         {"id": "N3", "canonical": "옛 금형", "category": "Part", "status": "auto", "merged_into": "N2", "provenance": ["DA#R9"]}]
+_e244 = [{"src": "N2", "dst": "N1", "rel": "part-of link", "status": "auto", "provenance": ["DB#R5"]},
+         {"src": "N1", "dst": "N2", "rel": "part-of link", "status": "deleted_by_user"}, {"src": "N3", "dst": "N1", "rel": "uses", "status": "auto"}]
+_data244 = {store.CHUNKS: {"chunks": {"DA:1": {"doc_id": "DA", "text": "노칭 버 높이 30", "section": "S1", "source_locator": "R1", "process_ref": "노칭"},
+                                      "DB:1": {"doc_id": "DB", "text": "금형 교체", "section": "S2", "source_locator": "R5"}},
+                           "describes": [{"chunk_id": "DA:1", "node_id": "N1"}, {"chunk_id": "DB:1", "node_id": "N3"}]},
+            store.DOC_REGISTRY: {"DA": {"doc_type": "cp", "revision": "R1", "first_ingested_at": "t", "source_path": "/x/사내/DA.xlsx"}}}
+_keep244 = (EX._world, EX.store, EX._also_of, EX.BATCH)
+EX._world, EX._also_of, EX.BATCH = (lambda: {"process": _ty244.SimpleNamespace(nodes={n["id"]: n for n in _n244}, edges=_e244)}), (lambda n: {"also": n["_also"]} if n.get("_also") else {}), 2
+EX.store = _ty244.SimpleNamespace(read=lambda k, d=None: _data244.get(k, d), CHUNKS=store.CHUNKS, DOC_REGISTRY=store.DOC_REGISTRY)
+_R244 = EX.rows()
+_c244 = EX.cmd_cypher([str(_P.export("b244.cypher"))])
+_f244 = _P.export("b244.cypher").read_text(encoding="utf-8")
+_vals = [v["props"] for v in _R244["value"]]
+show("B244 ⓐ ⓒ 한 함수 · 근거 — 파일과 적재가 같은 행 · 공백 · 하이픈 이름은 역따옴표 · attrs_json 0 · 값 항목 = Value(같은 이름 맥락 둘) · 출처 문서마다 · "
+     "op: 출처는 문서 0 · 툼스톤 노드 · 사람 삭제 엣지 · 지운 노드를 가리키는 describes 0 · 겸 노드는 라벨 둘",
+     _c244 == 0 and ":`Node`:`Process Step`:`Unit-Kind`" in _f244 and "[x:`part-of link`]" in _f244 and "attrs_json" not in _f244
+     and [len(_R244[k]) for k in ("node", "value", "doc", "chunk", "edge")] == [2, 3, 2, 2, 1]
+     and sorted(v["polarity"] for v in _vals if v["name"] == "버 높이") == ["anode", "cathode"] and {"name": "규격", "value": "[1, 2]", "provenance": ["op:set"]} in _vals
+     and [v["docs"] for v in _R244["value"]] == [["DA"], ["DB"], []] and _R244["node"][0]["docs"] == ["DA"]
+     and [c["nodes"] for c in _R244["chunk"]] == [["N1"], []] and {"doc_id": "DA", "doc_type": "cp", "revision": "R1", "first_ingested_at": "t", "source": "DA.xlsx"} in _R244["doc"],
+     f"{_R244}"[:900])
+_got244, _mode244 = [], {"wipe": [2, 0], "code": 200, "err": None}
+
+
+class _H244(_hs244.BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def do_POST(self):
+        st = json.loads(self.rfile.read(int(self.headers["Content-Length"])))["statements"][0]
+        _got244.append((self.path, self.headers.get("Authorization"), st["statement"], len((st.get("parameters") or {}).get("rows") or [])))
+        n = _mode244["wipe"].pop(0) if st["statement"].startswith("MATCH (n) WHERE") and _mode244["wipe"] else 0
+        body = json.dumps({"results": [{"data": [{"row": [n]}]}], "errors": [{"message": _mode244["err"]}] if _mode244["err"] else []})
+        self.send_response(_mode244["code"])
+        self.end_headers()
+        self.wfile.write(body.encode())
+
+
+_srv = _hs244.ThreadingHTTPServer(("127.0.0.1", 0), _H244)
+_th.Thread(target=_srv.serve_forever, daemon=True).start()
+
+
+def _neo244(*args, env=None):
+    old = {k: _os244.environ.get(k) for k in ("NEO4J_URL", "NEO4J_PASSWORD")}
+    _os244.environ.update(env or {"NEO4J_URL": f"http://127.0.0.1:{_srv.server_port}", "NEO4J_PASSWORD": "시험"})
+    try:
+        with contextlib.redirect_stdout(io.StringIO()) as b:
+            rc = EX.cmd_neo4j(list(args))
+        return rc, b.getvalue()
+    except SystemExit as e:
+        return 1, str(e)
+    finally:
+        [_os244.environ.pop(k, None) if v is None else _os244.environ.__setitem__(k, v) for k, v in old.items()]
+
+
+_ok244 = _neo244()
+_kinds = [next(k for k, m in (("wipe", "MATCH (n) WHERE"), ("con", "CONSTRAINT"), ("value", "HAS_VALUE"), ("doc", "(x:`Doc`)"), ("node", "(x:`Node`"),
+                                ("chunk", "(x:`Chunk`)"), ("edge", "")) if m in q) for _p, _a, q, _k in _got244]
+show("B244 ⓑ 적재 — 지움(0이 될 때까지) → 제약 → 문서 → 노드 → 청크 → 값 → 엣지 차례 · /db/neo4j/tx/commit · Basic 인증 · 묶음 ≤ 2 · 종류별 합 = 행 · 끝 줄",
+     _ok244[0] == 0 and [k for i, k in enumerate(_kinds) if not i or _kinds[i - 1] != k] == ["wipe", "con", "doc", "node", "chunk", "value", "edge"]
+     and _kinds.count("wipe") == 2 and {p for p, *_r in _got244} == {"/db/neo4j/tx/commit"} and all(str(a).startswith("Basic ") for _p, a, *_r in _got244)
+     and max(k for *_r, k in _got244) <= 2 and [sum(k for (*_r, k), x in zip(_got244, _kinds) if x == t) for t in ("doc", "node", "chunk", "value", "edge")] == [2, 2, 2, 3, 1]
+     and "[neo4j] 노드 2 · 값 3 · 문서 2 · 청크 2 · 엣지 1" in _ok244[1] and "/browser/" in _ok244[1], f"{_kinds} · {_ok244[1][-300:]}")
+_got244.clear()
+_mode244.update(code=401)
+_bad = [_neo244(env={"NEO4J_PASSWORD": ""}), _neo244(env={"NEO4J_URL": "http://127.0.0.1:9", "NEO4J_PASSWORD": "p"}), _neo244()]
+_mode244.update(code=200, err="Invalid input 'X'")
+_bad += [_neo244(), _neo244("--dry-run")]
+_n244[1]["category"], _sent = "Value", len(_got244)
+_bad.append(_neo244())
+show("B244 ⓓ 문면 — 비밀번호 없음(칠 줄) · 연결 거부(Desktop Start · 포트) · 401(NEO4J_PASSWORD) · 문법 오류(그 문장) · 고정 이름 충돌(적재 0) · --dry-run 접속 0",
+     "NEO4J_PASSWORD" in _bad[0][1] and "Neo4j Desktop에서 DBMS를 Start" in _bad[1][1] and "인증 실패" in _bad[2][1]
+     and "문장 오류 — Invalid input 'X'" in _bad[3][1] and "고정 이름" in _bad[5][1] and "'Value'" in _bad[5][1] and len(_got244) == _sent
+     and _bad[4][1].startswith("[neo4j] 시험 — 접속 0"), " ‖ ".join(b[1][:120] for b in _bad))
+_srv.shutdown()
+EX._world, EX.store, EX._also_of, EX.BATCH = _keep244
 
 print("\n" + "=" * 62)
 print("전체 결과:", "PASS — G4 완료판정 충족" if allok else "FAIL")
