@@ -16,12 +16,12 @@
 from __future__ import annotations
 
 import json
-import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
 from core import paths
 from core.state import store
+from cli import _screen
 
 NONE = ("none", "-", "없음")
 FLAG = "--coord"
@@ -95,15 +95,14 @@ def decide(doc, doc_id, spec=None, ask=True, write=True, prose=False, sheets=())
         sug, part = tagger.suggest_doc_coord(Path(str(doc)).name, nodes, sheets=sheets)
         roots = [n["canonical"] for n in nodes if not n.get("parent")]
         coord, src = sug, ("파일명" if sug else "없음")
-        if prose and sug and not (ask and sys.stdin.isatty()):
+        if prose and sug and not (ask and _screen.interactive()):
             print(f"   문서 좌표 — 없음 (산문 — 파일명 제안 '{sug}'는 걸지 않는다 · 공정 문서면 --coord {sug})")
             return None, "없음"
         # 터미널은 제안이 있으면(수락 확인) · 없어도 골격 1단이 둘 이상이면(어느 영역인가 — B246 ①) 한 번 묻는다
-        if ask and (sug or len(roots) > 1) and sys.stdin.isatty():
-            from cli import _screen
+        if ask and (sug or len(roots) > 1) and _screen.interactive():
             ans = _screen.answer(f"   문서 좌표 — 제안 '{sug}'({part}) · Enter=수락 · 이름 · -=없음 > " if sug else
                                  f"   문서 좌표 — 이 문서는 어느 영역 · 공정의 문서인가(1단: {' · '.join(roots)}) · 이름 · Enter=없음 > ",
-                                 "text", eof="")
+                                 "text", eof="", need=_screen.need("ingest.doc_coord", "문서 좌표"))
             if ans is None:                  # Ctrl-C — 제안을 수락한 것으로 읽지 않는다(멈춤)
                 raise KeyboardInterrupt
             if ans:

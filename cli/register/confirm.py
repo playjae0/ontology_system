@@ -94,6 +94,8 @@ def cmd_confirm(doc_type, approved_by):
             pass
     approval["revision"] = entry.get("revision", 0)
     write_file(_ap, json.dumps(approval, ensure_ascii=False, indent=2) + "\n")
+    from cli import _screen
+    _screen.stage("등록", "확정", doc_type=doc_type, by=approved_by)
     if _revising:
         print(f"■ ③ 확정 — {doc_type} **새 판 등재** "
               f"(revision {entry.get('revision')} · 승인 {approved_by} @ {at})")

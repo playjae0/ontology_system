@@ -6,7 +6,6 @@ core는 사실만 낸다(`core/build/entry.heading_gate` · `_notice_plan` · `_
 """
 from __future__ import annotations
 
-import sys
 
 from cli import _screen
 
@@ -108,10 +107,10 @@ def notice(info, step=False):
                     + (f" · 문에 걸림 {info['합']['문']:,}" if info["합"]["문"] else ""), "head")
         for ln in info["줄"] + moved_lines(info):
             print(ln)
-        if step and not info.get("판정까지") and sys.stdin.isatty():
+        if step and not info.get("판정까지") and _screen.interactive():
             ASKED["판정결과"] = True
             print("   c는 쓴다(그 뒤 [부착·엣지] · [큐·요약] 그대로) · q는 쓰지 않고 멈춘다(그래프 0 · 판정은 대장 중간 저장 — 다시 넣으면 LLM 0)")
-            go = _screen.answer("   [계속 c / 멈춤 q] ", "go", eof=True)
+            go = _screen.answer("   [계속 c / 멈춤 q] ", "go", eof=True, need=_screen.need("ingest.go.write_result", "쓰기 전 판정 결과"))
             if not go:
                 print("   멈춤 — 쓰지 않았다(그래프 · 사전 · 큐 0 · 판정은 대장 중간 저장 — 같은 명령을 다시 치면 LLM 0)")
             return go
@@ -149,7 +148,7 @@ def step8(info, step):
         if rows and not ask_rows(rows, "본문", info.get("앞에서정함", 0)):
             return False
         return human_gate.ask(hb) if hb else True
-    live = bool(step and rows and sys.stdin.isatty())
+    live = bool(step and rows and _screen.interactive())
     return plan_lines(info, live) + (human_gate.lines(hb, step) if hb else []), (ask if (hb or rows) else None)
 
 

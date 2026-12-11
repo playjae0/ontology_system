@@ -18,7 +18,7 @@ from parser.normalizer import _col
 def _ask(prompt=""):
     """문답 입력 한 줄 — 묻는 한 자리(`_screen.answer`)를 지난다(B118 ④) · 테스트가 이 이름을 갈아끼운다(대화형이라
     파이프로는 못 잰다). 답이 없으면(EOF · Ctrl-C) `EOFError` — 묻는 자리마다의 처분(「진행」)으로 간다."""
-    got = _screen.answer(prompt, "text", eof=None)
+    got = _screen.answer(prompt, "text", eof=None, need=_screen.need("register.interview", "문답"))
     if got is None:
         raise EOFError
     return got

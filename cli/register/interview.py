@@ -127,7 +127,8 @@ def _keep_prior(prior, counts=None):
               f"{[Path(x).name for x in (b.get('samples') or [])]} · "
               f"{_n(b)}라운드")
     go = _screen.answer(f"   이전 문답 {n}라운드(묶음 {len(prior)})가 있다 — 이번 생성에 넣을까? "
-                        f"[Y 넣고 진행 / n 빼고 진행 — 지우지 않음 · 열 기억(열 표)은 그대로] ", "Yes", eof=None)
+                        f"[Y 넣고 진행 / n 빼고 진행 — 지우지 않음 · 열 기억(열 표)은 그대로] ", "Yes", eof=None,
+                        need=_screen.need("register.interview_prior", "이전 문답"))
     if go is None:
         print("   (비대화형 — **이어간다.** 버리려면 --drop-interview)")
         return True

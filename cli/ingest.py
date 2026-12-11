@@ -134,7 +134,7 @@ def _ingest_file_select(doc, sel, row, step, revise=False, dry_run=False):
         print(f"   {sel['basic']}")
     # **`--step`은 대화형에서만 산다**(B72 ④) — 비대화형·일괄에서 묻고 EOF를 받으면
     # 실행 전체가 첫 단계에서 멈춘다. 무시하되 **그 사실을 말한다.**
-    if step and not sys.stdin.isatty():
+    if step and not _screen.interactive():
         print("   (--step 무시 — 비대화형이다. 단계별로 보려면 터미널에서 돌린다)")
         step = False
     if not SCR._step_gate(0, row["basis"] if step else row["basis"].split("\n")[0], prose=(registry.schema_of(

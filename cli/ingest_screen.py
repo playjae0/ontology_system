@@ -4,10 +4,9 @@
 """
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
-from cli import _screen
+from cli import _io, _screen
 from cli import also_screen                         # 골격 단의 화면(B197 ②④)
 from core import paths
 from core.llm import gateway
@@ -128,6 +127,8 @@ STEPS = [
 #: 관문의 순서 — 표는 판정 예고(3), 산문은 추출 예고(7) → 추출 결과·판정 예고(8)
 TABLE_SEQ = (0, 1, 2, 3, 4, 5, 6)
 PROSE_SEQ = (0, 1, 2, 7, 8, 4, 5, 6)
+#: 단계 머리 물음의 need 자리(B255 — 요청문 §4 #23) · 나머지 머리는 `ingest.go.step`
+_SITE = {3: "ingest.go.judge_preview", 7: "ingest.go.extract", 8: "ingest.go.judge_preview"}
 
 
 #: 단계 끝 줄의 기준점 — 머리를 낼 때마다 갱신한다(문서 머리에서 비운다) · `doc`은 문서 머리의 사용량(문서 끝 줄 「이 문서」)
@@ -179,7 +180,7 @@ def judge_open(prose, info, pre=None):
     return True
 
 
-def _step_gate(i, detail="", prose=False, ask=True, body=None, saved=False, ask_fn=None):
+def _step_gate(i, detail="", prose=False, ask=True, body=None, saved=False, ask_fn=None, site=None):
     """**단계 머리**를 찍고(`--step`이 아니어도 — B99 ④) `ask`면 `[계속 c / 멈춤 q]`를 묻는다.
 
     머리 아래 **단계 끝 줄**(걸린 시간 · LLM 호출 · 입력/출력)이 붙는다 — `--step`은 같은 머리에
@@ -190,6 +191,7 @@ def _step_gate(i, detail="", prose=False, ask=True, body=None, saved=False, ask_
     """
     name, why = STEPS[i]
     seq = PROSE_SEQ if prose else TABLE_SEQ
+    _io.event("stage", 구간="인입", 단계=name, 순서=seq.index(i) + 1, 총=len(seq), **_io.CTX)   # 진행 이벤트(B255 — json일 때만)
     _screen.close()
     if i == 4 and _MARK.pop("judge", False):        # 판정 머리는 시작에 냈다(B208 ③) — 끝은 결과 수 · 걸린 시간 `└` 한 줄
         _screen.say(_stage_end().replace("└ ", f"└ {detail} · " if detail else "└ ", 1), "aux")
@@ -206,7 +208,7 @@ def _step_gate(i, detail="", prose=False, ask=True, body=None, saved=False, ask_
     if not ask:
         return True
     print(f"   {why}")
-    if not (ask_fn() if ask_fn else _screen.answer("   [계속 c / 멈춤 q] ", "go", eof=True)):   # 묻는 자리가 따로면 그 함수 (B140 ②)
+    if not (ask_fn() if ask_fn else _screen.answer("   [계속 c / 멈춤 q] ", "go", eof=True, need=_screen.need(site or _SITE.get(i, "ingest.go.step"), name))):   # 묻는 자리가 따로면 그 함수 (B140 ②)
         if saved:                              # 저장 표지 뒤 — 끝난 문서다(B109 ②) · 되돌리지 않는다
             print(f"   멈춤 — 이 문서는 이미 저장됐다(되돌리지 않는다) · 남은 머리는 묻지 않는다")
             return False
@@ -536,15 +538,15 @@ def build_screen(step=False, stage=None, prose=False):
                     f"{info['청크']:,} → 거름 뒤 LLM ≤ {info['호출']:,}회 "
                     f"(관련성 문턱 {info['문턱']} · 건너뜀 {info['거름']:,})")
             # 머리는 늘(B99 ④) — `--step`이면 묻는다
-            return _step_gate(7, f"렌즈 예고 — {head}", prose=True, ask=step)
+            return _step_gate(7, f"렌즈 예고 — {head}", prose=True, ask=step, site="ingest.go.lens_preview")
         if info.get("단계") == "렌즈상한":
             # **넘으면 묻는다** — 비대화형이면 멈춘다(조용한 절단 0 · 문서는 보류로 남는다)
             print(f"   렌즈 호출 상한 {info['상한']:,} 초과 — 예상 {info['호출']:,}회")
-            if not sys.stdin.isatty():
+            if not _screen.interactive():
                 print("     비대화형이라 멈춘다 — 손잡이 lens_call_cap을 올리거나 렌즈를 줄인다 "
                       "(python run.py show knobs · python -m cli.register lenses <dt>)")
                 return False
-            return _screen.answer("     그래도 부를까? [y/N] ", "yes", eof=False)
+            return _screen.answer("     그래도 부를까? [y/N] ", "yes", eof=False, need=_screen.need("ingest.go.lens_cap", "렌즈 상한"))
         if info.get("단계") == "판정예고":
             lz = f"[{info['렌즈']}] " if info.get("렌즈") else ""
             body = plan_body(info)
@@ -775,10 +777,10 @@ def group_gate(step=False):
                     f"새로 {o['새로']:,}(검토 {o['검토']:,}) · 보류 {o['보류']:,} · LLM 호출 {s['호출']:,} · "
                     f"골격 밖 좌표 {s['골격밖']:,} · 누계 값 {t['값']:,} · 호출 {t['호출']:,}", "head")
         coord_table.show(rows)                       # 그 그룹의 좌표마다 한 줄(B176 ②)
-        if info.get("끝") or not step or not sys.stdin.isatty():
+        if info.get("끝") or not step or not _screen.interactive():
             return
         _screen.say(f"   그룹 판정 행 — python run.py show report {info['doc_id']} --rows (중간 저장)", "aux")
-        if not _screen.answer("   [계속 c / 멈춤 q] ", "go", eof=True):
+        if not _screen.answer("   [계속 c / 멈춤 q] ", "go", eof=True, need=_screen.need("ingest.go.process_group", "공정 그룹", group=info["이름"])):
             from core.build.entry import Stopped
             raise Stopped(f"사람이 멈췄다 — 공정 그룹 '{info['이름']}'까지 (그래프 쓰기 0 · 중간 저장은 남는다 — "
                           f"다시 치면 끝난 그룹은 재생 · LLM 0)")
@@ -787,12 +789,12 @@ def group_gate(step=False):
 
 def _judge_gate(v, n, total, u):
     """판정 **안**의 멈춤 자리 (B75 ③ⓒ). 비대화형이면 묻지 않는다 · `v` 처리한 값 · `n` 판정 호출(B142 ⑥)."""
-    if not sys.stdin.isatty():
+    if not _screen.interactive():
         return
     left = max(0, (total or 0) - v)
     _screen.say(f"   [판정] 값 {v:,}/{total:,} · 판정 호출 {n:,} · 누적 {_screen.tokens(u)} · "
                 f"남은 값 {left:,}", "prog")
-    if not _screen.answer("   [계속 c / 멈춤 q] ", "go", eof=True):
+    if not _screen.answer("   [계속 c / 멈춤 q] ", "go", eof=True, need=_screen.need("ingest.go.judge_mid", "판정 중간")):
         from core.build.entry import Stopped
         raise Stopped(f"사람이 멈췄다 — 판정 값 {n}/{total} (그래프 쓰기 0 · "
                       f"체크포인트는 남는다)")

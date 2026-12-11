@@ -20,7 +20,6 @@
 from __future__ import annotations
 
 import re
-import sys
 
 from cli import _screen
 from parser.coord_pairs import DOC_GROUP
@@ -49,7 +48,7 @@ def _parse(text):
 
 
 def _widths():
-    extra = max(0, _screen.term_width() - sum(WIDTH) - 30) if sys.stdout.isatty() else 0
+    extra = max(0, _screen.term_width() - sum(WIDTH) - 30) if _screen.tty_out() else 0
     return WIDTH[0], WIDTH[1] + extra // 2, WIDTH[2], WIDTH[3] + extra - extra // 2, WIDTH[4]
 
 
@@ -132,7 +131,7 @@ def row_lines(i, r, indent="   "):
     cells = (("표기", r.get("surface"), ws), ("문서 상위", doc_up(r) if pair else up or "미정", wu))
     out = [indent + _screen.pad(i, 3) + _cut(kind_of(r), wk) + _cut(cells[0][1], ws) + _cut(place, wp)
            + _cut(cells[1][1], wu) + P(_cut(judged, wj), _tone(r)) + (P(r["done"], "match") if r.get("done") else "—")]
-    out += [f"{indent}   {h} 전문: {v}" for h, v, n in cells if sys.stdout.isatty() and _screen.w(v) > n - 1]   # 넘친 칸만(B243 ③)
+    out += [f"{indent}   {h} 전문: {v}" for h, v, n in cells if _screen.tty_out() and _screen.w(v) > n - 1]   # 넘친 칸만(B243 ③)
     ps = GJ.picks(r)
     head, top = ("후보(LLM 순위)" if r.get("llm") else "후보(첫 판단)"), [x for x in ps if x.get("self")]
     for x in top:                                             # 위 공정 자신 — 맨 앞 번호(B243 ①)
@@ -188,7 +187,7 @@ HELP = ("   말(LLM이 읽는다 — 해석을 보이고 Enter 뒤에 쓴다) �
 def _read(q, ask):
     """`True` 계속 · `False` 멈춤 · 글(처분 · 말)."""
     if ask is None:
-        return _screen.answer(q, "go", eof=True, other=lambda a: a, hint=HELP)
+        return _screen.answer(q, "go", eof=True, other=lambda a: a, hint=HELP, need=_screen.need("ingest.gate_table", "골격 칸"))
     a = (ask(q) or "").strip()
     if not a or a.lower() in _screen.GO:
         return True
@@ -320,7 +319,7 @@ def _say(i, r, text, who, ask):
         print(f"   해석(LLM) — {i}번 해석 고침: 위 공정 {r.get('up_name')} → {got['value']}{conf} · {got['why']} — 다시 판단:")
         for ln in row_lines(i, tmp):
             print(ln)
-    a = _screen.answer("   [맞으면 Enter / 아니면 다시 말하기] ", "text", eof=None) if ask is None else (ask("   [맞으면 Enter / 아니면 다시 말하기] ") or "")
+    a = _screen.answer("   [맞으면 Enter / 아니면 다시 말하기] ", "text", eof=None, need=_screen.need("ingest.gate_table", "골격 칸 — 해석 되보임")) if ask is None else (ask("   [맞으면 Enter / 아니면 다시 말하기] ") or "")
     if a is None:
         print("   확인 없음 — 쓰지 않았다")
         return None

@@ -376,10 +376,10 @@ with contextlib.redirect_stdout(_b227):
     _d1 = DC.decide("B227_폴딩_자료.pptx", "B227A", ask=True, write=False, prose=True)
     _d2 = DC.decide("B227_폴딩_자료.xlsx", "B227B", ask=True, write=False)
     _d3 = DC.decide("B227_폴딩_자료.pptx", "B227C", spec="폴딩", ask=False, write=False, prose=True)
-    _tty0, _ans0 = DC.sys.stdin, _screen.answer
-    DC.sys.stdin, _screen.answer = type("T", (), {"isatty": lambda self: True})(), lambda *a, **k: ""
+    _tty0, _ans0 = _screen.sys.stdin, _screen.answer
+    _screen.sys.stdin, _screen.answer = type("T", (), {"isatty": lambda self: True})(), lambda *a, **k: ""
     _d4 = DC.decide("B227_폴딩_자료.pptx", "B227D", ask=True, write=False, prose=True)
-    DC.sys.stdin, _screen.answer = _tty0, _ans0
+    _screen.sys.stdin, _screen.answer = _tty0, _ans0
 show("B227 ⓐ 문서 좌표 — 산문 비대화형은 파일명 제안을 걸지 않음 + 안내 줄 · 표는 지금처럼 파일명 · `--coord 폴딩`은 걸림 · 대화형은 물음(Enter = 수락)",
      _d1 == (None, "없음") and "문서 좌표 — 없음 (산문 — 파일명 제안 '폴딩'는 걸지 않는다 · 공정 문서면 --coord 폴딩)" in _b227.getvalue()
      and _d2 == ("폴딩", "파일명") and _d3[0] == "폴딩" and _d4 == ("폴딩", "사람"), f"{_d1} · {_d2} · {_d3} · {_d4}")

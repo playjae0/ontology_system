@@ -27,8 +27,6 @@ import csv
 import importlib.util
 import io
 import re
-import select
-import signal
 import tempfile
 from collections import Counter
 
@@ -36,11 +34,12 @@ from g6_common import *          # noqa: F401,F403 — 바닥은 하나다
 from g6_common import _P, _register, _run, _unregister, DT, RFQ   # noqa: F401
 
 import run as RUN                                                  # noqa: E402
-from cli import _screen, show_gate, show_score, show_summary as SS   # noqa: E402
+from cli import _io as _IO, _screen, show_gate, show_score, show_summary as SS   # noqa: E402
 from cli.ingest_screen import where_cells                          # noqa: E402
 from core.build import extract_ctx, ledger, reconcile as RC        # noqa: E402
 from core.state import config_scope as CS                          # noqa: E402
 from core.state.world import World                                 # noqa: E402
+from tools import io_compare                                        # noqa: E402 — pty 운전 한 자리(B255)
 
 FX = ROOT / "tests" / "fixtures"
 from core.state import fixtures as _FXR                   # noqa: E402 — 픽스처 뿌리(회귀는 스위트마다 사본 — B133)
@@ -100,62 +99,11 @@ def _trace():
                               "chunks": store.read(store.CHUNKS, {})}, nm), ensure_ascii=False, sort_keys=True)
 
 
-def _drain(fd, secs):
-    """남은 출력을 `secs`초 안에서 읽는다(멈춘 자식의 스택)."""
-    got = b""
-    while True:
-        r, _w, _x = select.select([fd], [], [], secs)
-        if not r:
-            return got
-        try:
-            d = os.read(fd, 65536)
-        except OSError:
-            return got
-        if not d:
-            return got
-        got += d
-
-
 def _drive(argv, answers, wait=25):
-    """pty로 `run.py`를 돌리며 **묻는 줄이 뜰 때마다** 다음 답을 넣는다 — `(화면, 넣은 답 수, 묻는 줄 수)`."""
-    import pty
-    pid, fd = pty.fork()
-    if pid == 0:                                                     # pragma: no cover
-        os.environ["USE_MOCK"] = "1"
-        os.environ["PYTHONFAULTHANDLER"] = "1"                       # 멈춘 자식의 스택(B184 ⓪ — 기다림이 끝나면 SIGABRT)
-        os.chdir(str(ROOT))
-        os.execv(sys.executable, [sys.executable, str(ROOT / "run.py"), *argv])
-    out, sent = b"", 0
-    while True:
-        try:
-            r, _w, _x = select.select([fd], [], [], wait)
-        except InterruptedError:
-            continue
-        if not r:
-            # 답을 기다린 채 멈췄다 — 스레드마다 커널 자리(시스템 호출 · 기다리는 곳)와 스택(SIGABRT · faulthandler)을 받고 시험이 끝낸다(B184 ⓪)
-            for t in sorted(Path(f"/proc/{pid}/task").glob("*")):
-                with contextlib.suppress(OSError):
-                    print(f"   [멈춘 자식 {t.name}] syscall {(t / 'syscall').read_text().split()[:2]} · wchan "
-                          f"{(t / 'wchan').read_text()} · " + " ".join(ln for ln in (t / "status").read_text().splitlines()
-                                                                if ln.startswith(("SigPnd", "ShdPnd", "SigBlk"))), flush=True)
-            os.kill(pid, signal.SIGABRT)
-            out += _drain(fd, 3.0)
-            print("   [멈춘 자식] " + _screen.strip_ansi(out.decode("utf-8", "replace"))[-4000:], flush=True)
-            with contextlib.suppress(ProcessLookupError):
-                os.kill(pid, signal.SIGKILL)
-            break
-        try:
-            d = os.read(fd, 4096)
-        except OSError:
-            break
-        if not d:
-            break
-        out += d
-        while sent < out.count(PROMPT) and sent < len(answers):
-            os.write(fd, answers[sent])
-            sent += 1
-    os.waitpid(pid, 0)
-    return _screen.strip_ansi(out.decode("utf-8", "replace")), sent, out.count(PROMPT)
+    """pty로 `run.py`를 돌리며 **묻는 줄이 뜰 때마다** 다음 답을 넣는다 — `(화면, 넣은 답 수, 묻는 줄 수)`.
+    운전은 한 자리(`tools/io_compare.drive` — B255 · 판단 통로 비교와 같은 함수) · 여기는 묻는 줄 문자열(`PROMPT`)로 센다."""
+    screen, sent, asked, _rc = io_compare.drive(argv, answers, prompt=PROMPT, wait=wait)
+    return screen, sent, asked
 
 
 C, YES_K, STOP_K, STOP_Q, CTRL_C = "c\n".encode(), "ㅊ\n".encode(), "ㅂ\n".encode(), "q\n".encode(), b"\x03"
@@ -322,6 +270,15 @@ out, _sent, n = _drive(_argv("표 · process", "--step"), [C] * BEFORE["표"] + 
 show("ⓓ 저장 뒤 관문의 멈춤 — 「이미 저장됐다(되돌리지 않는다)」 · 남은 머리는 묻지 않는다 · 문서는 끝까지(= 멈추지 않고 넣은 것)",
      "이미 저장됐다" in out and n == BEFORE["표"] + 1 and "[성공]" in out and _trace() == FULL["표 · process"][1],
      f"묻는 줄 {n}")
+_base()
+_env = dict(os.environ, USE_MOCK="1")
+_jo, _needs, _evs, _jrc = io_compare.drive_json(_argv("표 · process", "--step"), ["c"] * BEFORE["표"] + ["ㅂ"], cwd=ROOT, env=_env)
+_nb = io_compare.drive_json(_argv("표 · process", "--step"), ["c"], cwd=ROOT, env=_env, by=" ")
+show("ⓓ 판단 통로(--io json · B255) — 같은 답이면 터미널과 같은 묻는 줄 수 · 같은 흔적 · need 자리는 자리 표 안 · 끝 메시지 rc · "
+     "--by 없으면 시작 거부(묻지 않는다)",
+     len(_needs) == n and _trace() == FULL["표 · process"][1] and all(x["site"] in _IO.SITES for x in _needs)
+     and _evs[-1] == {"t": "end", "rc": _jrc} and not _nb[1] and _nb[3] == 1 and "--by" in _nb[0],
+     f"need {len(_needs)} · 묻는 줄 {n} · 자리 {sorted({x['site'] for x in _needs})} · 거부 rc {_nb[3]}")
 
 
 def _feed(seq, kind):

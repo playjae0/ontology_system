@@ -103,8 +103,8 @@ def approved(yes, next_line):
     import sys
     if yes:
         return True
-    if not sys.stdin.isatty():
+    from cli import _screen
+    if not _screen.interactive():
         print(f"  (비대화형 — 계획만 · 쓰기 0) ▶ 다음 줄 — 실행: {next_line}")
         return False
-    from cli import _screen
-    return _screen.answer("  실행할까? [y/N] ", "yes", eof=False)
+    return _screen.answer("  실행할까? [y/N] ", "yes", eof=False, need=_screen.need("ops.approve", "실행 승인"))

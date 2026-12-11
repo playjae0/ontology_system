@@ -17,7 +17,6 @@ from parser import form
 from parser import pipeline, preflight, profile, reader, tagger
 from pathlib import Path
 import json
-import sys
 from cli.register import draft as draft_mod
 from cli.register import gate
 from cli.register import interview as ivlog
@@ -274,7 +273,7 @@ def _ask_llm_coord(misses, assume=None):
     if gateway.use_mock():
         return False
     # 대화형이 아니면 **끄고 진행**한다
-    on = _screen.answer(f"   LLM 보조를 켜면 최대 {len(kinds):,}회 호출한다(표기 종수). 켤까? [y/N] ", "yes", eof=False)
+    on = _screen.answer(f"   LLM 보조를 켜면 최대 {len(kinds):,}회 호출한다(표기 종수). 켤까? [y/N] ", "yes", eof=False, need=_screen.need("register.coord_llm", "좌표 태깅 LLM 보조"))
     print(f"   → LLM 보조 {'켬' if on else '끔 (미스는 인입에서 orphan_anchor로 간다)'}")
     return on
 
@@ -292,7 +291,7 @@ def _progress(done, total, adopted, *, label=""):
     stride = max(1, total // 10)
     if not (done == 1 or done == total or done % stride == 0):
         return
-    tty = sys.stdout.isatty()
+    tty = _screen.tty_out()
     print(_screen.event_line({"단계": "좌표 태깅", "때": "진행", "i": done, "n": total, "라벨": label, "덧": [f"채택 {adopted:,}"]}),
           end="\r" if (tty and done < total) else "\n", flush=True)
 
@@ -440,7 +439,7 @@ def _cmd_review_rehearsal(doc_type, st, results, samples, mod, extract, rs):
         want = extract
         if want is None:
             print(f"   추출 리허설 {n:,}청크 → LLM {n:,}회.")
-            want = _screen.answer("   켤까? [Y/n] ", "Yes", eof=None)
+            want = _screen.answer("   켤까? [Y/n] ", "Yes", eof=None, need=_screen.need("register.rehearsal", "추출 리허설"))
             if want is None:
                 # **비대화형이면 끄고 그 사실을 뷰에 남긴다** — 조용히 도는 구간을
                 # 두지 않는다: 승인자는 「추출을 보고 승인했다」고 믿으면 안 된다.
@@ -562,6 +561,7 @@ def cmd_review(doc_type, instruct=None, rows=REHEARSAL_ROWS, llm_coord=None,
         # 뽑혔는지**를 보고 지시를 쓸 재료가 그 화면이다. 확정은 관문이 막는다.
         gate.gate_block(doc_type, st)
         print("")
+    _screen.stage("등록", "뷰 확인", doc_type=doc_type)
     print(f"■ ② 뷰 확인 — {doc_type} (표본 {len(samples)}부)")
     # **하네스는 여기서 돌지 않는다**(M9 개정 · B50) — 생성이 이미 돌려 통과분만
     # 넘겼다. 검수는 **내용 판단**이다: role 배정·제외 열·분할을 사람이 본다.

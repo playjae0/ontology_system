@@ -45,14 +45,13 @@ def _pick(rest, cands):
 def share(target, surface, indent="  ", note=True):
     """**같은 짧은 이름 노드 모두에?**(B246 ② — 골격 칸 처분 `m` · `ops learn-promote`) — 더 넣을 노드 목록 · 같은 짧은 이름 노드가 없거나
     상위가 붙은 표기(골격 팩 §6 ②)면 묻지 않고 `[]` · 아니오 · 비대화형이면 `None`(그 노드에만 — `note`면 한 줄 · 비대화형은 다음 줄도)."""
-    import sys
     from core.state import provisional_hand as PH
     others = PH.same_short(target)
     if not others or PH.qualified(surface or "", target):
         return []
-    tty = sys.stdin.isatty()
+    tty = _screen.interactive()
     if tty and _screen.answer(f"{indent}같은 짧은 이름 노드 {len(others) + 1}곳({' · '.join([target, *others])}) — 이 표기를 모두에 넣을까"
-                              "(골격 팩 §6 ③) [Y/n] > ", "Yes", eof=False):
+                              "(골격 팩 §6 ③) [Y/n] > ", "Yes", eof=False, need=_screen.need("ingest.provisional", "같은 짧은 이름")):
         return others
     if note:
         print(f"{indent}다른 공정 문서의 이 표기는 이 노드로 간다 — 범위 밖이면 어긋남으로 보류"
@@ -66,7 +65,7 @@ def decide(row, actor, ask=None, indent="     ", answer=None, under=None, at=Non
     from core.state import coord_acks
     from core.state import provisional_hand as PH
     from core.state.gate_say import allowed
-    ask = ask or (lambda q: _screen.answer(q, "text", eof=""))
+    ask = ask or (lambda q: _screen.answer(q, "text", eof="", need=_screen.need("ingest.provisional", "잠정 · 짝")))
     kind = row.get("kind")
     name = f"'{row.get('canonical') or row['surface']}'"
     k, rest = _key(answer if answer is not None else ask(f"{indent}{name} {PROMPT}"))
@@ -193,7 +192,7 @@ def gate(env):
     from core.build import skeleton_review
     rows = rows_of(rv := skeleton_review.review(env))
     if not rows:
-        return _screen.answer("   [계속 c / 멈춤 q] ", "go", eof=True)
+        return _screen.answer("   [계속 c / 멈춤 q] ", "go", eof=True, need=_screen.need("ingest.go.step", "좌표"))
     from cli import gate_table
     g, p = sum(1 for r in rows if r["kind"] == "gate"), sum(1 for r in rows if r["kind"] == "pair")
     md = write_md(env.get("doc_id"), [r for r in rows if r["kind"] == "pair"], rv) if p or rv["lowres"] else None

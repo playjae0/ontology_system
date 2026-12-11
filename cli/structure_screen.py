@@ -179,7 +179,7 @@ def _deck_gate(res, doc_id, dk, reparse):
     while True:
         print_deck(dk.get("표") or [], (res.envelope or {}).get("deck"))
         _screen.say("   " + _screen.branch_line("덱", doc_id), "aux")      # 덱 갈래의 사용량 · 누계 (B139 ⑤)
-        got = _screen.answer(DECK_PROMPT, "go", eof=True, other=lambda a: parse_deck_fix(a, dk.get("표") or [], text),
+        got = _screen.answer(DECK_PROMPT, "go", eof=True, need=_screen.need("ingest.deck", "덱 구조"), other=lambda a: parse_deck_fix(a, dk.get("표") or [], text),
                              hint=DECK_HELP)
         if got is True or got is False:
             if got is False:
@@ -268,7 +268,8 @@ def _spread(doc_id, name, before, res, refresh, later):
     frs = res.report["structure"]["프레임"]
     fr = frs.get(name) or {}
     targets = [f for f in STT.spread_of(name, before, fr, frs) if f in later]
-    if not targets or not _screen.answer(SPREAD_ASK.format(n=len(targets), names=" · ".join(targets)), "yes", eof=False):
+    if not targets or not _screen.answer(SPREAD_ASK.format(n=len(targets), names=" · ".join(targets)), "yes", eof=False,
+                                            need=_screen.need("ingest.structure.spread", "구조 번짐", sheet=name)):
         return res
     res_ = STT.result_of((fr.get("tree") or {}).get("result"))
     u0 = gateway.usage_total()
@@ -352,7 +353,7 @@ def _gate_loop(res, doc_id, reparse, ask, layers, coord_in, refresh=None):
                 fr = res.report["structure"]["프레임"][name]
         again, before = False, None
         md = _md(doc_id, res.envelope)
-        got = _screen.answer(PROMPT, "go", eof=True, other=_sheet_answer, hint=HELP)
+        got = _screen.answer(PROMPT, "go", eof=True, other=_sheet_answer, hint=HELP, need=_screen.need("ingest.structure.sheet", "시트 구조"))
         if got is False:
             print("   멈춤 — 구조까지(파싱 산출 parsed/ · 재사용 기록은 남았다 · 그래프 쓰기 0)")
             return res, False

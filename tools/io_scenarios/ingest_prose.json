@@ -1,0 +1,41 @@
+{
+  "what": "인입 — 등록한 산문 종류(RFQ01) 단계마다 묻기: 사람 관문 포함",
+  "setup": [
+    [
+      "register",
+      "generate",
+      "b255rfq",
+      "process",
+      "tests/fixtures/raw/RFQ01.xlsx",
+      "--allow-mock",
+      "--sheets",
+      "1:ref 2:read 3:read 4:read 5:ref 6:ref 7:ref"
+    ],
+    [
+      "register",
+      "confirm",
+      "b255rfq",
+      "--by",
+      "시험",
+      "--allow-mock"
+    ]
+  ],
+  "run": [
+    "ingest-file",
+    "tests/fixtures/raw/RFQ01.xlsx",
+    "--doc-type",
+    "b255rfq",
+    "--allow-mock",
+    "--step"
+  ],
+  "say": [
+    "c",
+    "c",
+    "c",
+    "c",
+    "c",
+    "c",
+    "c",
+    "c"
+  ]
+}

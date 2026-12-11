@@ -24,7 +24,7 @@ import threading
 import time
 from pathlib import Path
 
-from cli import _screen
+from cli import _io, _screen
 from core.state import log
 
 _SCREEN = log.get("screen")
@@ -59,6 +59,7 @@ class _Tee(io.TextIOBase):
         for part in line.split("\r"):            # 덮어쓰기 진행 줄도 한 줄씩 남긴다
             if part.strip():
                 _SCREEN.info("%s", _screen.strip_ansi(part))
+                _io.note(_screen.strip_ansi(part))     # 폴백 need의 직전 화면 줄(B255)
 
     def answer(self, text):
         """사람이 친 답 — 묻는 줄(아직 줄바꿈 전)에 붙여 한 줄로 남긴다."""
@@ -77,10 +78,7 @@ class _Tee(io.TextIOBase):
             self.buf = ""
 
     def isatty(self):
-        try:
-            return self.inner.isatty()
-        except (AttributeError, ValueError):
-            return False
+        return _screen.stream_tty(self.inner)
 
     def fileno(self):
         return self.inner.fileno()
@@ -103,7 +101,7 @@ def _wait_line():
     import signal
     try:
         fd = sys.stdin.fileno()
-        if os.name == "nt" or not os.isatty(fd) or threading.current_thread() is not threading.main_thread():
+        if os.name == "nt" or not _screen.fd_tty(fd) or threading.current_thread() is not threading.main_thread():
             return
     except (AttributeError, ValueError, OSError):
         return
@@ -173,6 +171,7 @@ def doc_header(doc_id, doc_type=None, kind=None, lenses=None):
     """**문서 머리줄**(B99 ③) — 문서를 다루는 명령 전부가 이 함수를 부른다 · 게이트웨이 문서 문맥을 채운다."""
     from core.llm import gateway
     gateway.set_doc(doc_id)
+    _io.CTX.update({k: v for k, v in (("doc_id", doc_id), ("doc_type", doc_type)) if v})   # need의 문서 문맥(B255)
     bits = [f"── 문서 {doc_id}"]
     if doc_type:
         bits.append(f"doc_type {doc_type}")
@@ -261,6 +260,7 @@ def run(command, main, argv=None):
     log.setup(command=command, console="INFO" if flags["verbose"] else None, force=True,
               console_stream=real_err)
     out, err = _Tee(sys.stdout), _Tee(sys.stderr)
+    _io.bind(command, out)                      # 판단 통로(B255) — json이면 통로 줄은 표준 출력 밑 스트림에
     orig_input = builtins.input
 
     def _input(prompt=""):
@@ -286,6 +286,8 @@ def run(command, main, argv=None):
     threading.excepthook = lambda a: None if issubclass(a.exc_type, log.ScreenClosed) else hook0(a)
     try:
         try:
+            if _io.refusal():                       # json 통로는 --by가 있어야 시작한다(B255)
+                raise SystemExit(_io.refusal())          # [사용법] — 모르는 --io 모드 · json에 --by 없음
             _adopt_ops_log()
             _adopt_surface_book()
             _fill_alias_book()
@@ -315,6 +317,8 @@ def run(command, main, argv=None):
             except log.ScreenClosed:
                 code = _closed(command, (out, err), finished=True)
                 rc = rc or code                 # 명령 자신의 실패 코드가 먼저다
+        if not out.gone:
+            _io.end(rc)                         # 통로 끝 줄(B255 — json일 때만)
         sys.stdout, sys.stderr, builtins.input = out.inner, err.inner, orig_input
         threading.excepthook = hook0
         _SCREEN.info("===== 실행 끝 %s · 종료 코드 %s · 경과 %.1f초 · %s =====",

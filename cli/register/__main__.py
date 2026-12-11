@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import cli.register as _pkg
 
+from cli import _io
 from cli._gate import require_live_or_allow
 from core.state import fixtures, log, registry, store
 import json
@@ -179,7 +180,7 @@ def _run(argv):
         return view.cmd_review(rest[0], opt("--instruct"), rows=rows, llm_coord=coord,
                           extract=ex)
     if cmd == "confirm":
-        return confirm.cmd_confirm_named(rest[0], opt("--by"), opt("--variant", None))   # doc_type 이름 하나로 (B219 ③)
+        return confirm.cmd_confirm_named(rest[0], opt("--by") or _io.BY, opt("--variant", None))   # json 통로는 --by를 통로가 뗐다(B255)   # doc_type 이름 하나로 (B219 ③)
     if cmd == "status":
         return view.cmd_status(rest[0])
     if cmd == "list":

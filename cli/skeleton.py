@@ -223,7 +223,8 @@ def _record_path(layer):
 def cmd_confirm(argv):
     """확정 — 검증 → 뷰 대조 → 기록. **세 관문 중 하나라도 못 지나면 기록하지 않는다.**"""
     args = [a for a in argv if not a.startswith("--")]
-    by = None
+    from cli import _io
+    by = _io.BY                                  # json 통로는 --by를 통로가 뗐다(B255)
     if "--by" in argv:
         i = argv.index("--by")
         by = argv[i + 1] if i + 1 < len(argv) else None
@@ -286,7 +287,14 @@ def cmd_confirm(argv):
     print("\n  ※ 뷰는 **있는 것**의 검증이다 — 빠진 공정은 잡지 못한다. "
           "문서의 공정 수와 노드 수를 한 번 세어 맞춘다")
 
-    if not sys.stdin.isatty():
+    from cli import _io, _screen
+    if _io.on():
+        # **json 통로도 확정하지 않는다**(B255 — json + --by를 「사람이 뷰를 봤다」로 칠지는 사용자 결정 대기 · 요청문 §9-1)
+        raise SystemExit(                                                 # [상태]
+            f"\n[골격 확정] json 통로에서는 확정하지 않았다 — 뷰 대조를 통로로 받을지는 아직 정하지 않았다(문서 3 §3.7 조건 ③).\n"
+            f"  ▶ 다음 줄:\n"
+            f"     (터미널에서)  python run.py skeleton-confirm {layer} --by <이름>")
+    if not _screen.interactive():
         # **비대화형은 확정하지 않는다**(§3.7 조건 ③ — 뷰 대조 우회 불가).
         # 파이프로 y를 먹이면 「사람이 뷰를 봤다」가 거짓이 된다.
         raise SystemExit(                                                 # [상태]
@@ -294,8 +302,7 @@ def cmd_confirm(argv):
             f"뷰 대조는 건너뛸 수 없다(문서 3 §3.7 조건 ③).\n"
             f"  ▶ 다음 줄:\n"
             f"     (터미널에서)  python run.py skeleton-confirm {layer} --by <이름>")
-    from cli import _screen
-    if not _screen.answer("\n  이 흐름이 근거 문서와 맞습니까? [y/N] ", "yes", eof=False):
+    if not _screen.answer("\n  이 흐름이 근거 문서와 맞습니까? [y/N] ", "yes", eof=False, need=_screen.need("prep.skeleton_confirm", "뷰 대조", layer=layer)):
         raise SystemExit(f"[골격 확정] 확정하지 않았다 — 사람이 뷰 대조에서 "    # [상태]
                          f"N을 골랐다 (문서 3 §3.7 조건 ③)\n"
                          f"  ▶ 다음 줄:\n"
