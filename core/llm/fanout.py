@@ -16,8 +16,8 @@ _TL = threading.local()
 
 
 def metered(fn, *a, **k):
-    """`fn`을 부르는 동안 **이 스레드의** 사용량만 센다(누계 차이 대신) — `(결과, {prompt_tokens, completion_tokens, total_tokens})`."""
-    u = _TL.u = dict.fromkeys(("prompt_tokens", "completion_tokens", "total_tokens"), 0)
+    """`fn`을 부르는 동안 **이 스레드의** 사용량만 센다(누계 차이 대신) — `(결과, {calls, prompt_tokens, completion_tokens, total_tokens})`."""
+    u = _TL.u = dict.fromkeys(("calls", "prompt_tokens", "completion_tokens", "total_tokens"), 0)
     try:
         return fn(*a, **k), u
     finally:

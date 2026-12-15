@@ -150,7 +150,7 @@ def queue_put(logger, kind, reason, doc_id=None):
     logger.info("큐 %s%s — %s", kind, f" [{doc_id}]" if doc_id else "", reason)
 
 
-def llm_usage(logger, point, usage, finish=None, where=""):
+def llm_usage(logger, point, usage, finish=None, where="", secs=0.0):
     """LLM 1회 호출의 토큰 사용량 — **지점 이름과 함께** 남긴다(§7.8 로그).
 
     `usage`가 없는 게이트웨이도 있다 — **없으면 조용히 넘어간다**(치명 아님).
@@ -159,9 +159,9 @@ def llm_usage(logger, point, usage, finish=None, where=""):
     """
     if usage:
         # **지금 다루는 문서**를 단다(B99 ③) — 하루 로그를 문서별로 가를 수 있게
-        logger.info("LLM 사용량 %s · %s — 입력 %s · 출력 %s · 합계 %s", point, where or "문서 없음",
+        logger.info("LLM 사용량 %s · %s — 입력 %s · 출력 %s · 합계 %s · 소요 %.1f초", point, where or "문서 없음",
                     usage.get("prompt_tokens", "?"), usage.get("completion_tokens", "?"),
-                    usage.get("total_tokens", "?"))
+                    usage.get("total_tokens", "?"), secs or 0.0)
     if finish == "length":
         logger.warning("LLM 응답 잘림 %s — finish_reason=length. "
                        "산출물이 불완전하다(최대 토큰을 올리거나 입력을 줄인다)", point)

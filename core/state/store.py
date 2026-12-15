@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import contextlib
+import datetime as _dt
 import os
 import tempfile
 from pathlib import Path
@@ -22,11 +23,17 @@ try:
 except ImportError:                     # pragma: no cover - 비 POSIX
     fcntl = None
 
+def plain(o):
+    """**JSON 밖 값의 글자 — 규칙 하나**(B249 ①): 날짜 · 날짜만 · 시각 → `isoformat()`(orjson이 그대로 쓰는 글자와 같다) ·
+    기간과 그 밖 → `str()`. 저장 두 길과 등록의 기본 인코더 쓰기 자리가 `default=`로 단다(셀 값은 바꾸지 않는다)."""
+    return o.isoformat() if isinstance(o, (_dt.date, _dt.time)) else str(o)
+
+
 try:
     import orjson
 
     def _dumps(o) -> bytes:
-        return orjson.dumps(o, option=orjson.OPT_INDENT_2 | orjson.OPT_NON_STR_KEYS)
+        return orjson.dumps(o, default=plain, option=orjson.OPT_INDENT_2 | orjson.OPT_NON_STR_KEYS)
 
     def _loads(b: bytes):
         return orjson.loads(b)
@@ -34,7 +41,7 @@ except ImportError:                     # pragma: no cover - 폴백 경로
     import json
 
     def _dumps(o) -> bytes:
-        return json.dumps(o, ensure_ascii=False, indent=2).encode("utf-8")
+        return json.dumps(o, ensure_ascii=False, indent=2, default=plain).encode("utf-8")
 
     def _loads(b: bytes):
         return json.loads(b.decode("utf-8"))

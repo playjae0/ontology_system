@@ -119,4 +119,4 @@ def _state(doc_type):
 
 
 def _save_state(doc_type, st):
-    write_file(_dir(doc_type) / "state.json", json.dumps(st, ensure_ascii=False, indent=2) + "\n")
+    write_file(_dir(doc_type) / "state.json", json.dumps(st, ensure_ascii=False, indent=2, default=store.plain) + "\n")

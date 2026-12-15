@@ -176,7 +176,7 @@ def _cmd_generate_resume(doc_type, layer, samples, no_fewshot):
     _mv = ivlog.migrate_rounds(doc_type, pkg)
     if _mv:
         print(_mv)
-        write_file(pkg_path, json.dumps(pkg, ensure_ascii=False, indent=2) + "\n")
+        write_file(pkg_path, json.dumps(pkg, ensure_ascii=False, indent=2, default=store.plain) + "\n")
     _wn = ivlog.warn_no_decisions(doc_type, pkg)
     if _wn:
         print(_wn)
@@ -487,7 +487,7 @@ def _cmd_generate_package(doc_type, layer, samples, hint, no_fewshot,
         if _mv:
             print(_mv)
             write_file(d / "input_package.json",
-                       json.dumps(_old_pkg, ensure_ascii=False, indent=2) + "\n")
+                       json.dumps(_old_pkg, ensure_ascii=False, indent=2, default=store.plain) + "\n")
             prior = ivlog.prior_interview(d / "input_package.json")
     if prior and (drop_interview or not ivlog._keep_prior(prior, ivlog.read_log(doc_type))):
         print(f"   → {ivlog.DROP_LINE}" + (" (--drop-interview)" if drop_interview else ""))
@@ -501,7 +501,7 @@ def _cmd_generate_package(doc_type, layer, samples, hint, no_fewshot,
         _wn = ivlog.warn_no_decisions(doc_type, pkg)
         if _wn:
             print(_wn)
-    write_file(d / "input_package.json", json.dumps(pkg, ensure_ascii=False, indent=2) + "\n")
+    write_file(d / "input_package.json", json.dumps(pkg, ensure_ascii=False, indent=2, default=store.plain) + "\n")
 
     print(f"  {gateway.mode_line()}")          # B42 ⑤ — 어느 갈래로 도는지 먼저
     _screen.stage("등록", "생성", doc_type=doc_type, layer=layer)
@@ -528,7 +528,7 @@ def _cmd_generate_interview(doc_type, samples, hint, pkg, d, interview):
                 [b for b in ivlog._hint_batches(pkg["human"]["hint"])
                  if b is not _batch] + [_batch])
             write_file(d / "input_package.json",
-                       json.dumps(pkg, ensure_ascii=False, indent=2) + "\n")
+                       json.dumps(pkg, ensure_ascii=False, indent=2, default=store.plain) + "\n")
 
         # **이전 라운드를 문답에 실어 보낸다**(②-2) — 저장만 이어 붙이고 모델이
         # 처음부터 물으면 사람이 두 번 답한다.
@@ -550,14 +550,14 @@ def _cmd_generate_interview(doc_type, samples, hint, pkg, d, interview):
         _hb["decisions"] = iv_confirm(ivlog.hint_only_decisions(hint))     # 생성 전 확정 확인(B206 ⑤ — 힌트만 길)
         pkg["human"]["hint"] = ivlog._merge_hint(
             pkg["human"]["hint"], ivlog._hint_batches(pkg["human"]["hint"]) + [_hb])
-        write_file(d / "input_package.json", json.dumps(pkg, ensure_ascii=False, indent=2) + "\n")
+        write_file(d / "input_package.json", json.dumps(pkg, ensure_ascii=False, indent=2, default=store.plain) + "\n")
     else:
         live = [b for b in ivlog._hint_batches(pkg["human"]["hint"]) if not b.get("stale")]
         if live:                                  # 이어가기(y) — 이전 확정 요약을 먼저 · 고친 뒤 생성(B206 ⑤)
             print("   이어가기 — 이전 확정 요약(고칠 곳을 고친 뒤 생성)")
             rounds = ivlog.read_log(doc_type).get(live[-1].get("at")) or []
             iv_confirm(live[-1].setdefault("decisions", []), (rounds[-1].get("columns") if rounds else None))
-            write_file(d / "input_package.json", json.dumps(pkg, ensure_ascii=False, indent=2) + "\n")
+            write_file(d / "input_package.json", json.dumps(pkg, ensure_ascii=False, indent=2, default=store.plain) + "\n")
 
 
 def _cmd_generate_draft(doc_type, layer, samples, pkg, revise):
@@ -672,7 +672,7 @@ def _use_basic(doc_type, layer, samples, hint, proposal, revise=False):
            "system": {"reader_head": [], "skeleton_closed_list": {},
                       "layer_vocabulary": {"layer": layer}, "blocks": {},
                       "adapter_skeleton": ""}}
-    write_file(d / "input_package.json", json.dumps(pkg, ensure_ascii=False, indent=2) + "\n")
+    write_file(d / "input_package.json", json.dumps(pkg, ensure_ascii=False, indent=2, default=store.plain) + "\n")
     ad, sc = d / "adapter.py", d / "schema.json"
     # **위임 대상은 제안이 정한다** — PPT면 `basic_ppt`, PDF면 `basic_pdf`(B53).
     # 여기에 이름을 박으면 PDF 등록분이 PPT 어댑터를 물어 조각 0건이 된다.
@@ -696,7 +696,7 @@ def _use_basic(doc_type, layer, samples, hint, proposal, revise=False):
         {"doc_type": doc_type, "schema_version": 1, "layer": layer,
          "payload_kind": "prose", "use_blocks": ["common_core", "process_coord"],
          "_note": "비정형 — role 매핑 표가 없다. 층 선언이 계약의 전부다(B1)",
-         "fields": {}, "edges": []}, ensure_ascii=False))
+         "fields": {}, "edges": []}, ensure_ascii=False, default=store.plain))
     print(f"  {gateway.mode_line()}")
     _screen.stage("등록", "생성", doc_type=doc_type, layer=layer, 기본어댑터=True)
     print(f"■ ① 생성 — {doc_type} (층 {layer} · 표본 {len(samples)}부) — **기본 어댑터 경로**")

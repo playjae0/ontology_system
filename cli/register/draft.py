@@ -270,7 +270,7 @@ def _note_error(doc_type, e):
     # **디버그 산출은 작업 단이다**(B90 ⑥) — 다시 만들 수 있는 관측물이라 registry에 두지 않는다
     out = paths.register_debug(doc_type, "last_error.json")
     write_file(out, json.dumps({**gateway.LAST_ERROR, "예외": f"{type(e).__name__}: {e}"},
-                               ensure_ascii=False, indent=2) + "\n")
+                               ensure_ascii=False, indent=2, default=store.plain) + "\n")
     print(f"   [오류] 게이트웨이 응답을 남겼다 → {paths.show(out)}")
 
 
@@ -416,12 +416,12 @@ def _draft_live(doc_type, revision, *, instruction=None, history=None, schema_on
         try:
             obj = json.loads(sc_text) if isinstance(sc_text, str) else dict(sc_text)
             obj["unmappable"] = out["unmappable"]
-            sc_text = json.dumps(obj, ensure_ascii=False)
+            sc_text = json.dumps(obj, ensure_ascii=False, default=store.plain)
         except (json.JSONDecodeError, TypeError, ValueError):
             store.append_defect(
                 f"{doc_type}: schema_json이 JSON이 아니라 unmappable을 병합하지 못했다")
     _write_schema(sc, sc_text)
-    write_file(d / "told.json", json.dumps(out.get("told") or [], ensure_ascii=False))     # 관문 입구가 대조해 쓴다 (B239 ②)
+    write_file(d / "told.json", json.dumps(out.get("told") or [], ensure_ascii=False, default=store.plain))     # 관문 입구가 대조해 쓴다 (B239 ②)
     # **랭킹·경계선·통계는 산출의 일부다** — 파일 둘로는 담기지 않아 상태에 남긴다.
     # 검수 뷰가 이것으로 「갈린 열」과 「경계선 부근」을 먼저 보인다(B39 ③).
     meta = {k: out[k] for k in ("role_counts", "attribute_ranking", "confidence_cut")

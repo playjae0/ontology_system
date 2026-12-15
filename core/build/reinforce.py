@@ -20,6 +20,9 @@
     `--no-replay`면 끔).
   · **상한** — 실행당 호출 `CALL_CAP`(사내 손잡이 `reinforce_call_cap` · 0이면 끔) — 넘는 대상은 그 수를 줄로 낸다.
   · **mock** — 선별은 결정적 규칙의 주입(`SELECT` — 시험이 넣는다) · 비면 판정 없음(호출 0 · 행 0).
+  · **미리 판단**(B249 ④ — 동시 수 2 이상 · 실호출) — 계획 뒤 물을 대상(재생 기록 없음 · 후보 있음)을 계획 차례로 상한까지 골라
+    동시에 묻고(`EARLY`), 본 바퀴는 차례대로 그대로 돈다(이미 붙음 재확인 · 재생 · 상한 · 대조 · 엣지 · 대장 행) — 받아 둔 답이
+    있으면 쓰고 없으면 그 자리에서 묻는다 · 쓰지 않은 답은 버리고 센다(`EARLY_DROP` — 실호출이고 사용량은 센다).
 
 코드에 층 어휘 0 — 관계 이름은 층 config · 게이트(`gate.judge`) · 카테고리쌍 매핑이 말한다.
 """
@@ -52,6 +55,9 @@ SELECT = None
 PRIOR = {}
 #: 이 실행의 사실 — 마무리 줄
 LAST = {}
+#: 미리 판단(B249 ④) — 계획 대상(`id(r)`) → `(답, 사용량)` 또는 예외 · 본 바퀴가 꺼내 쓰고 남은 것은 버림 수(`EARLY_DROP`)
+EARLY = {}
+EARLY_DROP = {"n": 0}
 
 SCHEMA = {
     "type": "object",
@@ -259,6 +265,7 @@ def run(docs, graphs=None, notice=None):
                   "호출": min(asks, cap) if (live or SELECT) else 0, "상한": cap, "mock": not live and SELECT is None})
     u0 = gateway.usage_total()
     cfgs, touched = {}, set()
+    _early(plan, nodes, cfgs, cap, live)
     for i, (doc_id, lay, rows, chunk_of, r, nid, why) in enumerate(plan, 1):
         cfg = cfgs.setdefault(lay, load_config(lay))
         if not targets([r], nodes, ends, chunk_of, hows[doc_id]):
@@ -268,11 +275,55 @@ def run(docs, graphs=None, notice=None):
         if res:
             touched.add(doc_id)
         _say(notice, {"단계": "보강진행", "i": i, "m": len(plan), "표기": r.get("surface"), "결과": res})
+    EARLY_DROP["n"] = len(EARLY)
+    EARLY.clear()
     for g in graphs.values():
         g.save()
     _say(notice, {"단계": "보강끝", **{k: LAST[k] for k in LAST}, "since": u0})
     _LOG.info("연결 보강 — %s", line())
     return LAST
+
+
+def _early(plan, nodes, cfgs, cap, live):
+    """**미리 판단**(B249 ④) — 동시 수 2 이상 · 실호출이면 물을 대상을 계획 차례로 상한까지 골라 `_ask`를 동시에 · 답은 `EARLY`에."""
+    from core.llm import fanout
+    from core.state.bootstrap import load_config
+    EARLY.clear()
+    EARLY_DROP["n"] = 0
+    if not live or cap <= 0 or fanout.concurrency() < 2:
+        return
+    jobs = []
+    for doc_id, lay, rows, chunk_of, r, nid, _why in plan:
+        if len(jobs) >= cap:
+            break
+        cfg = cfgs.setdefault(lay, load_config(lay))
+        if _prior(doc_id, r) is None:
+            ol, _cid, chunk, cmap = _prep(doc_id, rows, nodes, chunk_of, r, nid)
+            if cmap:
+                jobs.append((r, _payload(doc_id, cfg, nodes, r, nid, ol, chunk, cmap), cfg))
+    for (r, _pl, _cfg), got in zip(jobs, fanout.run(lambda j: fanout.metered(_ask, j[1], j[2]), jobs)):
+        EARLY[id(r)] = got
+
+
+def _prep(doc_id, rows, nodes, chunk_of, r, nid):
+    """대상 하나의 재료 — `(개요, 청크 id, 청크, 닫힌 후보 {c1: …})`(본 바퀴와 미리 판단이 같은 함수)."""
+    from core.build import outline as OL
+    ol = OL.load_any(doc_id) or {}
+    path_of = {h["path"]: h["id"] for h in ol.get("headings") or []}
+    cid, chunk = chunk_of[r["locator"]]
+    cands = candidates(r, nid, rows, nodes, ol, path_of)
+    return ol, cid, chunk, {f"c{i}": c for i, c in enumerate(cands, 1)}
+
+
+def _payload(doc_id, cfg, nodes, r, nid, ol, chunk, cmap):
+    """지점 ⑫의 입력(본 바퀴와 미리 판단이 같은 함수)."""
+    from core.build import extract_ctx, outline as OL
+    return {"entity": {"name": (nodes[nid][1] or {}).get("canonical"), "category": (nodes[nid][1] or {}).get("category")},
+            "chunk": extract_ctx.with_context(chunk, extract_ctx.doc_info(_env(doc_id))),
+            "headings": OL.heading_candidates(ol, r["locator"]),
+            "structure": OL.structure_chain(ol, r["locator"]),        # 구조 사슬 (B119 ② — 위에서 아래로)
+            "candidates": [{"id": k, "name": c["name"], "category": c["category"]} for k, c in cmap.items()],
+            "relations": cfg.get("relations") or []}
 
 
 def _rows(doc_id):
@@ -282,12 +333,7 @@ def _rows(doc_id):
 
 def _one(doc_id, lay, cfg, graphs, nodes, ends, rows, chunk_of, r, nid, why, cap, live):
     """대상 하나 — 재생 → (상한 안이면) 판정 → 대조 → 엣지 → 대장 행. 돌려주는 것은 화면의 한 마디."""
-    from core.build import extract_ctx, ledger, outline as OL
-    ol = OL.load_any(doc_id) or {}
-    path_of = {h["path"]: h["id"] for h in ol.get("headings") or []}
-    cid, chunk = chunk_of[r["locator"]]
-    cands = candidates(r, nid, rows, nodes, ol, path_of)
-    cmap = {f"c{i}": c for i, c in enumerate(cands, 1)}
+    ol, cid, chunk, cmap = _prep(doc_id, rows, nodes, chunk_of, r, nid)
     old = _prior(doc_id, r)
     u0 = gateway.usage_total()
     if old is not None:
@@ -312,21 +358,24 @@ def _one(doc_id, lay, cfg, graphs, nodes, ends, rows, chunk_of, r, nid, why, cap
     if not live and SELECT is None:
         LAST["판정 없음"] += 1                 # mock · 선별 규칙 없음 — 판정이 없었다(행 0)
         return None
-    if not cands:
+    if not cmap:
         LAST["못 고름"] += 1
         return _row(doc_id, r, nid, "pending", PATH, None, None, None, u0, "후보 0")
     if LAST["호출"] >= cap:
         LAST["상한 밖"] += 1
         return None
-    payload = {"entity": {"name": (nodes[nid][1] or {}).get("canonical"), "category": (nodes[nid][1] or {}).get("category")},
-               "chunk": extract_ctx.with_context(chunk, extract_ctx.doc_info(_env(doc_id))),
-               "headings": OL.heading_candidates(ol, r["locator"]),
-               "structure": OL.structure_chain(ol, r["locator"]),        # 구조 사슬 (B119 ② — 위에서 아래로)
-               "candidates": [{"id": k, "name": c["name"], "category": c["category"]} for k, c in cmap.items()],
-               "relations": cfg.get("relations") or []}
     LAST["호출"] += 1
+    got = EARLY.pop(id(r), None)
     try:
-        pick = _ask(payload, cfg) if live else SELECT(payload)
+        if isinstance(got, Exception):
+            raise got                                  # 미리 판단의 실패도 그 자리의 실패다(지금 처분 그대로)
+        if got is not None:                            # 받아 둔 답 — 사용량은 이 행에 귀속(동시 1과 같다)
+            pick, u = got
+            u0 = {**u0, "calls": u0["calls"] - u["calls"], "prompt_tokens": u0["prompt_tokens"] - u["prompt_tokens"],
+                  "completion_tokens": u0["completion_tokens"] - u["completion_tokens"]}
+        else:
+            payload = _payload(doc_id, cfg, nodes, r, nid, ol, chunk, cmap)
+            pick = _ask(payload, cfg) if live else SELECT(payload)
     except gateway.GatewayError as e:
         store.append_defect(f"{doc_id}: 연결 보강 실패 — '{r.get('surface')}' @ {r['locator']} — {e}")
         return None
@@ -410,4 +459,6 @@ def line():
         s += f" · 상한 밖 {LAST['상한 밖']:,}(손잡이 reinforce_call_cap — 다음 인입 · 재구축이 잇는다)"
     if LAST.get("판정 없음"):
         s += f" · 판정 없음 {LAST['판정 없음']:,}(mock — 선별 규칙 없음 · 호출 0)"
+    if EARLY_DROP["n"]:
+        s += f" · 미리 판단 버림 {EARLY_DROP['n']:,}(앞 대상이 이었거나 상한 — 실호출 · 사용량은 셌다)"
     return s

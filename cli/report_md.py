@@ -134,7 +134,7 @@ def build(doc_id, data):
             else ["추출 체크포인트 없음(표 문서 · 또는 아직 뽑지 않았다)"])
     lt = RS.table_of(data.get("result"))
     out += ["", "## LLM 사용량 — 갈래별(게이트웨이 누계 그대로 · 몫 = 입력+출력)", ""]
-    out += _table(_screen.USAGE_HEADS, _screen.usage_cells(lt)) if lt else ["LLM 호출 0(또는 결과 묶음 없음)"]
+    out += _table(_screen.USAGE_HEADS, _screen.usage_cells(lt)) + ["", _screen.USAGE_NOTE] if lt else ["LLM 호출 0(또는 결과 묶음 없음)"]
     own = [r for r in rows if r.get("apart")]
     out += ["", "## 같은 이름 · 다른 소유자 — 판정이 견준 것(합칠 것이면 `ops merge`)", ""]
     out += (_table(("표기", "이름", "판정", "다른 소유자 아래 같은 이름"),

@@ -11,10 +11,6 @@
 `chat()`/`_post()` · 전송 헬퍼. 옆 파일들(`narrow` · `check` · `points` ·
 `struct_map_pass`)이 이것을 쓴다 — 반대 방향은 없다.
 
-**왜 이 파일이 있어야 하나.** 명세가 요구한 이 파일이 국면 1의 정본에서 누락된 채
-아무도 신고하지 않아 **LLM 연결이 통째로 없는 시스템이 완료판정을 통과했다.** 그
-판정은 "mock 위에서 메커니즘이 도는 것"이었고 실 연결(§7.6-B)은 그 범위 밖이었다.
-
 **호출부는 설정을 직접 읽지 않는다.** 수렴점이 없으면 지점마다 다른 규칙으로 붙는다 —
 어떤 지점은 환경변수를, 어떤 지점은 config를, 어떤 지점은 상수를 읽게 된다.
 
@@ -30,10 +26,6 @@
 | `CANDIDATE_NARROW` | 후보 좁히기 — `auto`(기본)·`embed`·`overlap` | auto = 임베딩 있으면 임베딩, 없으면 겹침 |
 | `LLM_TIMEOUT` | 초 (기본 60) | 60 |
 | `LLM_RETRY` | 재시도 횟수 (기본 2) | 2 |
-
-**기본 명칭은 명세가 정한다**(§7.6-B-1) — 사내 게이트웨이가 다른 이름을 쓰면 그때
-대체하되 **이름을 비워 두지 않는다**: 이름이 없으면 구현자가 임의로 만들고, 같은
-배포 환경에서 한쪽만 `USE_MOCK=0` 실호출에 연결된다.
 
 **실명칭은 [사내 확인]이다** — 사내 게이트웨이 실물이 아직 없다. 그래서 이 파일이
 세우는 것은 **이음매**이고, 프로토콜은 OpenAI 호환 `/chat/completions`를 기본으로
@@ -578,31 +570,33 @@ def usage_table(doc_id=None, docs=None):
     for (br, pt, did), v in USAGE_BRANCH.items():
         if (doc_id is not None and did != doc_id) or (docs is not None and did not in docs):
             continue
-        o = rows.setdefault((br, pt), {"갈래": br, "지점": pt, "calls": 0, "prompt": 0, "completion": 0})
-        o.update({k: o[k] + v[k] for k in ("calls", "prompt", "completion")})
+        o = rows.setdefault((br, pt), {"갈래": br, "지점": pt, "calls": 0, "prompt": 0, "completion": 0, "secs": 0.0})
+        o.update({k: o[k] + v[k] for k in ("calls", "prompt", "completion", "secs")})
     tot = sum(o["prompt"] + o["completion"] for o in rows.values())
     for o in rows.values():
         o["몫"] = round(100.0 * (o["prompt"] + o["completion"]) / tot, 1) if tot else None
     return sorted(rows.values(), key=lambda o: (-(o["prompt"] + o["completion"]), -o["calls"], o["갈래"]))
 
 
-_LOCK = threading.Lock()                  # 누계 잠금(B247 ① — 동시 호출 · 호출별 사용량은 `fanout.metered`)
+#: 누계 잠금(B247 ① — 동시 호출 · 호출별 사용량은 `fanout.metered`) · 스레드마다 마지막 전송의 벽시계(`_post` — B249 ②)
+_LOCK, _T = threading.Lock(), threading.local()
 
 
-def _account(point, raw, quiet=False):
+def _account(point, raw, quiet=False, secs=None):
     with _LOCK:
-        _account_locked(point, raw, quiet)
+        _account_locked(point, raw, quiet, getattr(_T, "last", 0.0) if secs is None else secs)
 
 
-def _account_locked(point, raw, quiet):
+def _account_locked(point, raw, quiet, secs):
     """응답 1건의 사용량을 누계에 더하고 로그로 남긴다.
 
     **게이트웨이가 `usage`를 안 주면 조용히 넘어간다** — OpenAI 호환이라도 필드가
     선택인 구현이 있다. 다만 `calls`는 언제나 센다: 「몇 번 불렀나」는 usage 없이도
     알 수 있고, ⑥의 「몇천 회 호출」 문제에서 그 수가 판단 재료다. 갈래(`USAGE_BRANCH` — B139 ⑤)도 여기서 센다 ·
-    `quiet`면 호출마다의 로그 줄을 내지 않는다(임베딩 — 건수가 많다 · 끝 표가 합을 낸다).
+    `quiet`면 호출마다의 로그 줄을 내지 않는다(임베딩 — 건수가 많다 · 끝 표가 합을 낸다) · `secs`는 호출 하나의 벽시계(B249 ②).
     """
     USAGE["calls"] += 1
+    fanout.count("calls", 1)
     u = (raw or {}).get("usage") if isinstance(raw, dict) else None
     fin = None
     try:
@@ -619,15 +613,17 @@ def _account_locked(point, raw, quiet):
         USAGE["truncated"] += 1
     pl = point_label(point)
     b = USAGE_BY.setdefault((pl, DOC["doc_id"]), {"calls": 0, "prompt": 0, "completion": 0,
-                                                  "max": 0})
+                                                  "max": 0, "secs": 0.0})
     b["calls"] += 1
+    b["secs"] += secs
     if isinstance(u, dict):
         b["prompt"] += int(u.get("prompt_tokens") or 0)
         b["completion"] += int(u.get("completion_tokens") or 0)
         b["max"] = max(b["max"], int(u.get("total_tokens") or 0))
     br = USAGE_BRANCH.setdefault((BRANCHES.get(point, pl), pl, DOC["doc_id"]),
-                                 {"calls": 0, "prompt": 0, "completion": 0})
+                                 {"calls": 0, "prompt": 0, "completion": 0, "secs": 0.0})
     br["calls"] += 1
+    br["secs"] += secs
     if isinstance(u, dict):
         br["prompt"] += int(u.get("prompt_tokens") or 0)
         br["completion"] += int(u.get("completion_tokens") or 0)
@@ -635,7 +631,7 @@ def _account_locked(point, raw, quiet):
         return
     where = (f"문서 {DOC['doc_id']}" + (f" · 렌즈 {DOC['lens']}" if DOC["lens"] else "")
              if DOC["doc_id"] else "문서 없음")
-    log.llm_usage(_LOG, pl, u if isinstance(u, dict) else None, fin, where=where)
+    log.llm_usage(_LOG, pl, u if isinstance(u, dict) else None, fin, where=where, secs=secs)
 
 
 ERR_BODY_MAX = 1200          # 오류 본문 보존 상한 — 로그가 본문으로 덮이지 않게
@@ -660,6 +656,7 @@ def _post(url, payload, key, timeout):
         headers={"Content-Type": "application/json",
                  **({"Authorization": f"Bearer {key}"} if key else {})},
         method="POST")
+    t0 = time.perf_counter()
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read().decode("utf-8"))
@@ -676,6 +673,8 @@ def _post(url, payload, key, timeout):
                            "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
         _LOG.error("게이트웨이 HTTP %s — %s", e.code, body)
         raise GatewayError(e.code, body, url) from e
+    finally:
+        _T.last = time.perf_counter() - t0          # 이 스레드의 마지막 전송 — `_account`가 시간을 따로 받지 않으면 이것(임베딩)
 
 
 def strict_issues(s, path="()"):
@@ -745,12 +744,12 @@ def chat(messages, *, model=None, json_schema=None, point="chat", temperature=UN
     cfg = require(point)
     payload = _payload(cfg, messages, model=model, json_schema=json_schema,
                        temperature=temperature, point=point)
-    last = None
+    last, t0 = None, time.perf_counter()
     for attempt in range(cfg["retry"] + 1):
         try:
             raw = _post(f"{cfg['url']}/chat/completions", payload,
                         cfg["key"], cfg["timeout"])
-            _account(point, raw)          # 파싱 전에 센다 — 잘린 응답도 사용량이다
+            _account(point, raw, secs=time.perf_counter() - t0)    # 파싱 전에 센다 — 잘린 응답도 사용량 · 시간은 재시도 포함
             text = raw["choices"][0]["message"]["content"]
             return json.loads(text) if json_schema else {"text": text}
         except GatewayError:

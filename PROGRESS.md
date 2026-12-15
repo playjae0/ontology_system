@@ -273,6 +273,7 @@
 - B244 — Neo4j로 바로 보기: `export neo4j`가 로컬 Neo4j에 그래프와 근거(값 · 문서 · 원문 청크)를 통째로 · cypher 내보내기와 한 함수 · 2026-12-10 · **완료** — 본문 `docs/archive/장부/PROGRESS_B244.md`
 - B245 — 같은 표기를 여러 골격 노드가 쓸 때 범위로 가른다: 학습은 범위와 함께 · 별칭 겹침은 범위로 갈리면 허용 · 공유 상위 칸은 문서 좌표 안에서 · 2026-12-10 · **완료** — 본문 `docs/archive/장부/PROGRESS_B245.md`
 - B246 — 같은 표기를 여러 골격 노드가 쓸 때 묻고 돕는다: 문서 단위 영역 물음 · 사람 손의 「모두에?」 · 동의어 점검의 공유 규칙 · 재연결도 범위로 · 2026-12-10 · **완료** — 본문 `docs/archive/장부/PROGRESS_B246.md`
+- B255 — 작업대 S1: 판단 통로 `--io json`(묻는 자리마다 need · 단계 이벤트 · end) · 묻는 자리 한 손 · `raw put` · TTY↔json 비교 도구 `tools/io_compare.py` · 2026-12-11 · **완료** — 본문 `docs/archive/장부/PROGRESS_B255.md`
 
 ---
 
@@ -501,26 +502,6 @@
 ---
 
 ---
-
-## B255 — 작업대 S1: 판단 통로 `--io json`(묻는 자리마다 need · 단계 이벤트 · end) · 묻는 자리 한 손 · `raw put` · TTY↔json 비교 도구 `tools/io_compare.py` (2026-12-11 · 칸 0.3 · 3.1)
-
-> 요청문 `docs/안건/B255_요청문.md`(작업대 루프 구현 — S1만 · 판 줄은 사용자 위임 D-332 ①) · 반입 없음 — main `c30abd7` 위 가지 `claude/workbench-s1`.
-
-- 판 줄 확인 — 허브 번호 없음(사용자 위임 · D-332 ①) · 전제는 요청문 §2 표를 레포와 대조(묻는 자리 표 · `_screen.answer` 한 손 · isatty 흩어짐 37 + 20) — 어긋남 0
-- 마감 한 줄 1회 — FAIL 1(마감 doctor 2172/2286 · 붉은 스위트 7 전부 환경) · 클린 2회 같은 그래프 · 네 벌 전부 같다 · §7 상한 위반 0 · 층 어휘 · 레포 쓰기 위반 0 · 자산 해시 같다 · 기대 수는 기록 안 함 · 194초 · 환경 붉음은 PyMuPDF(`fitz`) · soffice · 한글 글꼴 부재 — 기준선 `c30abd7`에서도 같은 스위트 · 같은 줄이 붉다(intake · ingest_view B168 ⓕ · structure · g6_capture ⓐ · p1_csv 둘 · p1_media · p3_recover)
-- 비교(`python tools/io_compare.py --base c30abd7` — 시나리오 4 · 39초 · 모두 같음): 기준 TTY == 지금 TTY == 지금 json(묻는 줄 수 · rc · data/ · registry/ 정규형 해시 · 거부 수)
-  - register_prose(산문 등록 생성) 2/2/2 · need `register.sheet_roles` · `register.basic`
-  - ingest_table(CP01 `--step`) 9/9/9 · need `ingest.go.*` 여덟 + `ingest.gate_table`
-  - ingest_prose(RFQ01 `--step`) 8/8/8
-  - ops_review(`ops review`) 2/2/2 · need `ops.review`
-  - 정적 점검(`--static`): need 없는 `answer` 0 · `_screen.py` 밖 isatty 0 · `_screen.ask` 밖 input 0(기준선은 37 · 20 — 검출기가 잡는다)
-  - need는 전부 폴백(고를 것 options는 S2) · 자리 이름 33(`cli/_io.SITES`)
-- 바퀴 4 — ① 그래프 해시가 다름(노드 id ULID) → id를 `층:범주:이름`으로 ② `doc_registry.source_path`가 트리 자리 → 루트를 `<자리i>`로 ③ 등록 생성 TTY 3 vs need 2(하위 실행 poll을 묻는 줄로 셈) → 자식 프로세스 있으면 묻는 줄 아님 · 산문 인입 준비에 `--sheets` ④ 모두 같음 · 그 뒤 고른 회귀에서 붉음 5(그래프 파일 자리 · 칸 머리말 · `# [사용법]` 표시 · 한 인자 대역 `ask` · `ISC.sys` 대역 자리) 고침 → 다시 비교 모두 같음
-- 줄 — cli · core · run.py +397 −89(새 `cli/_io.py` 178 · `cli/raw.py` 59 · 묻는 자리 26곳 `need=` · isatty → `_screen`) · `cli/ingest_screen.py` 800줄(상한 그대로) · `machine_gate` 120줄(판정 이벤트를 `_round_event`로) · 도구 +466(`tools/io_compare.py` 404 · 시나리오 4) · 시험 +21 −64(어서션 고침 0 · 더함 1 — json 통로 · 지움 0 · 배관: `_drive`를 io_compare에 맡김)
-- 가결정 D-332 · 명세 패치 `docs/안건/B255_명세패치.md` `--apply`(문서 7 §7.1 두 줄 · §7.5 한 문장 +373자 · 문서 1 · 2 바꿈 0)
-- BLOCKERS 새 줄 0 · 다음 회차 S2(고를 것 options · `pick` · frame_format — 요청문 §9-6 계약 여부 먼저)
-- 사내 — 환경 붉음(PyMuPDF · soffice · 한글 글꼴)은 사내 PC에서 같은 명령으로 확인
-- 소요 약 4시간 — 전제 · 읽기 40분 · 통로 · 자리 전환 90분 · 비교 도구 · 바퀴 4 60분 · 회귀 · 고침 40분 · 명세 · 장부 · 마감
 
 ---
 
@@ -560,3 +541,23 @@
 - 대장 — 06 `LLM_CONCURRENCY` 행 · `NEO4J_*` 행 · 00_칸_대장 0.4 `core/llm/fanout.py` · 0.3 `cli/_io.py` · `cli/export.py` · 3.1 `cli/raw.py`
 - 가결정 D-334 · 명세 패치 없음 · 코드 · 명세 · 시험 변경 0
 - 사내 — 할 일 없음(구조도만)
+
+---
+
+## B249 — 날짜 칸 등록 결함 · LLM 시간 계측(끝 표 「시간(초)」 · 명령 끝 「시간 —」) · 판정 벡터 gc · 연결 보강과 쪽 대상 연결을 동시에 — 결과는 지금과 같다 (2026-12-15 · 칸 2.x · 0.4)
+
+> 요청문 `docs/안건/B249_요청문.md`(hub_248) · 반입 `861d99a`(B248 머지 `96978e9` 위).
+
+- 판 줄 확인 — 셋째 줄 「판: hub_248」 · 전제 대조표 전부 같다(반입 판에서 다시 잼)
+- ⓪ 재현(고치기 전): ①날짜 · 시각 칸 표본 `register generate` → `[결함] encoder.py:182 · TypeError: Object of type datetime is not JSON serializable · 단계 generate` ②`store._dumps` — 폴백 `Object of type datetime is not JSON serializable` · orjson `Type is not JSON serializable: datetime.timedelta` ③`vectors("판정")` → `gc()` → 다시: gc 지운 2 · 둘째 임베딩 2(고친 뒤 0 · 0)
+- ⓐ PASS 날짜 칸 — generate 통과 · 입력 패키지에 isoformat · str · 셀 값 datetime 그대로 · 날짜 없는 자료 바이트 같음 · orjson 길도 같은 글자(작업 폴더 orjson으로 대조 — 이 환경은 폴백 길) · 기존 `default=str` 13자리 변경 0
+- ⓑ PASS 계측 — 보강 8호출 × 0.05초: 동시 1 · 4 모두 지점 시간 ≈ 0.4초(동시 4는 경과보다 크다) · 임베딩 전송 시간 · 로그 「소요」 · 사람 대기가 「시간 —」 줄에 · mock이면 줄 0 · 끝 표와 md가 같은 칸 함수
+- ⓒ PASS 판정 벡터 — gc 뒤 다시 쓰면 임베딩 0 · 질의 벡터 gc 시험(B161) 그대로
+- ⓓ PASS 연결 보강 — 동시 1 · 4(무작위 0~200ms)에서 대장 link 행(사용량 귀속 포함) · 엣지 · 결론 줄 · `LAST` 같음 · 「이미 붙음」 표본에서 미리 판단 버림 1(동시 1은 0) · 상한 2 < 계획에서도 같음 · 재생 시험 그대로
+- ⓔ PASS 쪽 대상 연결 — 동시 1 · 4에서 연결 기록 · 새 보존분 · 진행 사건 차례 같음 · 보존분이면 호출 0
+- ⓕ — 동시 1 전 스위트 · `gateway.py` 799 → 798(순증 −1 — 머리 docstring 두 단락 지움) · 네 벌 · §7 상한 · 명세 `--apply` · 마감 한 줄(아래)
+- ① 규칙을 건 자리 — `core/state/store.plain`(저장 두 길) · `cli/register` 27자리(`__init__` · `confirm` · `draft` 셋 · `gate` · `generate` 여덟 · `interview` 넷 · `ledger` 둘 · `rehearsal` · `variant` 셋 · `view`) · `kit/`는 core를 못 들여 `default=str` 다섯(`run_adapter` 505 · 512 · 628 · `render_review` 112 · 235) — D-335 ①
+- **시간 표**(가짜 지연 200ms · 대상 20 · 창작 표본 — 메커니즘 확인): 연결 보강 4.16 → 1.12초 · 쪽 대상 연결 4.05 → 1.02초(동시 1 → 4 · 결과 같음)
+- 줄 — 코어 · 파서 · cli 58,316 → 58,412(+96 · kit 순증 0) · 지운 줄 84 · 시험 +150(어서션 +5 — B249 ⓐ · ⓑ · ⓒ · ⓓ · ⓔ · 고침 0 · 지움 0) · 새 파일 0 · 새 손잡이 0 · 새 명령 0 · 프롬프트 0
+- 가결정 D-335 · 명세 패치 `docs/안건/B249_명세패치.md` `--apply`(문서 7 다섯 +355자 · 문서 1 0) · 구조도 00 「LLM 지점」 표 · 02 「LLM 동시 호출」 · 06 대장 넷 · 큐 19종(03 · 00 · 부품카드)
+- 사내 — 「마감 확인 끝」 뒤 · 표 등록 다시(`register generate`) · 평소대로 인입 → 명령 끝 `시간 — 경과 n분 · LLM 호출 합 n분(상위 지점 셋: …) · 사람 대기 n분(m번)` 한 줄을 옮겨 적는다

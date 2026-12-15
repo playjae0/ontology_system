@@ -109,7 +109,7 @@ def _anomalies(items):
             f"{e(a.get('message'))}"
             + (f" <span class='where'>({e(a.get('where'))})</span>"
                if a.get("where") else "")
-            + (f"<pre>{e(json.dumps(a['detail'], ensure_ascii=False, indent=2))}</pre>"
+            + (f"<pre>{e(json.dumps(a['detail'], ensure_ascii=False, indent=2, default=str))}</pre>"
                if a.get("detail") else "")
             + "</div>")
     return "\n".join(out)
@@ -232,7 +232,7 @@ def _roles(rows):
 
 def _adapter(a):
     out = [f"<p class='sub'>adapter_version <b>{e(a.get('adapter_version'))}</b></p>",
-           "<pre>" + e(json.dumps(a.get("expects") or {}, ensure_ascii=False, indent=2))
+           "<pre>" + e(json.dumps(a.get("expects") or {}, ensure_ascii=False, indent=2, default=str))
            + "</pre>"]
     if a.get("source"):
         out.append(f"<details><summary>어댑터 코드 전문 (접힘)</summary>"

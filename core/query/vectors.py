@@ -27,7 +27,7 @@
 **색인**(B161): 같은 파일에 표 둘 — `idx`(판 · 종류 · id → 글 해시 · 층 · 문서 · 글 · 원래 길이 · 잘랐나)와 `meta`(판 · 종류마다
 색인이 무엇으로 만들어졌나 — 넘겨받은 내용의 지문 · 재료 판 · 한도). 지문이 같으면(`index_ok`) 질의는 글을 다시 조립하지 않고
 `idx JOIN v`로 읽는다. 다시 쓸 때는 그 종류의 `idx`를 한 트랜잭션에서 통째로 갈고 `meta`를 마지막에 쓴다(`meta`가 있으면 그
-`idx`는 완전하다). 참조 없는 벡터(`idx`의 어느 행도 가리키지 않는 `v` 행 — 옛 글)는 세기만 하고 지우는 것은 `gc` 하나다
+`idx`는 완전하다). 참조 없는 벡터(색인을 가진 종류의 `v` 행 중 `idx`의 어느 행도 가리키지 않는 것 — 옛 글)는 세기만 하고 지우는 것은 `gc` 하나다
 (`run.py vectors --gc` — 그 판만). 설명 · 표의 열은 구조도 `docs/구조도/11_벡터.md`.
 
 **동시 실행**(B161 · PR 리뷰): 읽는 자리는 기대한 지문을 넘기면 `meta` 확인과 읽기를 **한 읽기 트랜잭션**에서 한다(사이에 다른
@@ -385,7 +385,9 @@ def index_write(kind, texts, extra, src_fp, mat_ver):
         STATS[kind]["index"] = "다시 씀"
 
 
-_ORPHAN = "FROM v WHERE backend = ? AND NOT EXISTS (SELECT 1 FROM idx i WHERE i.backend = v.backend AND i.ver = v.ver)"
+#: 색인을 가진 종류(`meta`에 있는 종류)만 참조로 잰다 — 색인 없이 쓰는 종류(판정 좁히기 · B247 ⑤)의 벡터는 지우지 않는다(B249 ③)
+_ORPHAN = ("FROM v WHERE backend = ? AND kind IN (SELECT m.kind FROM meta m WHERE m.backend = v.backend) "
+           "AND NOT EXISTS (SELECT 1 FROM idx i WHERE i.backend = v.backend AND i.ver = v.ver)")
 
 
 def orphans():
