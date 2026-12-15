@@ -743,9 +743,9 @@ LG.ON_GROUP = _stop165
 run_document(_pf165())
 LG.ON_GROUP = None
 run_document(_pf165(tail="B165 바뀐 고장"))
-_asked, _ans0, _in0 = [], SC.answer, ISC.sys.stdin
+_asked, _ans0, _in0 = [], SC.answer, SC.sys.stdin
 SC.answer = lambda *a, **k: _asked.append(a) or False
-ISC.sys.stdin = type("Tty", (), {"isatty": lambda self: True})()
+SC.sys.stdin = type("Tty", (), {"isatty": lambda self: True})()
 _info165 = {"이름": "조립", "번째": 1, "행": 1, "끝": False, "doc_id": _PF,
             "요약": LG.group_summary([]), "누계": LG.group_summary([])}
 try:
@@ -757,7 +757,7 @@ try:
     except Stopped:
         _stopped = True
 finally:
-    SC.answer, ISC.sys.stdin = _ans0, _in0
+    SC.answer, SC.sys.stdin = _ans0, _in0
 show("ⓒ 원본 해시가 바뀌면 중간 저장을 쓰지 않는다(재생 0 · 버림 표지) · --step 없으면 묻지 않는다(있으면 묻고 q는 멈춤)",
      RP.PARTIAL.get("버림") and not any(r.get("path") == "replay" for r in LG.read(_PF)["rows"])
      and _no_ask and _stopped and len(_asked) == 1,

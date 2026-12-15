@@ -38,6 +38,8 @@
                                    → 파싱 → 인입 (B46 · cli/ingest.py로 위임)
                                    시트 둘 이상인 prose 엑셀은 **시트 역할 관문**을 지난다
                                    (`--sheets "2-3:prose 4:ref *:ref"` · 자동 `--sheets auto`)
+  python run.py raw put <파일> [--dir <하위>]
+                                   올린 파일을 원본 자리(raw/)에 놓는다 — 같은 이름이면 거부(덮어쓰기 0 · B255)
   python run.py ingest-dir <경로> [--doc-type X] [--dry-run]
                                    경로의 문서 전부를 문서 단위 독립으로 투입
   python run.py skeleton-status <층>
@@ -502,6 +504,12 @@ def cmd_skeleton_confirm(args):
     return main(args)
 
 
+def cmd_raw(args):
+    """올린 파일을 ⓪원본에 놓는다 — 같은 이름이면 거부(B255 · `cli/raw.py`)."""
+    from cli.raw import main
+    return main(args)
+
+
 def cmd_llm_check(args):
     """게이트웨이 연결 확인 — 붙었는가를 단계로 끊어 본다(문서 7 §7.6-B)."""
     from cli.llmcheck import main
@@ -519,7 +527,7 @@ def _dispatch(argv):
     # **층 자산 관문**(B79 ①) — 상태 루트에 층이 없으면 운영 명령은 멈춘다.
     # 관문 밖: 연결 확인·상태를 만드는 `init`(층은 사람이
     # 넣는다)·`doctor`(진단이 막히면 무엇이 빠졌는지도 못 본다 — 제 파일이다).
-    if cmd not in ("llm-check", "init"):
+    if cmd not in ("llm-check", "init", "raw"):           # raw put은 원본을 놓을 뿐 층을 읽지 않는다(B255)
         from cli._gate import require_layers
         require_layers(cmd)
     # **mock 관문**(B48) — 여기서 도는 것은 제 모듈 main이 없는 운영 명령뿐이다.
@@ -549,7 +557,8 @@ def _dispatch(argv):
      "export": lambda: cmd_export(sys.argv[2:]),
      "llm-check": lambda: cmd_llm_check(sys.argv[2:]),
      "skeleton-confirm": lambda: cmd_skeleton_confirm(sys.argv[2:]),
-     "skeleton-status": lambda: cmd_skeleton_status(sys.argv[2:])}
+     "skeleton-status": lambda: cmd_skeleton_status(sys.argv[2:]),
+     "raw": lambda: cmd_raw(sys.argv[2:])}
     if cmd not in table:                            # 모르는 명령 · --help — 트레이스백 대신 사용법(B246 ⑤)
         print(f"사용법: python run.py <명령> [인자] — 명령: {' · '.join(sorted(table))}", file=sys.stderr)
         raise SystemExit(2)                                                                      # [사용법]

@@ -1,0 +1,6 @@
+{
+  "what": "인입 — 표 문서(CP01) 단계마다 묻기(--step): 단계 관문 · 골격 칸 표 · 판정 예고 · 공정 그룹 · 쓰기 전 판정",
+  "setup": [],
+  "run": ["ingest-file", "tests/fixtures/raw/CP01.xlsx", "--allow-mock", "--step"],
+  "say": ["c", "c", "c", "c", "c", "c", "c", "c", "c"]
+}

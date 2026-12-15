@@ -20,6 +20,8 @@ import sys
 import threading as _threading
 import unicodedata
 
+from cli import _io as _chan                  # 판단 통로(B255) — 이 모듈의 `_io`(토큰 표기)와 이름이 겹쳐 별칭
+
 #: ANSI 조각 — 이름으로만 쓰고 숫자는 여기 한 자리에 둔다.
 _C = {"reset": "\033[0m", "bold": "\033[1m", "reverse": "\033[7m",
       "red": "\033[31m", "yellow": "\033[33m", "green": "\033[32m",
@@ -63,8 +65,35 @@ VERBOSE = False
 
 
 def interactive():
-    """사람이 답할 수 있는가(표준입력이 터미널) — 아니면 묻지 않고 판단과 다음 줄로 멈추는 자리가 쓴다(B219 ①)."""
-    return bool(getattr(sys.stdin, "isatty", lambda: False)())
+    """사람이 답할 수 있는가(표준입력이 터미널 · 또는 json 통로 — B255) — 아니면 묻지 않고 판단과 다음 줄로 멈추는 자리가 쓴다(B219 ①).
+    **`isatty`를 보는 한 자리**다(B255 — 자리마다 직접 보면 json 통로에서 그 자리가 조용히 묻지 않고 지나간다)."""
+    return _chan.on() or stream_tty(sys.stdin)
+
+
+def tty_out():
+    """화면이 터미널인가(줄 자르기 · 덮어쓰기 진행 줄) — 묻는가와 다른 물음이다(json 통로의 표준 출력은 관이다)."""
+    return stream_tty(sys.stdout)
+
+
+def stream_tty(stream):
+    try:
+        return bool(stream.isatty())
+    except (AttributeError, ValueError):
+        return False
+
+
+def fd_tty(fd):
+    return os.isatty(fd)
+
+
+def stage(part, step, **kw):
+    """진행 이벤트 `stage`(B255 — json 통로일 때만 · 화면 줄은 그대로) — 인입 · 등록 단계 머리가 부른다."""
+    _chan.event("stage", 구간=part, 단계=step, **{**_chan.CTX, **{k: v for k, v in kw.items() if v is not None}})
+
+
+def need(site, step=None, **kw):
+    """묻는 자리의 need 머리(B255) — `answer(…, need=_screen.need("ingest.go.step", "선택"))`."""
+    return _chan.at(site, step, **kw)
 
 
 def enabled(stream=None):
@@ -118,7 +147,7 @@ def take_flags(argv):
     """
     global _OFF, VERBOSE
     out, opts = [], {"verbose": False, "no_color": False}
-    for a in list(argv):
+    for a in _chan.take(list(argv)):              # `--io <모드>` · json이면 `--by <이름>`(B255)
         if a in ("-v", "--verbose"):
             opts["verbose"] = True
         elif a == "--no-color":
@@ -257,6 +286,8 @@ def usage_line(since=None, what="이 단계"):
     from core.llm import gateway
     u, b = gateway.usage_total(), since or {}
     cut_ = int(u.get("truncated", 0)) - int(b.get("truncated", 0))
+    _chan.event("usage", what=what, total={k: u.get(k, 0) for k in ("calls", "prompt", "completion")},
+              since={k: u.get(k, 0) - b.get(k, 0) for k in ("calls", "prompt", "completion")} if since else None)
     return f"LLM 사용량 — {usage_pair(since, what)}" + (f" · **응답 잘림 {cut_}회**" if cut_ else "")
 
 
@@ -309,11 +340,12 @@ TICK_SECONDS = 30.0
 HOLD = _threading.Event()
 
 
-def ask(prompt):
-    """입력 한 줄 — 묻는 동안 누적 줄을 멈춘다. EOF·중단은 부르는 쪽(`answer`)이 받는다."""
+def ask(prompt, need=None):
+    """입력 한 줄 — 묻는 동안 누적 줄을 멈춘다. EOF·중단은 부르는 쪽(`answer`)이 받는다. json 통로면 need 한 줄을 내고 답 JSON을
+    받는다(`cli/_io.py` — `input()`을 부르지 않는다 · B255)."""
     HOLD.set()
     try:
-        return input(prompt)
+        return _chan.ask(prompt, need) if _chan.on() else input(prompt)
     finally:
         HOLD.clear()
 
@@ -325,7 +357,7 @@ YES = ("y", "ㅛ", "yes", "ㅛㄷㄴ")
 NO = ("n", "ㅜ", "no", "ㅜㅐ")
 
 
-def answer(prompt, kind="text", eof=None, other=None, hint=None):
+def answer(prompt, kind="text", eof=None, other=None, hint=None, need=None):
     """**사람에게 묻는 한 자리**(B118 ④) — `cli/`의 묻는 자리는 전부 이 함수를 지난다(입력은 `ask` 한 줄).
 
     갈래(`kind`):
@@ -339,12 +371,14 @@ def answer(prompt, kind="text", eof=None, other=None, hint=None):
     `other`(`go`만)는 계속 · 멈춤이 아닌 답을 읽는 자리(구조 표의 고침 — B119 ③) — 참인 값을 돌려주면 그것이 답이다 ·
     거짓이면 `hint`(없으면 기본 안내)를 찍고 다시 묻는다.
     사람이 답하는 자리마다 큐 파일은 지금 판이다(B209 ① — 문서 묶음의 메모리 판을 여기서 쓴다 · 묶음 밖이면 0).
+    `need`는 그 자리의 이름과 단계(`need(site, 단계)` — B255) · json 통로에서 묻는 줄마다 need 한 건이 된다(다시 묻기도 한 건).
     """
     from core.state import store
     store.queue_flush()
+    need = {**(need or {}), "kind": kind, "default": eof}
     while True:
         try:
-            raw = ask(prompt)
+            raw = ask(prompt, need) if _chan.on() else ask(prompt)        # 터미널은 지금 꼴 그대로(시험의 대역이 한 인자)
         except EOFError:
             return eof
         except KeyboardInterrupt:

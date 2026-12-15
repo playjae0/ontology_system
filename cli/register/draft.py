@@ -535,7 +535,7 @@ def ask_form(doc_type, layer, samples, judged):
     """
     print("  이 문서는 표(table)인가 산문(prose)인가?  "
           "table = LLM 생성 · prose = 고정 어댑터(LLM 0)")
-    ans = (_screen.answer("  [table/prose] ", "text", eof="") or "").lower()
+    ans = (_screen.answer("  [table/prose] ", "text", eof="", need=_screen.need("register.form", "형태")) or "").lower()
     if ans.startswith("p"):
         return "prose"
     if ans.startswith("t"):

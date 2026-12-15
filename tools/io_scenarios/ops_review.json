@@ -1,0 +1,9 @@
+{
+  "what": "정리 — 쌓인 수정 큐를 검토 표로(ops review): 한 건 받고 나머지 건너뛰기",
+  "setup": [["ingest-file", "tests/fixtures/raw/CP01.xlsx", "--allow-mock"],
+            ["ingest-file", "tests/fixtures/raw/CP02_drift.xlsx", "--allow-mock"],
+            ["ingest-file", "tests/fixtures/raw/PFMEA01.xlsx", "--allow-mock"],
+            ["ingest-file", "tests/fixtures/raw/IPQC01.xlsx", "--allow-mock"]],
+  "run": ["ops", "review", "process", "--actor", "시험"],
+  "say": ["k", "c"]
+}

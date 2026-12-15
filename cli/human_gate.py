@@ -70,7 +70,7 @@ def _cmd(a):
 def ask(board):
     """`--step`의 물음 — 계속(True) · 멈춤(False) · 더하기 · 같은 것 · 지우기(그 뒤 목록을 다시 센다)."""
     while True:
-        got = _screen.answer(PROMPT, "go", eof=True, other=_cmd, hint=HELP)
+        got = _screen.answer(PROMPT, "go", eof=True, other=_cmd, hint=HELP, need=_screen.need("ingest.human_gate", "사람 후보"))
         if got is True or got is False:
             return got
         k, i = got
@@ -118,7 +118,7 @@ def _pick(title, items, label, rec):
     print(f"     {title}")
     for j, x in enumerate(items, 1):
         print(f"       {j}. {label(x)}" + ("  ← 추천" if x == rec else ""))
-    a = _screen.answer("     번호(Enter = 추천 · 직접은 이름): ", "text", eof="")
+    a = _screen.answer("     번호(Enter = 추천 · 직접은 이름): ", "text", eof="", need=_screen.need("ingest.human_gate", "사람 후보 — 위 노드"))
     if not a:
         return rec, None
     if a.isdigit() and 1 <= int(a) <= len(items):
@@ -131,7 +131,7 @@ def _add(board, it):
     up, cat = board.recommend(it)
     while True:
         why = _detail(board, it, up, cat)
-        k, _rest = _key(_screen.answer(DETAIL, "text", eof="x"))
+        k, _rest = _key(_screen.answer(DETAIL, "text", eof="x", need=_screen.need("ingest.human_gate", "사람 후보 — 노드 추가")))
         if k == "o" and not why:
             HC.add(board.doc_id, {"kind": HC.NEW, "name": it["name"], "category": cat,
                                   "upper": {"name": up["name"], "category": up["category"], "kind": up["kind"]}})
@@ -177,7 +177,8 @@ def _same(board, it):
     if why:
         print(f"     ✗ {why} — 기록 0(합칠 것이면 ops merge)")
         return
-    k, _rest = _key(_screen.answer(f"     같은 것 — '{it['name']}' → '{got['name']}' [OK o / 취소 x] ", "text", eof="x"))
+    k, _rest = _key(_screen.answer(f"     같은 것 — '{it['name']}' → '{got['name']}' [OK o / 취소 x] ", "text", eof="x",
+                                    need=_screen.need("ingest.human_gate", "사람 후보 — 같은 것")))
     if k != "o":
         print("   취소 — 기록 0")
         return

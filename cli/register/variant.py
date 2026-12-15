@@ -349,10 +349,10 @@ def ask_orphans(name, st, samples, orphan):
     print(f"   스키마에 없는 열 {len(orphan)} — 안 읽음으로 둘까 (열마다: 열문자 '합친 이름' · 값 예 둘)")
     for u in orphan:
         print(f"     {u['col']} {u['field']!r}   예: {', '.join([str(cells[k]) for r in range(d, d + 50) if str(cells.get(k := u['col'] + str(r)) or '').strip()][:2]) or '—'}")
-    a = _screen.interactive() and _screen.answer("   모두 안 읽음 [Y] · 하나씩 [s] · 아니오 [n] > ", "text", eof=None)
+    a = _screen.interactive() and _screen.answer("   모두 안 읽음 [Y] · 하나씩 [s] · 아니오 [n] > ", "text", eof=None, need=_screen.need("register.orphans", "남는 열"))
     a = a.strip().lower() if isinstance(a, str) else None                       # 터미널이 아니거나 입력이 끝났으면 고른 것 0
     pick = orphan if a in ("", "y") else [u for u in orphan if a == "s" and (_screen.answer(
-        f"     {u['col']} {u['field']!r} 안 읽음 [Y/n] > ", "text", eof=None) or "").strip().lower() in ("", "y")]
+        f"     {u['col']} {u['field']!r} 안 읽음 [Y/n] > ", "text", eof=None, need=_screen.need("register.orphans", "남는 열 — 하나씩", col=u["col"])) or "").strip().lower() in ("", "y")]
     if pick:                                       # 사람 지시 기록 — 고른 값은 `told` 꼴(적용은 관문 입구)
         st.setdefault("instructions", []).append({"n": st.get("revision", 0), "instruction": f"안 읽음으로 둔다 — {ledger.col_names(pick)}", "at": store._now(),
                                                   "by": "사람(관문 물음)", "told": [{"key": "unmappable", "quote": f"{u['col']} {u['field']!r}", "value": json.dumps(
@@ -379,8 +379,8 @@ def ask_header(name, st, samples):
     print(f"   헤더 범위를 고른다 — 데이터 첫 행 {c['data'][0]} 위의 글자 행")
     for r, t in c["rows"].items():
         print(f"     {r}행  {t or '—'}")
-    e = _screen.interactive() and _screen.answer(f"   헤더 끝 행 [{'/'.join(map(str, c['ends']))}] > ", "text", eof=None)
-    d = _screen.answer(f"   데이터 첫 행 [{'/'.join(map(str, c['data']))}] > ", "text", eof=None) if e else None
+    e = _screen.interactive() and _screen.answer(f"   헤더 끝 행 [{'/'.join(map(str, c['ends']))}] > ", "text", eof=None, need=_screen.need("register.header_range", "헤더 끝 행"))
+    d = _screen.answer(f"   데이터 첫 행 [{'/'.join(map(str, c['data']))}] > ", "text", eof=None, need=_screen.need("register.header_range", "데이터 첫 행")) if e else None
     if not (e and d and e.isdigit() and int(e) in c["ends"] and d.isdigit() and int(d) in c["data"]):
         print(f"   ▶ python -m cli.register review {name} --instruct \"헤더는 {c['start']}~<끝>행 · 데이터는 {c['data'][0]}행부터\"")
         return False
@@ -549,6 +549,8 @@ def confirm(name, st, approved_by, mod, at):
                                "수정 지시 이력": st.get("instructions") or [],
                                **({"이전 승인": ((prev or {}).pop("이전 승인", None) or []) + [prev]} if prev else {})},
                               ensure_ascii=False, indent=2) + "\n")
+    from cli import _screen
+    _screen.stage("등록", "확정", doc_type=dt, variant=vname, by=approved_by)
     print(f"■ ③ 확정 — {dt} **변형 '{vname}' 등재** (revision {entry['revision']} · 승인 {approved_by} @ {at})")
     print(f"   어댑터 {rel} · 스키마 그대로 {paths.show(reg_sc)} · 이 doc_type의 변형 "
           f"{len(registry.variants_of(dt))}({' · '.join(n for n, _ in registry.variants_of(dt))})")

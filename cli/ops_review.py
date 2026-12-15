@@ -18,7 +18,6 @@
 from __future__ import annotations
 
 import json
-import sys
 
 from core import paths
 from core.state import store
@@ -251,7 +250,7 @@ def run(a, ask=None):
     """`ops review` — 묶음 넷의 표 · 한 건씩 묻기(`ask(문면) -> 답`) · 비대화형은 계획만."""
     from cli import _screen, provisional_ask
     b = bundles(a.layer)
-    live = ask is not None or sys.stdin.isatty()
+    live = ask is not None or _screen.interactive()
     tables(b, live)
     n = len(b["골격 칸"]) + len(b["잠정"][0]) + len(b["애매"]) + len(b["추정"][0]) + len(b["보류"])
     if not n:
@@ -260,7 +259,7 @@ def run(a, ask=None):
         print("  (비대화형 — 계획만 · 쓰기 0) ▶ 다음 줄 — 터미널에서: "
               f"python run.py ops review {a.layer} --actor {a.actor}")
         return 0
-    ask = ask or (lambda q: _screen.answer(q, "text", eof=""))
+    ask = ask or (lambda q: _screen.answer(q, "text", eof="", need=_screen.need("ops.review", "검토", layer=a.layer)))
     done = {"골격 칸": {k: 0 for k in provisional_ask.DONE}, "잠정": {k: 0 for k in provisional_ask.DONE},
             "애매": {"합침": 0, "별개": 0, "건너뜀": 0},
             "추정": {"맞음": 0, "떼기": 0, "건너뜀": 0}, "보류": {"고름": 0, "그대로": 0}}

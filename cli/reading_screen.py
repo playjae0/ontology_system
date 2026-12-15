@@ -86,7 +86,8 @@ def gate(res, doc_id, reparse):
     while True:
         print_table(res.envelope or {})
         _screen.say("   " + _screen.branch_line("쪽 판독", doc_id), "aux")      # 판독 갈래의 사용량 · 누계
-        got = _screen.answer(PROMPT, "go", eof=True, other=lambda a: parse_fix(a, res.envelope or {}), hint=HELP)
+        got = _screen.answer(PROMPT, "go", eof=True, other=lambda a: parse_fix(a, res.envelope or {}), hint=HELP,
+                             need=_screen.need("ingest.reading", "판독"))
         if got is True or got is False:
             if got is False:
                 print("   멈춤 — 판독까지(파싱 산출 parsed/ · 판독 보존분은 남았다 · 그래프 쓰기 0)")
@@ -155,7 +156,8 @@ def interpret_gate(res, doc_id, reparse, ask=True):
                     f"{n.get('버림', 0)} · {_screen.branch_line('쪽 해석', doc_id)}", "aux")
         if not ask:
             return res, True
-        got = _screen.answer(IT_PROMPT, "go", eof=True, other=lambda a: parse_it_fix(a, env), hint=IT_HELP)
+        got = _screen.answer(IT_PROMPT, "go", eof=True, other=lambda a: parse_it_fix(a, env), hint=IT_HELP,
+                             need=_screen.need("ingest.interpret", "해석"))
         if got is True or got is False:
             if got is False:
                 print("   멈춤 — 해석까지(해석 보존분은 남았다 · 추출 · 그래프 쓰기 0)")

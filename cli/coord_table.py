@@ -170,8 +170,7 @@ class JudgeTable:
         return f"      {r.get('field')}  {r.get('surface')} → {how} → {node}   {edges}   {tail}"
 
     def _say(self, line):
-        import sys
-        print(_screen.cut(line, _screen.term_width() - 1) if sys.stdout.isatty() else line)
+        print(_screen.cut(line, _screen.term_width() - 1) if _screen.tty_out() else line)
 
     def end(self, *_a):
         """그룹 · 문서 끝 — 판별 단위 묶음 넷(빈 갈래는 줄 0) · 새로 선 것은 md에 쌓아 다시 쓴다."""

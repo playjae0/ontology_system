@@ -1,0 +1,6 @@
+{
+  "what": "등록 생성 — 산문 문서(RFQ01) 새 종류: 시트 역할 · 고정 어댑터 묻기",
+  "setup": [],
+  "run": ["register", "generate", "b255rfq", "process", "tests/fixtures/raw/RFQ01.xlsx", "--allow-mock"],
+  "say": ["", ""]
+}

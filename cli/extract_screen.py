@@ -6,7 +6,6 @@
 """
 from __future__ import annotations
 
-import sys
 
 from cli import _screen
 from cli.ingest_screen import _step_gate, end_lists, place_widths, toc_lines, where_cells
@@ -110,8 +109,8 @@ def _outline_line(info, lz, stage, step=False):
         if info.get("다시"):
             head += f" · 다시 묻는다 — {info['다시']}"
         _screen.say(f"   {head}", "head")
-        if step and info["호출"] and sys.stdin.isatty():
-            if not _screen.answer("   [계속 c / 멈춤 q] ", "go", eof=True):
+        if step and info["호출"] and _screen.interactive():
+            if not _screen.answer("   [계속 c / 멈춤 q] ", "go", eof=True, need=_screen.need("ingest.go.outline_nodes", "목차 노드화")):
                 print("   멈춤 — 목차 노드화 예고까지(LLM 0 · 그래프 쓰기 0) ▶ 같은 명령을 다시 친다")
                 return False
         return None

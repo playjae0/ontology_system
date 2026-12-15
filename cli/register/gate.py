@@ -406,7 +406,7 @@ def _ask_more(doc_type, codes):
           f"[n] 여기서 끝 — 관문 FAIL이라 confirm은 막힌다.")
     print(f"       n 뒤에도 이어갈 수 있다:  "
           f"python -m cli.register review {doc_type} --instruct \"…\"")
-    go = _screen.answer("   더 돌릴까? [Y/n] ", "Yes", eof=None)
+    go = _screen.answer("   더 돌릴까? [Y/n] ", "Yes", eof=None, need=_screen.need("register.gate_more", "기계 관문", doc_type=doc_type))
     if go is None:
         print("   (비대화형 — 기본 Y로 이어간다)")
         return True
@@ -633,6 +633,14 @@ def _instruction_of(doc_type, pkg, samples, auto, ask):
     return "\n".join(auto), "자동(하네스)"
 
 
+def _round_event(doc_type, st, out, verdict, fix):
+    """관문 한 바퀴의 판정 이벤트 `gate_round`(B255 — json 통로일 때만 · 화면 줄은 그대로) — 판정을 그대로 돌려준다."""
+    _screen._chan.event("gate_round", doc_type=doc_type, 판=st.get("revision", 0), PASS=out.count("[PASS]"),
+                        FAIL=out.count("[FAIL]"), codes=[c for c, _l, _d in fail_lines(out)], verdict=verdict,
+                        다음="끝" if verdict == "PASS" or not fix else "고침(자동 재생성 · 사람 물음 · 끝 중 하나 — 다음 줄들)")
+    return verdict
+
+
 def machine_gate(doc_type, st, samples, pkg=None, *, fix=True):
     """**생성 안의 기계 관문** — 통과분만 검수로 넘긴다 (문서 1 M9 개정 · B50).
 
@@ -687,7 +695,7 @@ def machine_gate(doc_type, st, samples, pkg=None, *, fix=True):
         orphan = variant_mod.orphans(doc_type, st)                   # 안 읽은 열 — 관문 · 뷰 · status 한 함수 (B220 ①)
         if orphan:
             print(f"   스키마 대장에 없는 열 {len(orphan)}건 — {ledger.col_names(orphan)}")
-        verdict = ledger.gate_verdict(ok, True, orphan)
+        verdict = _round_event(doc_type, st, out, ledger.gate_verdict(ok, True, orphan), fix)
         st["harness_out"] = out
         # 판정이 어느 열을 말하면 그 행이 미해결이다 — 대장만 보고 넘어가지 않게.
         ledger.mark_ledger_fails(doc_type, fail_lines(out))

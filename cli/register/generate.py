@@ -170,6 +170,7 @@ def _cmd_generate_resume(doc_type, layer, samples, no_fewshot):
                          f"<층> <표본...>")
     pkg = json.loads(pkg_path.read_text(encoding="utf-8"))
     print(f"  {gateway.mode_line()}")
+    _screen.stage("등록", "생성", doc_type=doc_type, 이어하기=True)
     print(f"■ ① 생성 (이어하기) — {doc_type} · 기존 패키지 재사용")
     # **옛 패키지의 인라인 전문을 로그로 옮긴다**(B62 ②) — 로드 시 한 번.
     _mv = ivlog.migrate_rounds(doc_type, pkg)
@@ -272,7 +273,7 @@ def _by_headers(doc_type, layer, samples):
         said, opt = (f"새 양식이다 — 가장 가까운 '{j['name']}'과 다른 헤더 {len(j['diff'])}({' · '.join(j['diff'][:5])}) · "
                      f"변형으로 만든다", f"--variant {name0}")
         ask = (f"   {said} · 이름 [엔터={name0}] ", "text")
-    go = _screen.answer(*ask, eof=None) if _screen.interactive() else None
+    go = _screen.answer(*ask, eof=None, need=_screen.need("register.variant", "양식 판단", doc_type=doc_type)) if _screen.interactive() else None
     if go is None:
         raise SystemExit(f"[생성] {said} (비대화형 — 묻지 않고 멈춘다)\n  ▶ 다음 줄: {cmd} {opt}")   # [사용법]
     if go is False or str(go).lower() in ("n", "no", "ㅜ"):
@@ -383,7 +384,7 @@ def _cmd_generate_form(doc_type, layer, samples, hint, use_basic, no_basic, revi
                   f"{' '.join(str(x) for x in samples)} --use-basic")
             print(f"       └ {_prop['reason']}")
             print(f"  그래도 LLM 생성으로 가려면 --no-basic 을 붙여라.")
-            _go = _screen.answer("  고정 어댑터로 갈까? [Y/n] ", "Yes", eof=None)
+            _go = _screen.answer("  고정 어댑터로 갈까? [Y/n] ", "Yes", eof=None, need=_screen.need("register.basic", "고정 어댑터", doc_type=doc_type))
             if _go is None:
                 # **비대화형이면 고정 어댑터로 간다** — 기본값이 「안전한 쪽」이다.
                 _go = True
@@ -503,6 +504,7 @@ def _cmd_generate_package(doc_type, layer, samples, hint, no_fewshot,
     write_file(d / "input_package.json", json.dumps(pkg, ensure_ascii=False, indent=2) + "\n")
 
     print(f"  {gateway.mode_line()}")          # B42 ⑤ — 어느 갈래로 도는지 먼저
+    _screen.stage("등록", "생성", doc_type=doc_type, layer=layer)
     print(f"■ ① 생성 — {doc_type} (층 {layer} · 표본 {len(samples)}부)")
     print(f"   입력 패키지: 사람 4 + 시스템 5 → {paths.show(d / 'input_package.json')}")
     return pkg, d
@@ -696,6 +698,7 @@ def _use_basic(doc_type, layer, samples, hint, proposal, revise=False):
          "_note": "비정형 — role 매핑 표가 없다. 층 선언이 계약의 전부다(B1)",
          "fields": {}, "edges": []}, ensure_ascii=False))
     print(f"  {gateway.mode_line()}")
+    _screen.stage("등록", "생성", doc_type=doc_type, layer=layer, 기본어댑터=True)
     print(f"■ ① 생성 — {doc_type} (층 {layer} · 표본 {len(samples)}부) — **기본 어댑터 경로**")
     print(f"   ▶ {proposal['reason']}")
     print(f"     {proposal['note']}")
