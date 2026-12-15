@@ -3,11 +3,11 @@
  "suites": {
   "test_g1_g2": {
    "n": 87,
-   "secs": 4
+   "secs": 5
   },
   "test_places": {
    "n": 32,
-   "secs": 10
+   "secs": 11
   },
   "test_g3": {
    "n": 77,
@@ -15,7 +15,7 @@
   },
   "test_query": {
    "n": 104,
-   "secs": 14
+   "secs": 15
   },
   "test_ops": {
    "n": 62,
@@ -27,7 +27,7 @@
   },
   "test_ingest_view": {
    "n": 82,
-   "secs": 43
+   "secs": 41
   },
   "test_coord": {
    "n": 116,
@@ -35,31 +35,31 @@
   },
   "test_catalog": {
    "n": 104,
-   "secs": 37
+   "secs": 36
   },
   "test_safety": {
    "n": 36,
-   "secs": 74
+   "secs": 73
   },
   "test_judge": {
    "n": 113,
-   "secs": 29
+   "secs": 31
   },
   "test_build": {
    "n": 84,
-   "secs": 30
+   "secs": 29
   },
   "test_rebuild": {
    "n": 52,
-   "secs": 30
+   "secs": 28
   },
   "test_g6_rehearsal": {
    "n": 18,
-   "secs": 9
+   "secs": 8
   },
   "test_structure": {
    "n": 120,
-   "secs": 49
+   "secs": 52
   },
   "test_g6_capture": {
    "n": 12,
@@ -71,7 +71,7 @@
   },
   "test_contract": {
    "n": 70,
-   "secs": 15
+   "secs": 14
   },
   "test_p1_core6": {
    "n": 44,
@@ -83,23 +83,23 @@
   },
   "test_p1_csv": {
    "n": 54,
-   "secs": 2
+   "secs": 1
   },
   "test_p1_form": {
    "n": 35,
-   "secs": 3
+   "secs": 4
   },
   "test_p1_media": {
    "n": 23,
-   "secs": 5
+   "secs": 7
   },
   "test_p2": {
    "n": 69,
-   "secs": 9
+   "secs": 8
   },
   "test_p3_register": {
    "n": 127,
-   "secs": 58
+   "secs": 60
   },
   "test_p3_prompt": {
    "n": 60,
@@ -111,7 +111,7 @@
   },
   "test_p3_view": {
    "n": 32,
-   "secs": 7
+   "secs": 6
   },
   "test_p3_recover": {
    "n": 38,
@@ -119,11 +119,11 @@
   },
   "test_p3_screen": {
    "n": 52,
-   "secs": 12
+   "secs": 10
   },
   "test_p3_ledger": {
    "n": 46,
-   "secs": 4
+   "secs": 5
   },
   "test_p3_flow": {
    "n": 69,
@@ -139,7 +139,7 @@
   },
   "verify_roundtrip": {
    "n": 50,
-   "secs": 0
+   "secs": 1
   },
   "test_site": {
    "n": 42,
