@@ -53,10 +53,12 @@ import json
 import os
 import re
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
 
+from core.llm import fanout
 from core.state import log
 
 _LOG = log.get(__name__)
@@ -339,7 +341,7 @@ def _temperature(raw):
 SIZE_KEYS = ("EMBED_BATCH", "EMBED_SAVE_EVERY", "IMAGE_MAX_EDGE", "IMAGE_QUALITY")  # 접속 · 모델에 매인 수(B185 ①) — 소문자 키 · 비우면 None
 CONFIG_KEYS = ("LLM_GATEWAY_URL", "LLM_API_KEY", "CHAT_MODEL", "EMBED_MODEL", "EMBED_BACKEND",
                "EMBED_GATEWAY_URL", "CANDIDATE_NARROW", "CHAT_TEMPERATURE", "PROGRESS_EVERY",
-               "LLM_TIMEOUT", "LLM_RETRY", "LLM_CONTEXT_TOKENS") + SIZE_KEYS
+               "LLM_TIMEOUT", "LLM_RETRY", "LLM_CONTEXT_TOKENS", "LLM_CONCURRENCY") + SIZE_KEYS
 
 
 def config():
@@ -373,6 +375,7 @@ def config():
             "progress_every": max(1, int(get("PROGRESS_EVERY", 25) or 25)),
             "timeout": float(get("LLM_TIMEOUT", 60)),
             "retry": int(get("LLM_RETRY", 2)),
+            "concurrency": str(get("LLM_CONCURRENCY", "")),     # 동시 수(B247 ① — 읽고 거르는 자리는 `fanout.concurrency`)
             **{k.lower(): (int(get(k, None)) if get(k, None) not in (None, "") else None) for k in SIZE_KEYS}}
 
 def require(point, *, need=("url", "model")):
@@ -583,7 +586,15 @@ def usage_table(doc_id=None, docs=None):
     return sorted(rows.values(), key=lambda o: (-(o["prompt"] + o["completion"]), -o["calls"], o["갈래"]))
 
 
+_LOCK = threading.Lock()                  # 누계 잠금(B247 ① — 동시 호출 · 호출별 사용량은 `fanout.metered`)
+
+
 def _account(point, raw, quiet=False):
+    with _LOCK:
+        _account_locked(point, raw, quiet)
+
+
+def _account_locked(point, raw, quiet):
     """응답 1건의 사용량을 누계에 더하고 로그로 남긴다.
 
     **게이트웨이가 `usage`를 안 주면 조용히 넘어간다** — OpenAI 호환이라도 필드가
@@ -603,6 +614,7 @@ def _account(point, raw, quiet=False):
             v = u.get(k)
             if isinstance(v, (int, float)):
                 USAGE[k] += int(v)
+                fanout.count(k, int(v))
     if fin == "length":
         USAGE["truncated"] += 1
     pl = point_label(point)

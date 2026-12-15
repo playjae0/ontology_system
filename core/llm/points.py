@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 
-from core.llm import gateway
+from core.llm import fanout, gateway
 
 
 def summarize_image(image_ref, *, image=None, mime=None, context="", page=None):
@@ -93,6 +93,11 @@ def coord_picker():
         return None
     gateway.require("coord_tag")
     return pick_coord
+
+
+# **동시 갈래**(B247 ③④ — 파서는 core를 모른다: 실호출 함수가 병렬 실행을 지고 간다 · 결과는 파서가 원래 차례로)
+pick_coord.run = lambda fn, xs: fanout.run(fn, xs)
+summarize_image.many = lambda reqs: fanout.run(lambda r: summarize_image(*r[0], **r[1]), reqs)
 
 
 SHEET_ROLE_SCHEMA = {

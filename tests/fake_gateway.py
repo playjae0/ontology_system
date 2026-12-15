@@ -23,7 +23,8 @@ from core.llm import gateway
 #: 동의어 표(창작) — 임베딩 대역이 「같은 개념」으로 보는 말들
 SYN = {"틈새": "클리어런스", "간극": "클리어런스", "클리어런스": "클리어런스", "펀칭": "타발", "타발": "타발"}
 CFG = {"url": "http://fake.gw/v1", "key": "", "model": "fake-chat", "embed_model": "fake-embed",
-       "embed_backend": "gateway", "embed_url": "http://fake.gw/v1", "timeout": 5}
+       "embed_backend": "gateway", "embed_url": "http://fake.gw/v1", "timeout": 5,
+       "concurrency": "1"}                        # 동시 수 1 — 이 대역의 시험은 차례대로의 성질을 잰다(병렬은 B247 시험이 따로)
 #: 채팅 호출 기록 — `[(지점, 받은 user 본문)]`
 CALLS = []
 

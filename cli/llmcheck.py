@@ -38,7 +38,10 @@ def main(argv):
     # **USE_MOCK과 무관하게 실호출한다** — 이 명령의 목적이 그것이다. 다만
     # 지금 값이 무엇인지는 밝힌다: mock=1인 채로 확인만 하는 경우가 정상이다.
     print(f"  {check.mock_state()} (이 명령은 값과 무관하게 실호출을 시도한다)")
-    print(f"  API 키 {check.key_state()}\n")
+    print(f"  API 키 {check.key_state()}")
+    from core.llm import fanout, gateway
+    print(f"  LLM 동시 수 {gateway.config().get('concurrency') or f'{fanout.DEFAULT}(기본)'} — LLM_CONCURRENCY · 산문 추출 · 좌표 태깅 · "
+          "그림 요약 · 임베딩이 동시에 부른다(결과는 차례대로 · 1이면 차례대로)\n")
 
     points = list(gateway.POINTS) if every else []
     if every:

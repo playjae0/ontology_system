@@ -367,4 +367,51 @@ show("B246 ⓓ 재연결 — 옛 전역 기록(범위가 필요한 대상)은 �
      "유일 대상 전역 기록은 그대로",
      _rt246 == [None, "P::w", "P::w", None, "Q::x"], str(_rt246))
 
+
+# B247 ⓒⓓ 좌표 태깅 · 그림 요약 — 동시(가짜 pick · 가짜 요약 — 입력으로 정해지는 답 · 무작위 지연) · 직렬과 같다
+import hashlib as _hl247, random as _rd247, time as _tm247             # noqa: E401,E402
+from core.llm import fanout as _FO247                                   # noqa: E402
+_n247 = [{"id": f"n{i}", "canonical": f"공정{i}", "parent": None, "aliases": []} for i in range(12)]
+_r247 = [{"source_locator": f"R{i}", "process_ref": f"목록밖{i % 9}", "process_group": f"칸{i % 2}"} for i in range(20)]
+
+
+def _pk247(ref, pool, **_k):
+    _tm247.sleep(_rd247.uniform(0, 0.05))
+    h = _hl247.sha256(f"{ref}{len(pool)}".encode()).digest()
+    return {"type": ("match", "uncertain", "new")[h[0] % 3], "confidence": 0.9, "matched_id": pool[h[1] % len(pool)]["id"]}
+
+
+def _tag247(w):
+    book, notes, keep, t = {}, [], tagger._learned_io, ("at", "last_hit", "last_seen", "first_seen")   # 시각은 견주지 않는다(초 경계)
+    tagger.use_learned(lambda: book.get("b"), lambda d: book.__setitem__("b", d))
+    pk = lambda r, c, **k: _pk247(r, c, **k)                            # noqa: E731
+    pk.run = lambda fn, xs: _FO247.run(fn, xs, workers=w)
+    out = tagger.tag([dict(r) for r in _r247], layer=_lay203, nodes=_n247, pick=pk, doc_id="B247", notice=notes.append)
+    tagger._learned_io = keep
+    b = {g: {k: {x: y for x, y in r.items() if x not in t} for k, r in v.items()} for g, v in (book.get("b") or {}).items()}
+    return out, b, [{k: v for k, v in n.items() if k != "i"} for n in notes]
+
+
+def _sm247(ref, **_k):
+    _tm247.sleep(_rd247.uniform(0, 0.05))
+    _sm247.n += 1
+    return f"요약 {ref}"
+
+
+def _img247(many):
+    _sm247.n, ev, kept, sm = 0, [], {}, (lambda ref, **k: _sm247(ref, **k))
+    if many:
+        sm.many = lambda reqs: _FO247.run(lambda q: sm(*q[0], **q[1]), reqs, workers=4)
+    out = tagger.complete_images([{"source_locator": f"I{i}", "image_ref": f"img{i % 6}"} for i in range(9)], summarize=sm,
+                                 kept=kept, event=ev.append)
+    return out, dict(kept), ev, _sm247.n
+
+
+_ta = [_tag247(w) for w in (1, 4)]
+_ia = [_img247(m) for m in (False, True)]
+show("B247 ⓒ 좌표 태깅 동시 4 — 조각 · 학습 기록 · 예고 · 표기마다 결과 · 호출 수가 직렬과 같다",
+     _ta[0] == _ta[1] and any(n.get("호출") for n in _ta[0][2]), str(next((n.get("호출") for n in _ta[0][2] if n.get("호출")), None)))
+show("B247 ⓓ 그림 요약 동시 — 같은 그림 둘 → 호출 하나 · 조각 · 보존 · 진행 사건 · 호출 수가 한 건씩과 같다",
+     _ia[0] == _ia[1] and _ia[1][3] == 6, f"호출 {_ia[0][3]} → {_ia[1][3]}")
+
 done()

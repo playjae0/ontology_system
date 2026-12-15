@@ -175,21 +175,22 @@ def sure(out, pool, place):
     return None
 
 
-#: **후보 임베딩은 실행 중 메모리에 한 번**(B99 ⑨ · 문서 4 §4.3 ② 「로드 시 1회」) — 파일 저장 0.
-#: 같은 글이면 같은 벡터라 결과는 그대로다. `ENCODES`는 실제로 인코딩한 횟수(시험·진단).
-_VEC = {}
+#: 판정 좁히기의 벡터는 ④작업의 저장 벡터다(B247 ⑤ — `_vec`). `ENCODES`는 실제로 새로 만든 수(시험·진단).
 ENCODES = {"n": 0, "후보": 0}
 #: 마지막 좁힘의 사실 — `resolve`가 판정 근거(좁힘 방법 · 상위 점수)로 싣는다(B99 ⑨).
 LAST_NARROW = {}
 
 
-def _vec(text, cand=False):
-    from core.llm import embeddings
-    if text not in _VEC:
-        _VEC[text] = embeddings.embed(text)
-        ENCODES["n"] += 1
-        ENCODES["후보"] += int(cand)
-    return _VEC[text]
+def _vec(texts, cand=False):
+    """판정 좁히기의 벡터 — ④작업의 **저장 벡터**(B247 ⑤ — 질의 벡터와 같은 저장 · 종류 「판정」 · 같은 판이면 다음 실행부터 다시
+    만들지 않는다) · `{id: 글}` → `{id: 벡터}` · `ENCODES`는 새로 만든 수."""
+    from core.query import vectors
+    made = (vectors.STATS.get("판정") or {}).get("made", 0)
+    out = vectors.vectors("판정", texts)
+    new = (vectors.STATS.get("판정") or {}).get("made", 0) - made
+    ENCODES["n"] += max(0, new)
+    ENCODES["후보"] += max(0, new) * int(cand)
+    return out
 
 
 def cand_text(c):
@@ -227,10 +228,11 @@ def _narrow(surface, pool, top_n, *, scoped=False):
                                            for c in scored[:3]])
         return must + scored[:top_n], "겹침"
     # **후보 쪽 임베딩 글은 이름 + 별칭이다**(문서 4 §4.2 ② · B136 ② — 같은 부모 · 같은 카테고리로 걸러진 후보에 같은 정의문을
-    # 붙이면 가르는 힘만 준다 · 별칭 표기와 같은 후보가 앞에 와야 한다). 벡터는 저장하지 않는다(P5) — 메모리에 한 번(B99 ⑨).
+    # 붙이면 가르는 힘만 준다 · 별칭 표기와 같은 후보가 앞에 와야 한다). 벡터는 ④작업의 저장 벡터(파생물 — B247 ⑤).
     from core.llm import embeddings
-    qv = _vec(surface)
-    score = {c["id"]: embeddings.cosine(qv, _vec(cand_text(c), cand=True)) for c in pool}
+    qv = _vec({"q": surface})["q"]
+    cv = _vec({c["id"]: cand_text(c) for c in pool}, cand=True)
+    score = {c["id"]: embeddings.cosine(qv, cv[c["id"]]) for c in pool}
     scored = sorted(pool, key=lambda c: -score[c["id"]])
     LAST_NARROW.update(how="임베딩", top=[(c["id"], c["canonical"], score[c["id"]])
                                          for c in scored[:3]])

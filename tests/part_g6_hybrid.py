@@ -347,13 +347,11 @@ _pool = [{"id": f"P{i:02d}", "canonical": f"노칭 부품 {i}", "aliases": ["NP-
 _emb0 = _EM.embed
 _EM.embed = _bag
 _NR.set_narrow("embed")
-_MT._VEC.clear()
 try:
     _kept, _how = _MT._narrow("NP-100", _pool, 5)
 finally:
     _EM.embed = _emb0
     _NR.set_narrow(None)
-    _MT._VEC.clear()
 _sp4 = (ROOT / "docs" / "spec" / "4_쓰기절차.md").read_text(encoding="utf-8")
 show("B136 ⓑ 판정 좁히기 후보 글 = 이름 + 별칭(정의문 0) · 별칭 표기와 같은 후보가 맨 앞(가짜 임베딩) · 주석 · 명세가 같은 규칙",
      _MT.cand_text(_pool[7]) == "노칭 부품 7 | 별칭: NP-100" and _how == "임베딩" and _kept[0]["id"] == "P07"

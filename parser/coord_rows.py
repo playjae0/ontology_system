@@ -69,25 +69,34 @@ def choices(nodes):
 
 
 
-def ask_all(ask, pieces, refs, nodes, idx, pick, home, *, ref_field, doc_coord, notice=None, progress=None):
+def ask_all(ask, pieces, refs, nodes, idx, pick, home, *, ref_field, doc_coord, notice=None, progress=None, run=None):
     """**(표기, 공정 칸)마다 한 번 묻는다**(B69 ① · B203 ②) — 행의 공정 칸(`process_group`)이 골격 노드 하나로 풀리면(`home`) 후보는
     그 노드와 그 아래 먼저 · 같다가 없을 때만 전체로 한 번 더(공정 칸이 틀린 행을 놓치지 않는다). 판단은 주입된 `pick` 한 자리(B181 ①
     — 같다 · 다르다 · 애매) · 같다만 쓴다(목록 밖 id는 버린다). `(memo {(표기, 공정 칸): canonical | None}, judged {(표기, 공정 칸):
-    답 꼴 + 범위}, 호출, 채택)`."""
+    답 꼴 + 범위}, 호출, 채택)`. **열쇠마다 동시**(B247 ③ — `run`은 주입 · 없으면 `pick.run` · 그것도 없으면 차례대로) · 결과는 원래 차례로."""
     memo, judged, calls, adopted = {}, {}, 0, 0
     cands, by_id = choices(nodes) if ask else ([], {})
     first, want = {}, set(ask)
     for p, r in zip(pieces, refs):
         if r in want:
             first.setdefault((r, p.get("process_group")), p)
-    for n, (ref, g) in enumerate(first, 1):
-        up = home(g)
+    def one(key):                                          # 한 열쇠 — 공정 칸 아래 후보 → 전체(그 열쇠 안에서는 차례)
+        up, k = home(key[1]), 0
         sub = [c for c in cands if up and (c["canonical"] == up or up in c["path"])]
         for pool in ([sub] if 0 < len(sub) < len(cands) else []) + [cands]:
-            v = pick(ref, pool, row=first[(ref, g)], field=ref_field, doc_coord=doc_coord) or {}
-            calls += 1
+            v = pick(key[0], pool, row=first[key], field=ref_field, doc_coord=doc_coord) or {}
+            k += 1
             if v.get("type") == "match":
                 break
+        return up, sub, pool, v, k
+
+    run = run or getattr(pick, "run", None) or (lambda fn, xs: [fn(x) for x in xs])
+    res = run(one, list(first))
+    for n, (ref, g) in enumerate(first, 1):
+        if isinstance(res[n - 1], BaseException):          # 판단 실패는 지금처럼 올린다
+            raise res[n - 1]
+        up, sub, pool, v, k = res[n - 1]
+        calls += k
         hit = by_id.get(v.get("matched_id")) if v.get("type") == "match" else None
         memo[(ref, g)] = hit["canonical"] if hit is not None else None   # 목록 밖 id는 by_id에서 빠진다(B207 ①)
         if v.get("type"):                                  # 답이 없으면(빈 주입) 표지 0

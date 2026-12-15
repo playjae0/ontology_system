@@ -198,13 +198,17 @@ def embed_many(texts, batch=32):
     """텍스트 여럿 → 벡터 여럿(순서 그대로 · 반환 계약은 `embed`와 같다 — `list[list[float]]`) (B114 ④).
 
     **로컬 모델만 묶음으로** 부른다(`encode(목록, batch_size)` — 한 번에 여러 개를 넣으면 호출마다 드는 몫이 준다) ·
-    mock · 게이트웨이는 한 건씩(`embed`)이다 — 게이트웨이가 목록 입력을 받는지는 모른다(받지 않으면 실패가 조용하지
-    않게 지금 길 그대로)."""
+    mock · 게이트웨이는 한 요청에 글 하나(`embed`)를 동시 N개로(B247 ⑤) — 게이트웨이가 목록 입력을 받는지는 모른다."""
     texts = list(texts)
     if not texts:
         return []
-    if not _local():
-        return [embed(t) for t in texts]
+    if not _local():                                # 게이트웨이 · mock — 한 요청에 글 하나 그대로 · 동시 N개(B247 ⑤ — mock은 차례대로)
+        from core.llm import fanout
+        out = fanout.run(embed, texts)
+        bad = next((x for x in out if isinstance(x, BaseException)), None)
+        if bad is not None:
+            raise bad
+        return out
     lim = limit()
     texts = [fit(t, lim)[0] for t in texts]
     cfg = gateway.require("embed", need=("embed_model",))

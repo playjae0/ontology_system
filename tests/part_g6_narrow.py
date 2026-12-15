@@ -109,7 +109,6 @@ try:
     _k153, _h153 = _MT73._narrow("설비03", _p153, 4)
 finally:
     _MT73.narrow.set_narrow(None)
-    _MT73._VEC.clear()
 show("B153 ⓓ 판정 좁히기 — embed · 상한을 넘는 후보의 글이 「맨 이름 | 별칭」(경로 접두 0) · 같은 이름 후보는 자르지 않는다",
      _MT73.cand_text(_p153[3]) == "설비03 | 별칭: NP" and not any("::" in _MT73.cand_text(c) for c in _p153)
      and _h153 == "임베딩" and len(_k153) == 4 and any(c["id"] == "N09" for c in _k153), f"{_h153} · {[c['id'] for c in _k153]}")

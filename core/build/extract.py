@@ -501,7 +501,8 @@ def _call_chunk(doc_id, cid, c, cfg, vocab, hints, image=None):
         # 「보지 못했다」다. 둘을 같은 모양으로 두면 구축이 「후보 0건인 청크」로 세어
         # 결함이 통계에 녹는다.
         why = f"{type(e).__name__}: {e}"
-        store.append_defect(f"{doc_id}: 추출 실패 {cid} — {why}")
+        from core.llm import fanout                     # 동시 묶음 안이면 항목 차례로 쓴다(B247 ② — 줄 차례가 직렬과 같다)
+        fanout.later(store.append_defect, f"{doc_id}: 추출 실패 {cid} — {why}")
         return {"chunk_id": cid, "failed": why, "entities": [], "relations": [], "attach": []}
 
 
@@ -660,6 +661,10 @@ def extract(env, cfg, chunk_ids_by_locator, vocab, *, lens=None, skip=(), notice
                   "개체없음": sum(1 for r in rows if r[0] == "none"),
                   "목차": _toc(rows, env), "자리목록": [extract_ctx.place(c) for _k, _cid, c in rows]})
     u0 = gateway.usage_total()
+    # **판단은 동시에, 적용은 차례대로**(B247 ②) — 부를 단위를 모아 동시 N개로 부르고(그 호출의 사용량과 함께) 아래에서 원래 차례로 쓴다
+    from core.llm import fanout
+    todo = [first[cid] for kind, cid, _c in rows if kind == "call" and cid in first and first[cid][0] not in again]
+    got = dict(zip([n for n, _u in todo], fanout.run(lambda nu: fanout.metered(_call_unit, doc_id, nu[1], cfg, vocab, hints, pages), todo)))
     candidates, i = [], 0
     for kind, cid, c in rows:
         if kind == "ref":
@@ -678,8 +683,9 @@ def extract(env, cfg, chunk_ids_by_locator, vocab, *, lens=None, skip=(), notice
             candidates += _call_unit(doc_id, unit, cfg, vocab, hints, pages)
             continue
         i += 1
-        t0 = gateway.usage_total()
-        entries = _call_unit(doc_id, unit, cfg, vocab, hints, pages)
+        if isinstance(got[n], BaseException):           # 단위 밖 실패는 지금처럼 올린다(청크 실패는 `_call_chunk`가 이미 `failed`로)
+            raise got[n]
+        entries, used = got[n]
         candidates += entries
         entry = {"entities": [e for en in entries for e in en.get("entities") or []],
                  "relations": [r for en in entries for r in en.get("relations") or []],
@@ -688,10 +694,7 @@ def extract(env, cfg, chunk_ids_by_locator, vocab, *, lens=None, skip=(), notice
         # 관계 쌍은 화면이 아니라 명령 로그로 간다(수만 화면에)
         _LOG.info("추출 %s %s · 관계 %s", doc_id, c.get("source_locator"),
                   [(r.get("src"), r.get("rel"), r.get("dst")) for r in entry.get("relations") or []])
-        t1 = gateway.usage_total()
-        _say(notice, _chunk_info(entry, i, m, c.get("source_locator"), extract_ctx.chunk_label(c),
-                                 {k: t1.get(k, 0) - t0.get(k, 0) for k in
-                                  ("prompt_tokens", "completion_tokens", "total_tokens")},
+        _say(notice, _chunk_info(entry, i, m, c.get("source_locator"), extract_ctx.chunk_label(c), used,
                                  lens, extract_ctx.place(c), coord_text(c.get("process_ref")) or env.get("doc_coord") or "-"))
     called = [x for x in candidates if not x.get("lens_skipped")]
     failed = sum(1 for x in called if x.get("failed"))

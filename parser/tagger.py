@@ -695,7 +695,16 @@ def complete_images(pieces, summarize=None, *, kept=None, images=None, pages=Non
     if event and todo:                                   # 진행 사건(B223 ②) — 예고 · 그림마다 진행 · 끝(mock도 같은 수)
         event({"단계": "그림 요약", "때": "예고", "n": len(todo), "새": len(todo) - old, "재사용": old,
                **({"덧": [f"LLM ≤ {len(todo) - old}회"]} if summarize is not None else {})})
-    done = {"i": 0, "호출": 0}
+    done, pre = {"i": 0, "호출": 0}, {}
+    if getattr(summarize, "many", None) is not None:       # 그림마다 동시(B247 ④ — 보존 열쇠마다 한 번 · 주입 · 결과는 아래에서 차례대로)
+        want = {}
+        for p in todo:
+            ref = p["image_ref"]
+            key = keys.get(ref, ref)
+            if key not in want and not (kept is not None and key in kept):
+                blob, mime = images.get(ref, (None, None))
+                want[key] = ((ref,), {"image": blob, "mime": mime, "context": p.get("context") or "", "page": pages.get(_page_no(p))})
+        pre = dict(zip(want, summarize.many(list(want.values()))))
     for p in pieces:
         if event and p.get("image_ref") and not p.get("text"):
             if done["i"]:                                # 앞 그림까지의 진행
@@ -721,8 +730,10 @@ def complete_images(pieces, summarize=None, *, kept=None, images=None, pages=Non
             continue
         if ref and not r.get("text"):
             if summarize is not None:
-                r["text"] = summarize(ref, image=blob, mime=mime,
-                                      context=r.get("context") or "", page=page)
+                r["text"] = pre.pop(key) if key in pre else summarize(ref, image=blob, mime=mime,
+                                                                      context=r.get("context") or "", page=page)
+                if isinstance(r["text"], BaseException):   # 요약 실패는 지금처럼 올린다
+                    raise r["text"]
                 src = "live"
                 done["호출"] += 1
                 if kept is not None:
