@@ -46,7 +46,7 @@ def _copy(src, dst):
 
 def _write_json(p, d):
     """쓰기는 원자적 한 자리(`store.atomic_write_bytes`) — 등록 패키지의 규율 그대로(임시 루트 안이라도)."""
-    store.atomic_write_bytes(Path(p), json.dumps(d, ensure_ascii=False).encode("utf-8"))
+    store.atomic_write_bytes(Path(p), json.dumps(d, ensure_ascii=False, default=store.plain).encode("utf-8"))
 
 
 def _read_json(p, default):

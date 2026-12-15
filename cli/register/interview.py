@@ -11,6 +11,7 @@ from cli import _screen
 from pathlib import Path
 import json
 from cli.register import REVIEW, write_file
+from core.state import store
 
 
 INTERVIEW_LOG = "interview_log.json"     # `review/<doc_type>/` 안 — 라운드 전문의 자리
@@ -64,7 +65,7 @@ def write_rounds(doc_type, at, samples, rounds):
     write_file(log_path(doc_type), json.dumps({
         "_읽는 법": "문답 라운드 전문 — **이력이다.** 판단은 입력 패키지의 "
                     "human.hint.interview[].decisions에 있고 생성은 그것만 읽는다",
-        "batches": batches}, ensure_ascii=False, indent=2) + "\n")
+        "batches": batches}, ensure_ascii=False, indent=2, default=store.plain) + "\n")
 
 
 def migrate_rounds(doc_type, pkg):
@@ -160,9 +161,9 @@ def purge_dropped(doc_type):
         log = {"batches": []}
     n = sum(len(b.get("rounds") or []) for b in log.get("batches") or [] if b.get("at") in gone)
     log["batches"] = [b for b in log.get("batches") or [] if b.get("at") not in gone]
-    write_file(log_path(doc_type), json.dumps(log, ensure_ascii=False, indent=2) + "\n")
+    write_file(log_path(doc_type), json.dumps(log, ensure_ascii=False, indent=2, default=store.plain) + "\n")
     obj["human"]["hint"] = _merge_hint(hint, [b for b in _hint_batches(hint) if not b.get("dropped")])
-    write_file(path, json.dumps(obj, ensure_ascii=False, indent=2) + "\n")
+    write_file(path, json.dumps(obj, ensure_ascii=False, indent=2, default=store.plain) + "\n")
     return len(gone), n
 
 
@@ -204,7 +205,7 @@ def live(doc_type):
 
 def _save_live(path, obj, batches):
     obj.setdefault("human", {})["hint"] = _merge_hint((obj.get("human") or {}).get("hint"), batches)
-    write_file(path, json.dumps(obj, ensure_ascii=False, indent=2) + "\n")
+    write_file(path, json.dumps(obj, ensure_ascii=False, indent=2, default=store.plain) + "\n")
 
 
 def apply_instruction_to_decisions(doc_type, instruction, rev):

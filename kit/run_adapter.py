@@ -502,14 +502,14 @@ def run_pipeline(mod, schema, doc, label):
     # 모른 채 통역해야 했고, 그 통역을 사람에게 떠넘기는 것이 C27 위반이다.
     _why = "; ".join(
         f"[{f['kind']}] {f['reason']}"
-        + (f" {json.dumps(f['detail'], ensure_ascii=False)[:200]}" if f.get("detail") else "")
+        + (f" {json.dumps(f['detail'], ensure_ascii=False, default=str)[:200]}" if f.get("detail") else "")
         for f in res.failures if f["kind"] in blocking)
     show("G52  계약 self-check 통과 — validator 결함 0 (뷰 확인에서 날 기계 오류가 여기서 난다)",
          res.ok and not blocking, _why or (str(blocking) if blocking else ""))
     for f in res.failures:
         print(f"      [{f['kind']}] {f['reason']}")
         if f.get("detail"):
-            print(f"        {json.dumps(f['detail'], ensure_ascii=False)[:240]}")
+            print(f"        {json.dumps(f['detail'], ensure_ascii=False, default=str)[:240]}")
     if res.ok:
         env = res.envelope or {}
         show("G53  봉투 3층이 섰다 (header·payload·evidence 또는 그 계약 자리)",
@@ -625,7 +625,7 @@ if __name__ == "__main__":
             parser_pipeline.mark_roles(pieces or [], roles)      # `ref` 표시 — ⑤와 같은 조각
         check_schema(schema, pieces, label, payload_kind_of(schema, mod))
         if pieces:
-            print(f"\n      [조각 1 표본] {json.dumps(pieces[0], ensure_ascii=False)[:300]}")
+            print(f"\n      [조각 1 표본] {json.dumps(pieces[0], ensure_ascii=False, default=str)[:300]}")
         run_pipeline(mod, schema, d, label)          # ⑤ 파서 전 구간 (B58 ②)
     print("\n" + "=" * 66)
     print("실행 하네스 결과:", "PASS — 산출물이 파이프라인에서 동작함" if gate_screen.ok_all

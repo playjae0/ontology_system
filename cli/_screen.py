@@ -18,6 +18,7 @@ import os
 import re
 import sys
 import threading as _threading
+import time as _time
 import unicodedata
 
 from cli import _io as _chan                  # 판단 통로(B255) — 이 모듈의 `_io`(토큰 표기)와 이름이 겹쳐 별칭
@@ -301,14 +302,18 @@ def _pt(point):
 
 
 def usage_cells(rows):
-    """끝 표의 칸 — `[[갈래, 지점, 호출, 입력, 출력, 몫]]` + 합계 줄(재료는 `gateway.usage_table` 그대로 · 화면과 md가 같은 함수)."""
-    out = [[o["갈래"], _pt(o["지점"]), f"{o['calls']:,}", f"{o['prompt']:,}", f"{o['completion']:,}",
+    """끝 표의 칸 — `[[갈래, 지점, 호출, 입력, 출력, 시간(초), 몫]]` + 합계 줄(재료는 `gateway.usage_table` 그대로 · 화면과 md가 같은
+    함수 · 시간은 호출마다 벽시계의 합 — B249 ②)."""
+    out = [[o["갈래"], _pt(o["지점"]), f"{o['calls']:,}", f"{o['prompt']:,}", f"{o['completion']:,}", f"{o.get('secs', 0):.1f}",
             "-" if o.get("몫") is None else f"{o['몫']:.1f}%"] for o in rows]
-    tot = [sum(o[k] for o in rows) for k in ("calls", "prompt", "completion")]
-    return out + [["합계", "", f"{tot[0]:,}", f"{tot[1]:,}", f"{tot[2]:,}", "100%" if any(o.get("몫") for o in rows) else "-"]]
+    tot = [sum(o.get(k, 0) for o in rows) for k in ("calls", "prompt", "completion", "secs")]
+    return out + [["합계", "", f"{tot[0]:,}", f"{tot[1]:,}", f"{tot[2]:,}", f"{tot[3]:.1f}",
+                   "100%" if any(o.get("몫") for o in rows) else "-"]]
 
 
-USAGE_HEADS = ("갈래", "지점", "호출", "입력", "출력", "몫")
+USAGE_HEADS = ("갈래", "지점", "호출", "입력", "출력", "시간(초)", "몫")
+#: 끝 표 아래 한 줄(B249 ② — 화면 · md)
+USAGE_NOTE = "동시 호출이면 지점 합이 경과보다 클 수 있다"
 
 
 def usage_table_lines(rows, title="LLM 끝 표"):
@@ -322,7 +327,7 @@ def usage_table_lines(rows, title="LLM 끝 표"):
     for r in cells:
         out.append("     " + "".join(pad(c, width[i] + 2) if i < 2 else " " * (width[i] - w(c)) + c + "  "
                                      for i, c in enumerate(r)).rstrip())
-    return out
+    return out + [f"     {USAGE_NOTE}"]
 
 
 def branch_line(name, doc_id=None):
@@ -340,14 +345,36 @@ TICK_SECONDS = 30.0
 HOLD = _threading.Event()
 
 
+#: 사람 대기 — 이 실행에서 묻는 줄이 답을 기다린 시간의 합 · 번(B249 ② — 명령 끝 「시간 —」 줄)
+WAIT = {"secs": 0.0, "n": 0}
+
+
 def ask(prompt, need=None):
     """입력 한 줄 — 묻는 동안 누적 줄을 멈춘다. EOF·중단은 부르는 쪽(`answer`)이 받는다. json 통로면 need 한 줄을 내고 답 JSON을
-    받는다(`cli/_io.py` — `input()`을 부르지 않는다 · B255)."""
+    받는다(`cli/_io.py` — `input()`을 부르지 않는다 · B255). 기다린 시간은 `WAIT`에 더한다."""
     HOLD.set()
+    t0 = _time.monotonic()
     try:
         return _chan.ask(prompt, need) if _chan.on() else input(prompt)
     finally:
         HOLD.clear()
+        WAIT["secs"] += _time.monotonic() - t0
+        WAIT["n"] += 1
+
+
+def time_line(elapsed, since=None):
+    """**명령 끝 「시간 —」 한 줄**(B249 ②) — 경과 · LLM 호출 합(갈래 상위 셋) · 사람 대기. LLM을 부르지 않았고 묻지도 않았으면 None."""
+    from core.llm import gateway
+    if gateway.usage_total()["calls"] == (since or {}).get("calls", 0) and not WAIT["n"]:
+        return None
+    rows = sorted(gateway.usage_table(), key=lambda o: -o.get("secs", 0))
+    top = " · ".join(f"{o['갈래']} {_min(o.get('secs', 0))}" for o in rows[:3])
+    return (f"시간 — 경과 {_min(elapsed)} · LLM 호출 합 {_min(sum(o.get('secs', 0) for o in rows))}"
+            f"({'상위 지점 셋: ' + top if top else '호출 0'}) · 사람 대기 {_min(WAIT['secs'])}({WAIT['n']}번)")
+
+
+def _min(secs):
+    return f"{secs / 60:.1f}분"
 
 
 #: 답의 낱말 — 영문 자판과 **한글 자판 그대로**(같은 자리의 글쇠 · B118 ④ — 사내는 한글 자판으로 친다)

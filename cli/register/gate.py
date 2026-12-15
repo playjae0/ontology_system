@@ -437,7 +437,7 @@ def _failure_persist(doc_type, pkg, samples, ask):
         hint = (obj.get("human") or {}).get("hint")
         keep = [b for b in ivlog._hint_batches(hint) if b.get("at") != batch["at"]]
         obj.setdefault("human", {})["hint"] = ivlog._merge_hint(hint, keep + [batch])
-        write_file(path, json.dumps(obj, ensure_ascii=False, indent=2) + "\n")
+        write_file(path, json.dumps(obj, ensure_ascii=False, indent=2, default=store.plain) + "\n")
         if isinstance(pkg, dict):               # 메모리 사본도 같이 맞춘다
             pkg.setdefault("human", {})["hint"] = obj["human"]["hint"]
 

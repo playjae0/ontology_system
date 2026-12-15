@@ -284,6 +284,7 @@ def run(command, main, argv=None):
     hook0 = threading.excepthook
     # 화면에 쓰는 스레드(`_screen.ticker`의 30초 줄)도 닫힌 화면에서 트레이스백 없이 끝난다 — 본 흐름은 다음 줄에서 멈춘다
     threading.excepthook = lambda a: None if issubclass(a.exc_type, log.ScreenClosed) else hook0(a)
+    u0 = gateway.usage_total()
     try:
         try:
             if _io.refusal():                       # json 통로는 --by가 있어야 시작한다(B255)
@@ -291,7 +292,6 @@ def run(command, main, argv=None):
             _adopt_ops_log()
             _adopt_surface_book()
             _fill_alias_book()
-            u0 = gateway.usage_total()
             rc = main(argv) or 0
             _end_usage(u0)
         except SystemExit as e:
@@ -304,6 +304,9 @@ def run(command, main, argv=None):
         except KeyboardInterrupt:
             print("\n[중단] 사람이 멈췄다(Ctrl-C)", file=sys.stderr)
             rc = 130
+        finally:                                # 명령 끝 「시간 —」 한 줄(B249 ② — 실행 끝 머리 앞 · 어떻게 끝나도)
+            if (tl := _screen.time_line(time.monotonic() - t0, u0)):
+                print(tl, file=sys.stderr)
     except log.ScreenClosed:                    # 화면이 닫혔다 — `| head` 따위(B109 ② · 진입점 전부 이 자리)
         closed = True
         rc = _closed(command, (out, err), finished=False)

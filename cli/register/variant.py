@@ -221,7 +221,7 @@ def _keep(name, key, value):
     p = REVIEW / name / "input_package.json"
     pkg = json.loads(p.read_text(encoding="utf-8"))
     pkg["human"]["hint"]["variant"][key] = value
-    write_file(p, json.dumps(pkg, ensure_ascii=False, indent=2) + "\n")
+    write_file(p, json.dumps(pkg, ensure_ascii=False, indent=2, default=store.plain) + "\n")
 
 
 def orphans(name, st, mod=None):
@@ -438,7 +438,7 @@ def settle(name, adapter, proposed_schema, history=None):
             print(f"   칸 더하기 — 등록 스키마 + {sorted(add)} (기존 칸 그대로 · schema_version {out['schema_version']}) — "
                   f"확정이 이 doc_type의 모든 변형을 새 스키마로 다시 관문에 세운다")
             dst = REVIEW / name / "schema.json"
-            write_file(dst, json.dumps(out, ensure_ascii=False, indent=2) + "\n")
+            write_file(dst, json.dumps(out, ensure_ascii=False, indent=2, default=store.plain) + "\n")
             return adapter, dst
         _keep(name, "unmappable", prop.get("unmappable") or [])                 # 이 양식이 안 읽는 열 — 이유 (B220 ①)
         if diff:
@@ -548,7 +548,7 @@ def confirm(name, st, approved_by, mod, at):
                                "승인자": approved_by, "시점": at, "revision": entry["revision"],
                                "수정 지시 이력": st.get("instructions") or [],
                                **({"이전 승인": ((prev or {}).pop("이전 승인", None) or []) + [prev]} if prev else {})},
-                              ensure_ascii=False, indent=2) + "\n")
+                              ensure_ascii=False, indent=2, default=store.plain) + "\n")
     from cli import _screen
     _screen.stage("등록", "확정", doc_type=dt, variant=vname, by=approved_by)
     print(f"■ ③ 확정 — {dt} **변형 '{vname}' 등재** (revision {entry['revision']} · 승인 {approved_by} @ {at})")

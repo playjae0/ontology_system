@@ -1108,6 +1108,36 @@ show("B228 ⓐ 연결 — 이름 같은 대상은 코드(LLM 0) · 나머지는 
      and _e1["link"]["수"]["호출"] == 3 and _e2["link"]["수"]["호출"] == 0 and _e2["link"]["수"]["재사용"] == 3
      and _data0 == {p.name: p.read_bytes() for p in _P.data().rglob("*.json")},
      f"{_by} · 호출 {_e1['link']['수']['호출']} → {_e2['link']['수']['호출']} · 버림 {_lk[2]['dropped']}")
+# B249 ⓔ 쪽 판단 동시 — 실호출 갈래(가짜 게이트웨이 · 답은 위 힌트 · 무작위 지연 0~200ms)에서 동시 4가 동시 1과 같은 연결 기록 · 새 보존분 ·
+# 진행 사건(차례 · 수) · 재사용 길(보존분이 있으면 호출 0)은 그대로
+import random as _rd249, time as _tm249, fake_gateway as _FG249  # noqa: E401,E402
+_ans249 = json.loads((_FXR.EXTRACT_HINTS / "B228P@link.json").read_text(encoding="utf-8"))
+
+
+def _judge249(body):
+    _tm249.sleep(_rd249.uniform(0, 0.2))
+    return _ans249.get(str(body["쪽"])) or {"대상": []}
+
+
+def _lk249(conc, kept=None):
+    from core.llm import narrow as _NR249
+    made, ev = {}, []
+    _FG249.CFG["concurrency"] = str(conc)
+    _NR249.set_narrow("overlap")                         # 후보 추림은 낱말 겹침(이 시험은 쪽 판단의 동시만 잰다)
+    try:
+        with _FG249.Live(by={"judge": _judge249}):
+            out = LK228.linker()("B228P", _e1["reading"], _nd228, kept=kept, made=made, event=ev.append)
+    finally:
+        _FG249.CFG["concurrency"] = "1"
+        _NR249.set_narrow(None)
+    return out, made, ev
+
+
+_l1, _l4 = _lk249(1), _lk249(4); _l4r = _lk249(4, kept=_l4[1])  # noqa: E702
+show("B249 ⓔ 쪽 대상 연결 — 동시 4(무작위 지연)가 동시 1과 연결 기록 · 새 보존분 · 진행 사건 차례가 같다 · 보존분이면 호출 0(재사용 길 그대로)",
+     _l1 == _l4 and _l4[0]["수"]["호출"] >= 3 and _l4r[0]["수"]["호출"] == 0 and _l4r[0]["수"]["재사용"] == _l4[0]["수"]["호출"]
+     and [e["i"] for e in _l4[2] if e.get("때") == "진행"] == list(range(1, _l4[0]["수"]["쪽"] + 1)),
+     f"수 {_l4[0]['수']} · 재사용 {_l4r[0]['수']} · 사건 {[e.get('때') for e in _l4[2]]}")
 _e3 = _p228("폴딩")
 _sub = EX._subtree("인스펙션", _nd228)
 show("B228 ⓑ 좌표 — 제목에 공정 이름 없는 치수 쪽 → 인스펙션(--coord 없이 · --coord 폴딩이어도) · 합친 표기 쪽 → 패키징 · 공유 이름 쪽은 "

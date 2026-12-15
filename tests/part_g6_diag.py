@@ -139,6 +139,50 @@ show("B247 ⓔ 좁히기 저장 벡터 — 이미 만든 후보 인코딩 0 · �
      MT.ENCODES["후보"] == 0 and _new247 == _old247 and len(_tid247) == 4 and _many247 == [_EM247._mock_vector(f"글 {i}") for i in range(12)],
      f"후보 인코딩 {MT.ENCODES['후보']} · 상위 같음 {[a == b for a, b in zip(_new247, _old247)]} · 스레드 {len(_tid247)}")
 
+# B249 ⓑ 시간 — 실호출 갈래(전송 밑 `urlopen`만 대역 · 호출마다 0.05초) · 지점마다 「시간(초)」 = 호출 수 × 지연(동시 1 · 4) · 로그 「소요」 ·
+# 사람 대기가 끝 줄에 · LLM 0 · 대기 0이면 끝 줄 없음(mock) · 끝 표와 md가 같은 칸 함수
+import builtins as _bi249, json as _js249, logging as _lg249; from cli import _screen as _SC249; from core.llm import fanout as _FO249  # noqa
+_none249 = _SC249.time_line(1.0, gateway.usage_total())
+_keep249 = (gateway.use_mock, gateway.require, gateway.config, gateway.urllib.request.urlopen, _bi249.input)
+_cfg249 = {**_cfg247, "url": "http://fake/v1", "model": "f", "retry": 0}
+
+
+def _uo249(req, timeout=None):
+    _tm247.sleep(0.05)
+    emb = req.full_url.endswith("/embeddings")
+    return io.BytesIO(_js249.dumps({"data": [{"embedding": [0.5] * 8}]} if emb else
+                              {"choices": [{"message": {"content": "{}"}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 5, "completion_tokens": 1}}).encode())
+
+
+_logs249, _h249, _lv249 = [], _lg249.Handler(), gateway._LOG.level
+_h249.emit = lambda r: _logs249.append(r.getMessage())
+gateway._LOG.addHandler(_h249), gateway._LOG.setLevel(_lg249.INFO)
+gateway.use_mock, gateway.require, gateway.config, gateway.urllib.request.urlopen = (lambda: False), (lambda *a, **k: _cfg249), (lambda: _cfg249), _uo249
+_bi249.input = lambda p="": _tm247.sleep(0.05) or "y"
+try:
+    _t249 = {}
+    for _n249 in (1, 4):
+        _s0 = {o["갈래"]: o["secs"] for o in gateway.usage_table()}
+        _w0 = _tm247.monotonic()
+        _FO249.run(lambda i: gateway.chat([{"role": "user", "content": "x"}], json_schema={"type": "object", "properties": {}, "required": [], "additionalProperties": False}, point="reinforce"), range(8), workers=_n249)
+        _t249[_n249] = (round(next(o["secs"] for o in gateway.usage_table() if o["갈래"] == "보강") - _s0.get("보강", 0), 2), _tm247.monotonic() - _w0)
+    _e0 = next((o["secs"] for o in gateway.usage_table() if o["갈래"] == "임베딩"), 0)
+    _EM247.embed("시간 글")
+    _e249 = next(o["secs"] for o in gateway.usage_table() if o["갈래"] == "임베딩") - _e0
+    _a249 = _SC249.answer("묻기 [y/N] ", "yes", eof=False)
+    _line249 = _SC249.time_line(2.0, {"calls": 0})
+finally:
+    gateway.use_mock, gateway.require, gateway.config, gateway.urllib.request.urlopen, _bi249.input = _keep249
+    gateway._LOG.removeHandler(_h249), gateway._LOG.setLevel(_lv249)
+_cells249 = dict(zip(_SC249.USAGE_HEADS, next(c for c in _SC249.usage_cells(gateway.usage_table()) if c[0] == "보강")))
+show("B249 ⓑ 시간 — 보강 8호출 × 0.05초: 동시 1 · 4 모두 시간(초) 합 ≈ 0.4(동시 4는 경과보다 크다) · 임베딩도 전송 시간 · 로그 「소요」 · "
+     "사람 대기가 「시간 —」 줄에 · LLM 0 · 대기 0이면 줄 없음 · 끝 표 칸 「시간(초)」(md가 같은 칸 함수)",
+     _none249 is None and all(0.4 <= s < 0.7 for s, _w in _t249.values()) and _t249[4][0] > _t249[4][1] and 0.05 <= _e249 < 0.3
+     and any("소요 0.0초" in m or "소요 0.1초" in m for m in _logs249) and _a249 is True and _SC249.WAIT["n"] >= 1
+     and _line249.startswith("시간 — 경과 0.0분 · LLM 호출 합 ") and "상위 지점 셋: " in _line249 and "번)" in _line249
+     and float(_cells249["시간(초)"]) >= 0.8 and _SC249.USAGE_NOTE,
+     f"{_t249} · 임베딩 {_e249:.2f} · {_line249} · 칸 {_cells249}")
+
 print("\n■ B99 ⑩ 정합 점검 · 정리 · 스키마 재대조 (층 둘)")
 _fresh()
 run_document(load("CP01"))

@@ -593,7 +593,7 @@ def cmd_review(doc_type, instruct=None, rows=REHEARSAL_ROWS, llm_coord=None,
 
     view = build_view(st, results, ok, out, rehearsal)
     d = _dir(doc_type)
-    write_file(d / "view.json", json.dumps(view, ensure_ascii=False, indent=2) + "\n")
+    write_file(d / "view.json", json.dumps(view, ensure_ascii=False, indent=2, default=store.plain) + "\n")
     write_file(d / "view.html", render(view))   # kit 렌더러 호출
     # **판정되지 않은 열이 있는 채로 확정되면 그 열은 영영 안 보인다**(B49) —
     # orphan은 기계 관문을 막는다. 「사람이 판정할 것」이 아니라 「대장이 어긋났다」다.

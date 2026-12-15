@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import json
 
+from core.llm import fanout
 from core.state import log, store
 
 _LOG = log.get(__name__)
@@ -112,7 +113,7 @@ def check(ans, asked):
             ok.append({"이름": x["이름"], "판단": v, "번호": x["번호"] if v == SAME else None})
         out[t["표기"]] = {"나눔": a.get("나눔") if a.get("나눔") in (SPLIT, ONE) else ONE, "연결": ok, "확신": a.get("확신")}
     if drop:
-        store.append_defect(f"대상 연결 — 후보 밖 · 표기 밖 항목 버림 {drop}")
+        fanout.later(store.append_defect, f"대상 연결 — 후보 밖 · 표기 밖 항목 버림 {drop}")   # 동시 묶음이면 쪽 차례로(B249 ⑤)
     return out, drop
 
 
@@ -185,8 +186,13 @@ def linker():
         out, fresh = [], {}
         if callable(event):
             event({"단계": "연결", "때": "예고", "n": len(pages), "재사용": len(old)})
+        # 쪽 판단은 동시에 · 적용(기록 · 보존 · 진행 사건)은 쪽 차례로(B249 ⑤ — 쪽마다 입력이 이 바퀴 앞에서 정해진다 · 동시 수 1은 지금 그대로)
+        pre = fanout.run(lambda e: _page(doc_id, e, every, skel, ver, old, hint), pages) if fanout.concurrency() > 1 else None
         for i, e in enumerate(pages, 1):
-            rec, new = _page(doc_id, e, every, skel, ver, old, hint)
+            got = pre[i - 1] if pre else _page(doc_id, e, every, skel, ver, old, hint)
+            if isinstance(got, BaseException):
+                raise got
+            rec, new = got
             out.append(rec)
             if new is not None:
                 fresh[str(e["page"])] = new

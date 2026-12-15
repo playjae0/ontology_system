@@ -1409,6 +1409,25 @@ show("B242 ⓔ ⓕ 문면 다시 읽기 0 · B241 잔여 — FAIL의 열은 하�
 for _x in [*_FX.FIXTURE_ADAPTERS.glob("b241*.py"), *_FX.FIXTURE_SCHEMAS.glob("b241*.json")]:
     _x.unlink()                                                                  # 픽스처 뿌리에 쓴 초안은 걷는다
 
+# B249 ⓐ 날짜 칸 — 날짜 · 날짜만 · 시각 · 기간 셀이 든 표본이 generate를 지난다(입력 패키지에 isoformat · str) · 셀 값은 그대로 ·
+# 저장의 길(이 환경의 길)도 같은 글자 · 날짜 없는 데이터는 바이트 그대로
+import datetime as _dt249, json as _js249                                       # noqa: E401,E402
+_wb249 = _ox.Workbook()
+_wb249.active.append(["공정", "시작", "검사일", "시각", "주기"])
+_wb249.active.append(["노칭", _dt249.datetime(2026, 1, 2, 9, 30), _dt249.date(2026, 1, 3), _dt249.time(14, 5), _dt249.timedelta(hours=26)])
+_wb249.save(_TMP / "B249.xlsx")
+_g249 = run("generate", "b249d", coord_layer(), str(_TMP / "B249.xlsx"))
+_pk249 = (REVIEW / "b249d" / "input_package.json").read_text(encoding="utf-8") if (REVIEW / "b249d" / "input_package.json").exists() else ""
+_v249 = {"t": _dt249.datetime(2026, 1, 2, 9, 30), "d": _dt249.date(2026, 1, 3), "h": _dt249.time(14, 5), "p": _dt249.timedelta(hours=26), "n": [1, "가"]}
+show("B249 ⓐ 날짜 칸 — generate가 TypeError 없이 입력 패키지를 쓴다(날짜 isoformat · 기간 str) · 셀 값은 datetime 그대로 · 저장 길도 같은 글자 · "
+     "날짜 없는 데이터는 지금 바이트",
+     "TypeError" not in _g249.stdout + _g249.stderr and '"2026-01-02T09:30:00"' in _pk249 and '"1 day, 2:00:00"' in _pk249
+     and isinstance(reader.read(str(_TMP / "B249.xlsx"))["sheets"][0]["cells"]["B2"], _dt249.datetime)
+     and _js249.loads(store._dumps(_v249)) == {"t": "2026-01-02T09:30:00", "d": "2026-01-03", "h": "14:05:00", "p": "1 day, 2:00:00", "n": [1, "가"]}
+     and store._dumps({"n": [1, "가"]}) == _js249.dumps({"n": [1, "가"]}, ensure_ascii=False, indent=2).encode("utf-8"),
+     (_g249.stdout + _g249.stderr).strip().splitlines()[-1:])
+reset("b249d")
+
 # ============================================================ B25 골격 확정
 
 done()

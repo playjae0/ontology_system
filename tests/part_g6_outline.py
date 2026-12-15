@@ -354,6 +354,56 @@ show("ⓒ 상한 — 손잡이 reinforce_call_cap 1이면 호출 1 · 나머지�
      and not _rows("B115CM", "link") and RF.LAST["판정 없음"] >= 1 and OL.load("B115CM") is None,
      f"상한 {_cap} · mock {dict(RF.LAST)}")
 
+# B249 ⓓ 미리 판단 — 동시 4(무작위 지연 0~200ms)가 동시 1과 같다: 대장 link 행(사용량 귀속 포함) · 엣지 · 결론 줄 · LAST ·
+# 「이미 붙음」 표본(평벨트 — 앞 대상 벨트가 잇는다)에서 미리 판단 버림 1 · 상한이 계획보다 작을 때도
+import random as _rd249, time as _tm249, fake_gateway as _FG249  # noqa: E401,E402
+_RE249 = {**_RE, "벨트": ("평벨트", "벨트는 추출부의 셀을 옮긴다.", None), "롤러": ("추출부", "롤러는 고무 롤러다.", None),
+          "평벨트": ("추출부", "벨트는 평벨트를 쓴다.", None)}
+
+
+class _LiveR(Live):                                          # 보강 답은 무작위 지연 뒤 · 사용량은 입력 글자 수로(행 귀속을 가른다)
+    def chat(self, messages, json_schema=None, point=None, **kw):
+        if point == "reinforce":
+            _tm249.sleep(_rd249.uniform(0, 0.2))
+        out = super().chat(messages, json_schema=json_schema, point=point, **kw)
+        _GW147._account(point, {"usage": {"prompt_tokens": len(messages[1]["content"]), "completion_tokens": 2}})
+        return out
+
+
+def _x249(body):
+    out = _extract(body)
+    if "평벨트" in body["chunk"] and "Unit" in body["categories"]:
+        out["entities"].append({"surface": "평벨트", "category": "Unit", "parent": None, "belongs_to": None})
+    return out
+
+
+def _rf249(conc, cap=None):
+    _setup()
+    if cap:
+        _P.knobs().write_text(json.dumps({"reinforce_call_cap": cap, "chunk_rows": [1, 2]}), encoding="utf-8")
+        _P.reset()
+    _FG249.CFG["concurrency"] = str(conc)
+    OUT.clear(), BEL.clear(), REIN.clear(), OUT.update(UNITS), REIN.update(_RE249)
+    notes = []
+    try:
+        with _LiveR(by={"outline": _outline, "extract": _x249, "reinforce": _reinforce}):
+            run_document(_env("엑셀", "B249R", "process"), notice=[].append)
+            finalize(notice=notes.append)
+    finally:
+        _FG249.CFG["concurrency"] = "1"
+        if cap:
+            _P.knobs().unlink(), _P.reset()
+    return ([{k: v for k, v in r.items() if k != "node_id"} for r in _rows("B249R", "link")], _edges(),
+            [n.get("결과") for n in notes if n.get("단계") == "보강진행"], dict(RF.LAST), RF.EARLY_DROP["n"], RF.line())
+
+
+_r1, _r4, _k1, _k4 = _rf249(1), _rf249(4), _rf249(1, cap=2), _rf249(4, cap=2)
+show("B249 ⓓ 연결 보강 미리 판단 — 동시 4(무작위 지연)가 동시 1과 대장 link 행(사용량 귀속) · 엣지 · 결론 줄 · LAST가 같다 · "
+     "「이미 붙음」 표본에서 미리 판단 버림 1(동시 1은 0) · 상한 2 < 계획에서도 같다",
+     _r1[:4] == _r4[:4] and _k1[:4] == _k4[:4] and "이미 붙음(앞 대상이 이었다)" in _r1[2] and (_r1[4], _r4[4]) == (0, 1)
+     and _k1[3]["상한 밖"] >= 1 and all(r["llm"]["calls"] == 1 for r in _r4[0]) and "미리 판단 버림 1" in _r4[5] and "미리 판단" not in _r1[5],
+     f"결론 {_r4[2]} · LAST {_r4[3]} · 버림 {_r1[4]}/{_r4[4]} · 상한 {_k4[3]} · 끝 줄 {_r4[5]}")
+
 # ────────────────────────────────────────────────────────────── ⓓ
 print("\n■ B115 ⓓ 포맷 — 엑셀 · Word · PPT 같은 함수 · 표는 개요 0")
 _od = []
