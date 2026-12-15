@@ -235,6 +235,36 @@ show("B135 ⓔ 중단 뒤 다시 — 끝난 호출은 다시 부르지 않고(�
      f"끊긴 뒤 {_mid} · 다시 부름 {_ne}/{_nf}")
 _clean()
 
+# B247 ⓑ 추출 — 단위마다 동시(가짜 게이트웨이 · 무작위 지연 · 호출마다 사용량 · 실패 둘) · 동시 1과 4가 바이트 같다
+import random as _rd247                                          # noqa: E402
+from fake_gateway import CFG as _FCFG                            # noqa: E402
+
+
+def _ans247(body):
+    time.sleep(_rd247.uniform(0, 0.2))
+    h = _hl.sha256(str(body.get("chunk")).encode("utf-8")).digest()
+    gateway._account("extract", {"usage": {"prompt_tokens": h[0], "completion_tokens": h[1] % 9, "total_tokens": h[0]}}, quiet=True)
+    if h[2] % 4 == 0:
+        raise gateway.GatewayError(500, "가짜 실패", "fake")
+    return _ans(body)
+
+
+_dp, _got247 = store.path(store.DEFECTS), {}
+for _w in ("1", "4"):
+    _clean()
+    _FCFG["concurrency"], _d0, _t0 = _w, (_dp.read_text(encoding="utf-8") if _dp.exists() else ""), time.perf_counter()
+    with _Live(by={"extract": _ans247}):
+        _s247 = _xl()[2]
+    _got247[_w] = (EX.checkpoint_path("RFQ01").read_bytes() if EX.has_checkpoint("RFQ01") else b"",
+                   {p.name: p.read_bytes() for p in sorted(_cdir.glob("*.json"))}, _dp.read_text(encoding="utf-8")[len(_d0):],
+                   [ln.split(" / 누계")[0] for ln in _s247.splitlines() if re.match(r"\s*\d+/\d+ \| ", ln) or "추출 끝" in ln],
+                   round(time.perf_counter() - _t0, 2))                  # 누계(프로세스 전체)는 앞 실행을 담는다 — 이 단계 몫만 견준다
+_FCFG["concurrency"], _fails = "1", _got247["1"][2].count("추출 실패")
+_clean()
+show("B247 ⓑ 추출 동시 4 — 체크포인트 · 호출 보존 · 결함 로그(줄 차례) · 화면 결론 줄이 동시 1과 바이트 같다 · 실패 단위가 섞여도 나머지 그대로",
+     _got247["1"][:4] == _got247["4"][:4] and 0 < _fails < len(_got247["1"][3]) and _got247["1"][0] and len(_got247["1"][1]) > 0,
+     f"실패 {_fails} · 화면 줄 {len(_got247['1'][3])} · 다름 {[i for i in range(4) if _got247['1'][i] != _got247['4'][i]]} · 초 {_got247['1'][4]} → {_got247['4'][4]}")
+
 print("\n■ B97 ④ --step 산문 관문")
 
 

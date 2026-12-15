@@ -458,6 +458,40 @@ show("그림 형식(실호출 길 · 전송만 가로챔) — PNG · JPEG · GIF
      and _io.get("GARBAGE") == [] and "형식 ? — 보내지 않음" in _ir.stdout,
      f"{_io} {_ir.stderr.strip().splitlines()[-1:]}")
 
+# B247 ⓐ 병렬 실행 자리 — 결과 차례 = 입력 차례(무작위 지연) · 동시 최대 = workers · 항목 예외는 그 자리 · 1이면 스레드 0 · 남긴 기록은
+# 항목 차례 · 누계 1,000회 동시 정확 · 잘못된 LLM_CONCURRENCY 문면
+import random as _rd247, threading as _th247, time as _t247          # noqa: E401,E402
+from core.llm import fanout as _FO                                   # noqa: E402
+_lv, _lk, _log247, _ids = [0, 0], _th247.Lock(), [], set()
+
+
+def _f247(x):
+    with _lk:
+        _lv[:] = [_lv[0] + 1, max(_lv[1], _lv[0] + 1)]
+    _t247.sleep(_rd247.uniform(0, 0.05))
+    with _lk:
+        _lv[0] -= 1
+    _FO.later(_log247.append, x)
+    return x * x if x != 7 else 1 // 0
+
+
+_r247 = _FO.run(_f247, range(20), workers=4)
+_FO.run(lambda x: _ids.add(_th247.get_ident()), range(5), workers=1)
+_u0 = [dict(d) for d in (llm.USAGE, llm.USAGE_BY, llm.USAGE_BRANCH)]
+_FO.run(lambda i: llm._account("chat", {"usage": {"prompt_tokens": 1, "total_tokens": 3}}, quiet=True), range(1000), workers=8)
+_d247 = {k: llm.USAGE[k] - _u0[0][k] for k in ("calls", "prompt_tokens", "total_tokens")}
+for _dd, _oo in zip((llm.USAGE, llm.USAGE_BY, llm.USAGE_BRANCH), _u0):
+    _dd.clear()
+    _dd.update(_oo)
+_um247, llm.use_mock, llm.config = (llm.use_mock, llm.config), (lambda: False), (lambda: {"concurrency": "영"})
+_bad247 = str(_FO.run(lambda _x: _FO.concurrency(), [0], workers=1)[0])        # 잘못된 값의 예외는 그 자리의 결과로 온다
+llm.use_mock, llm.config = _um247
+show("B247 ⓐ 병렬 실행 자리 — 차례 그대로 · 동시 최대 4 · 예외는 그 자리 · 1이면 스레드 0 · 남긴 기록 항목 차례 · 누계 1,000 동시 정확 · 잘못된 동시 수 문면",
+     [r for i, r in enumerate(_r247) if i != 7] == [i * i for i in range(20) if i != 7] and isinstance(_r247[7], ZeroDivisionError)
+     and _lv[1] == 4 and _ids == {_th247.get_ident()} and _log247 == list(range(20))
+     and _d247 == {"calls": 1000, "prompt_tokens": 1000, "total_tokens": 3000} and "LLM_CONCURRENCY는 1 이상의 정수다" in _bad247,
+     f"동시 최대 {_lv[1]} · {_d247} · {_bad247[:40]}")
+
 print("\n" + "=" * 62)
 print(f"전체 결과: {'PASS — 게이트웨이 골조 성립' if not _fail else f'FAIL {_fail}건'}")
 sys.exit(1 if _fail else 0)

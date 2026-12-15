@@ -90,7 +90,6 @@ show("ⓙ 좌표 진단 — 목록 밖 표기 상위(행 수 내림) 표 + 다�
 print("\n■ B99 ⑨ 판정 근거 · 임베딩 캐시")
 from core.llm import gateway, narrow as NR     # noqa: E402
 NR.set_narrow("embed")
-MT._VEC.clear()
 MT.ENCODES.update(n=0, 후보=0)
 _pool = [{"id": f"N{i:02d}", "canonical": f"후보 노드 {i}", "category": "Property"}
          for i in range(20)]
@@ -118,6 +117,27 @@ show("ⓚ 후보 임베딩 인코딩 = 후보 노드 수(판정 5회와 무관) 
      and _ev["nearest"]["canonical"] == "후보 노드 1" and _ev["emb_top"] == 0.91
      and _lv.get("nearest_id") == "N02",
      f"후보 인코딩 {MT.ENCODES['후보']} · {_ev['nearest']}")
+
+# B247 ⓔ 임베딩 — 좁히기는 저장 벡터(다음 실행은 다시 만들지 않는다) · 좁힘 상위 N이 접지 않은 메모리 벡터의 순위와 같다 · 게이트웨이
+# embed_many는 동시(가짜 전송 · 지연)
+import threading as _th247, time as _tm247                          # noqa: E401,E402
+from core.llm import embeddings as _EM247                           # noqa: E402
+_q247 = ("후보노드 3", "후보노드 7", "다른 표기", "또 다른", "후보 노드 19")
+NR.set_narrow("embed")
+MT.ENCODES.update(n=0, 후보=0)
+_new247 = [[c["id"] for c in MT._narrow(q, _pool, 12)[0]] for q in _q247]
+NR.set_narrow(None)
+_old247 = [[c["id"] for c in sorted(_pool, key=lambda c: -_EM247.cosine(_EM247.embed(q), _EM247.embed(MT.cand_text(c))))][:12]
+           for q in _q247]
+_tid247, _keep247 = set(), (gateway.use_mock, gateway.require, gateway.config, gateway._post)
+_cfg247 = {"embed_url": "http://fake/v1", "embed_model": "f", "embed_backend": "gateway", "key": "", "timeout": 5, "concurrency": "4"}
+gateway.use_mock, gateway.require, gateway.config = (lambda: False), (lambda *a, **k: _cfg247), (lambda: _cfg247)
+gateway._post = lambda url, pl, key, t: _tid247.add(_th247.get_ident()) or _tm247.sleep(0.05) or {"data": [{"embedding": _EM247._mock_vector(pl["input"])}]}
+_many247 = _EM247.embed_many([f"글 {i}" for i in range(12)])
+gateway.use_mock, gateway.require, gateway.config, gateway._post = _keep247
+show("B247 ⓔ 좁히기 저장 벡터 — 이미 만든 후보 인코딩 0 · 좁힘 상위 12가 접지 않은 메모리 벡터의 순위와 같다(표본 다섯) · 게이트웨이 embed_many 스레드 4 · 차례 그대로",
+     MT.ENCODES["후보"] == 0 and _new247 == _old247 and len(_tid247) == 4 and _many247 == [_EM247._mock_vector(f"글 {i}") for i in range(12)],
+     f"후보 인코딩 {MT.ENCODES['후보']} · 상위 같음 {[a == b for a, b in zip(_new247, _old247)]} · 스레드 {len(_tid247)}")
 
 print("\n■ B99 ⑩ 정합 점검 · 정리 · 스키마 재대조 (층 둘)")
 _fresh()
