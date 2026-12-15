@@ -3,11 +3,11 @@
  "suites": {
   "test_g1_g2": {
    "n": 87,
-   "secs": 4
+   "secs": 5
   },
   "test_places": {
    "n": 32,
-   "secs": 9
+   "secs": 11
   },
   "test_g3": {
    "n": 77,
@@ -15,63 +15,63 @@
   },
   "test_query": {
    "n": 104,
-   "secs": 15
+   "secs": 16
   },
   "test_ops": {
    "n": 62,
-   "secs": 6
+   "secs": 7
   },
   "test_intake": {
    "n": 100,
    "secs": 24
   },
   "test_ingest_view": {
-   "n": 80,
-   "secs": 36
+   "n": 81,
+   "secs": 42
   },
   "test_coord": {
    "n": 114,
-   "secs": 18
+   "secs": 20
   },
   "test_catalog": {
    "n": 104,
-   "secs": 32
+   "secs": 37
   },
   "test_safety": {
    "n": 36,
-   "secs": 67
+   "secs": 75
   },
   "test_judge": {
    "n": 112,
-   "secs": 28
+   "secs": 30
   },
   "test_build": {
    "n": 84,
-   "secs": 26
+   "secs": 34
   },
   "test_rebuild": {
    "n": 52,
-   "secs": 30
+   "secs": 28
   },
   "test_g6_rehearsal": {
    "n": 18,
-   "secs": 9
+   "secs": 10
   },
   "test_structure": {
    "n": 120,
-   "secs": 50
+   "secs": 52
   },
   "test_g6_capture": {
    "n": 12,
-   "secs": 28
+   "secs": 16
   },
   "test_g6_close": {
    "n": 41,
-   "secs": 47
+   "secs": 48
   },
   "test_contract": {
    "n": 70,
-   "secs": 16
+   "secs": 15
   },
   "test_p1_core6": {
    "n": 44,
@@ -91,15 +91,15 @@
   },
   "test_p1_media": {
    "n": 23,
-   "secs": 7
+   "secs": 4
   },
   "test_p2": {
    "n": 69,
-   "secs": 5
+   "secs": 7
   },
   "test_p3_register": {
    "n": 127,
-   "secs": 51
+   "secs": 61
   },
   "test_p3_prompt": {
    "n": 60,
@@ -107,7 +107,7 @@
   },
   "test_p3_gate": {
    "n": 79,
-   "secs": 5
+   "secs": 4
   },
   "test_p3_view": {
    "n": 32,
@@ -123,15 +123,15 @@
   },
   "test_p3_ledger": {
    "n": 46,
-   "secs": 3
+   "secs": 4
   },
   "test_p3_flow": {
    "n": 69,
-   "secs": 11
+   "secs": 14
   },
   "test_2a_gateway": {
    "n": 78,
-   "secs": 10
+   "secs": 6
   },
   "test_viewer": {
    "n": 62,
@@ -139,11 +139,11 @@
   },
   "verify_roundtrip": {
    "n": 50,
-   "secs": 0
+   "secs": 1
   },
   "test_site": {
    "n": 42,
-   "secs": 25
+   "secs": 30
   }
  },
  "log": [
@@ -1649,6 +1649,14 @@
    "suite": "test_judge",
    "from": 111,
    "to": 112,
+   "why": ""
+  },
+  {
+   "at": "2026-12-15",
+   "head": "e37fedc",
+   "suite": "test_ingest_view",
+   "from": 80,
+   "to": 81,
    "why": ""
   }
  ]
