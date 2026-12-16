@@ -112,14 +112,14 @@ def gate(res, doc_id, reparse):
 
 # ---------------------------------------------------------------- 쪽 해석 (B233 — `--split-only --step --interpret` · 판독 표 자리)
 IT_PROMPT = "   [계속 c / 멈춤 q / 고침 <쪽> 다시 <말> · <쪽> 자세히 <상자 id>] "
-IT_HELP = ("   c(ㅊ)는 계속 · q(ㅂ)는 멈춤 · 「<쪽> 다시 <말>」(그 쪽만 말을 넣어 다시 해석 — 다른 쪽은 재사용 · 앞 쪽에 기댄 다음 쪽은 다시) · "
+IT_HELP = ("   c(ㅊ)는 계속 · q(ㅂ)는 멈춤 · 「<쪽> 다시 <말>」(그 쪽만 말을 넣어 다시 해석 — 다른 쪽은 재사용 · 그 쪽이 든 이어진 쪽 사슬은 다시) · "
            "「<쪽> 자세히 <상자 id>」(그 그림 원본 · 그 상자 영역을 첫 부름부터 붙인다) — 상자 id는 split md의 근거 상자 · 다시 친다")
 
 
 def interpret_notice(n):
     """부르기 전 예고 한 줄(판독 예고와 같은 자리)."""
     print(f"   해석 — 쪽 {n.get('쪽', 0)} · 부름 {n.get('부름', 0)} · 재사용 {n.get('재사용', 0)} · 건너뜀 {n.get('건너뜀', 0) + n.get('지움', 0)} · "
-          "파일 요약 1(또는 재사용) · 부분 보기는 부르는 중에 정해진다")
+          f"이어진 쪽 사슬 {n.get('사슬', 0)}(사슬마다 1회 더) · 파일 요약 1(또는 재사용) · 부분 보기는 부르는 중에 정해진다")
 
 
 def parse_it_fix(answer, env):
@@ -151,7 +151,7 @@ def interpret_gate(res, doc_id, reparse, ask=True):
                 _screen.say(f"   ── 쪽 {e['page']}" + (f" · 슬라이드 {e['slide']}" if e.get("slide") else ""), "head")
                 for ln in RM.it_block(e, capture=False):
                     print("   " + ln)
-        _screen.say(f"   해석 끝 — 부름 {n.get('부름', 0)} · 재사용 {n.get('재사용', 0)} · 부분 보기 {n.get('부분 보기 쪽', 0)}쪽 · 부분 "
+        _screen.say(f"   해석 끝 — 부름 {n.get('부름', 0)} · 재사용 {n.get('재사용', 0)} · 사슬 {n.get('사슬', 0)} · 부분 보기 {n.get('부분 보기 쪽', 0)}쪽 · 부분 "
                     f"{n.get('부분', 0)}개 · 원본 {n.get('원본', 0)} · 렌더 {n.get('렌더', 0)} · 캡처 자름 {n.get('캡처 자름', 0)} · 버림 "
                     f"{n.get('버림', 0)} · {_screen.branch_line('쪽 해석', doc_id)}", "aux")
         if not ask:

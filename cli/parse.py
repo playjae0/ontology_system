@@ -156,6 +156,7 @@ def reading_notice(info, sink=None):
         return
     more = ([f"건너뜀 {info['건너뜀']}"] + ([f"지움 {info['지움']}"] if info.get("지움") else [])
             + ([f"읽기 지식이 바뀌어 다시 {info['지식바뀜']}"] if info.get("지식바뀜") else [])
+            + ([f"이어진 쪽 사슬 {info['사슬']}(사슬마다 1회 더)"] if info.get("사슬") else [])
             + ([picture_part(info)[3:]] if picture_part(info) else [])
             + [f"읽기 지식 {'있음' if info.get('읽기지식') else '없음'}({paths.show(paths.registry(KNOWLEDGE))})",
                f"캡처 {info.get('캡처', 0)}" + (f" 없음({info['캡처사유']})" if info.get("캡처사유") else "")])

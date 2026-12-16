@@ -99,9 +99,7 @@ def _orphan_next(doc_id):
         print(orphan_next_lines(x))
 
 
-# **단계 문면의 자리는 여기 하나다**(B72 ④ — `kit/`이 아니라 진입점 옆). 사람이
-# 「무엇을 했고 다음이 무엇인지」를 읽고 멈출 수 있어야 한다: 지금은 자동화보다
-# 이해가 먼저다(사용자). 순서는 실제 파이프라인의 순서와 같다.
+# **단계 문면의 자리는 여기 하나다**(B72 ④ — 진입점 옆) · 순서는 실제 파이프라인의 순서와 같다.
 STEPS = [
     ("선택", "어느 어댑터로 읽을지 정했다. 지문 스캔이 골랐으면 근거가, 사람이 "
              "지정했으면 그 사실이 위에 있다. 다음은 그 어댑터로 문서를 읽는다."),
@@ -174,7 +172,7 @@ def judge_open(prose, info, pre=None):
     o, n, cols = (not prose and _MARK.get("split")) or (0, 0, ())
     rows = (f"원본 {o:,}행 → 나눈 {n:,}행({' · '.join(cols)} 칸 나눔) · " if n != o else f"행 {n:,} · ") if n else ""
     _screen.say(f"── [{seq.index(4) + 1}/{len(seq)}] {STEPS[4][0]} — {rows}값 {info.get('값_수', 0):,} · "
-                f"판정 예정(LLM ≤ {info.get('예상_호출', 0):,})", "head")
+                f"{batch_plan(info)}", "head")
     _stage_end()
     _MARK["judge"] = True
     return True
@@ -230,7 +228,7 @@ MARKS = {"붙음": "✓", "새로 생김": "+", "그래프에 없음": "✗", "�
 #: 경로 → 짧은 이름. 화면이 경로를 다시 해석하지 않는다(대장의 값 그대로).
 PATH_SHORT = {"skeleton": "스코프", "dictionary": "사전", "path_compat": "경로", "place_guess": "자리 추정", "scope+judge": "스코프",
               "embedding+judge": "임베딩", "overlap+judge": "겹침", "self_coord": "자기 좌표",
-              "memo": "기억", "replay": "재생", "none": "—"}
+              "batch+judge": "묶음", "replay": "재생", "none": "—"}
 
 #: 줄을 찍는 결과 — 새로 생김(노랑) · 그래프에 없음(빨강) · 붙음은 줄 대신 그룹 끝 좌표 줄의 수(B176 · `-v`면 전부)
 LOUD = ("새로 생김", "그래프에 없음")
@@ -407,11 +405,9 @@ VALUE_HEADS = ("", "시트", "청크", "구조", "표기", "카테고리/열", "
 
 def value_table(places=None, prose=True, wide=True, live=False):
     """판정 값 표(B98 ⑥) — 기호 · 시트 · 청크 · 구조 · 표기 · 카테고리/열 · 판정 · 경로 · 확신 · 소속(출처) · 붙은 자리 · 노드/큐.
-
     구조 · 소속(출처) · 붙은 자리(B119 ⑤)는 산문 몫(표 문서는 빈 칸) — 어느 단계에서 틀렸는지(구조 → 소속 → 붙음) 한 줄에서."""
-    # 고정 칸은 좁게(경로 · 큐는 `…`로 잘려도 대장·로그에 전부 있다) — 표기 칸이 남게 (B99 ⑦⑨) · 위치 두 칸은 이 문서 폭
+    # 고정 칸은 좁게(잘려도 대장·로그에 전부 — B99 ⑦⑨) · 산문 진행 표는 경로 칸이 걸린 시간을 함께 진다(B150 ①)
     ws, wc = place_widths(places)
-    # 산문 진행 표(live)는 붙은 자리 칸이 `└` 줄로 가고 경로 칸이 걸린 시간을 함께 진다(B150 ① — 표 문서 화면은 그대로)
     widths = (1, ws, wc, 9, 40, 10, 9, 26 if live and prose else 13, 4, 18, 22, 16)
     cols = [(h, wd, h == "확신") for h, wd in zip(VALUE_HEADS, widths)]
     cut = _drop(prose, wide, live)
@@ -445,7 +441,6 @@ def value_cells(row, places=None, roles=None, prose=True, wide=True, secs=None, 
     how = (f"LLM · 후보 {n}" if calls
            else f"후보 {n} ({PATH_SHORT.get(row.get('path'), row.get('path'))})")
     conf = f"{row.get('confidence', 0):.2f}" if calls else ""
-    # 표기 → **붙은 노드**(B102 ⑦ — 조회 키가 아니라 실제 노드 · 없으면 조회 이름)
     name = (f"{row.get('surface')} → {row['target']}"
             if row.get("target") and row.get("surface") and row["target"] != row["surface"]
             else (row.get("target") or row.get("canonical") or row.get("surface") or "—"))
@@ -500,10 +495,20 @@ def provisional_cells(env, step=False):
     return provisional.preview_text(rv["plan"]), body
 
 
+#: 끝 줄의 묶음 셈(B257 ③ — matcher.STATS의 열쇠 그대로)
+BATCH_KEYS = ("묶음", "언급", "같다", "새것", "애매", "무리병합")
+
+
+def batch_plan(info):
+    """판정 예고의 묶음 셈(B257 ③) — 판정에 오를 언급 · 묶음 · 묶음 사이 확인 예정(LLM 상한 = 묶음 + 묶음 사이)."""
+    return (f"언급 {info.get('언급', 0):,} · 묶음 {info.get('묶음', 0):,} · 묶음 사이 확인 예정 {info.get('묶음사이', 0):,}"
+            f"(LLM ≤ {info.get('예상_호출', 0):,}회)")
+
+
 def plan_body(info):
     """판정 예고 줄의 본문 — 값 · 표기 · 사전 히트 · 목록 밖 좌표 → LLM 상한 · 닫힌 분류 판단 상한(B181 ① — 있을 때만)."""
     return (f"entity 값 {info['값_수']:,}건(표기 {info['표기_종수']:,}종 · 사전 히트 {info['사전_히트']:,}건) · 목록 밖 좌표 "
-            f"{info['목록밖_좌표']:,}표기 → LLM ≤ {info['예상_호출']:,}회(고유 표기 기준 — 관문으로 끝이 더 줄인다)"
+            f"{info['목록밖_좌표']:,}표기 → {batch_plan(info)}"
             + (f" · 닫힌 분류 판단 ≤ {info['닫힌_분류']:,}회" if info.get("닫힌_분류") else ""))
 
 
@@ -570,19 +575,15 @@ def build_screen(step=False, stage=None, prose=False):
         head = " · ".join(f"{k} {n}종({rows}행)" for k, (n, rows) in sorted(q.items()))
         j = info.get("판정") or {}
         if j.get("조립"):
-            # **어떻게 좁혔나를 화면이 말한다**(B73 ①) — 후보가 전량이던 시절의
-            # 비용은 화면 어디에도 없었다.
+            # **어떻게 좁혔나를 화면이 말한다**(B73 ① · B75 ① 임베딩/겹침을 갈라) · `관문으로 끝`은 판정 없이 끝난 수
+            # (B75 ② · B142 ①) · `경로`는 경로 호환 같은 이름으로 붙은 수(B142 ② — LLM 0) · 묶음 셈(B257 ③)
             from core.matcher import candidate_top_n
-            # **좁힘을 갈라 적는다**(B75 ①) — 임베딩으로 골랐는지 겹침으로 골랐는지가
-            # 같은 문서를 두 설정으로 넣어 견줄 때의 유일한 표지다.
-            # `관문으로 끝`은 **판정 없이** 끝난 수다(B75 ② · B142 ① — 같은 공정 줄기 · 경로 호환 후보 0개) ·
-            # `경로`는 경로 호환 같은 이름으로 붙은 수(B142 ② — LLM 0).
             print(f"   판정 — 호출 {j.get('판정', 0):,} · 사전 {j.get('사전', 0):,} · 경로 {j.get('경로', 0):,} · "
                   f"관문으로 끝 {j.get('관문끝', 0):,} · "
                   f"좁힘 — 임베딩 {j.get('임베딩', 0):,} · 겹침 {j.get('겹침', 0):,} · "
                   f"후보 평균 {j['후보합'] / max(1, j['조립']):.1f}"
                   f"(상한 {candidate_top_n()})"
-                  + (f" · 2차 {j['2차']:,} → 바뀜 {j.get('2차바뀜', 0):,}" if j.get("2차") else ""))
+                  + "".join(f" · {k.replace('무리병합', '무리 병합')} {j.get(k, 0):,}" for k in BATCH_KEYS if j.get("묶음")))
         rp = info.get("재생") or {}
         if any(rp.values()):
             # **판정 재생**(B106 ②) — 지난 대장으로 붙인 값과 다시 판정한 값(사유별)
@@ -735,10 +736,7 @@ def judge_progress(total, stage=None, every=0, stride=None):
         return (stage or {}).get("총") or total
 
     def line(n, u):
-        # **누적에 대장 집계를 더한다**(B81 ④) — 사람이 알고 싶은 것은 토큰만이
-        # 아니라 「몇이 붙고 몇이 새로 생겼나」다. 수는 대장에서 센 것 그대로다.
-        # 값 = **처리한 값**(대장 행 — 사전 히트 포함) / 판정 예고의 값 수 · 호출 = 판정 호출 수(B102 ⑦)
-        # 진행 사건 꼴(B223 ① — 렌더러 한 자리 · 누계 토큰 · 걸린 시간)
+        # 누적에 대장 집계(B81 ④) · 값 = 처리한 값(대장 행) / 예고의 값 수 · 호출 = 판정 호출(B102 ⑦) · 사건 꼴(B223 ①)
         return _screen.event_line({"단계": JUDGE, "때": "진행", "i": max(TALLY["값"], 1), "n": total_now(), "호출": n,
                                    "덧": [f"사전 {TALLY['사전']:,}", f"NEW {TALLY['NEW']:,}", f"불확실 {TALLY['불확실']:,}",
                                           f"큐 {TALLY['큐']:,}"]}, (stage or {}).get("t0"))
@@ -746,12 +744,14 @@ def judge_progress(total, stage=None, every=0, stride=None):
     step_n = max(1, int(stride or gateway.config().get("progress_every") or 25))
 
     def progress(stats):
-        n = stats.get("판정", 0)
-        if stage is not None:
-            stage["호출"] = n                         # 값은 대장 행이 센다(`row_printer`) — 여기는 판정 호출(B142 ⑥)
-            if n == 1 or not stage.get("t0"):
-                import time
-                stage.setdefault("t0", time.monotonic())
+        n, b = stats.get("판정", 0), stats.get("묶음", 0) + stats.get("묶음사이", 0)
+        if stage is not None:                        # 값은 대장 행이 센다(`row_printer`) — 여기는 판정 호출(B142 ⑥)
+            stage["호출"] = n
+            stage.setdefault("t0", __import__("time").monotonic())
+        if b and not TALLY["값"]:                    # 구축 전 묶음 판정(B257 ③ — 묶음마다 한 줄)
+            _screen.inline(_screen.event_line({"단계": "묶음 판정", "때": "진행", "i": n, "n": b,
+                                               "덧": [f"언급 {stats.get('언급', 0):,}"]}, (stage or {}).get("t0")), "prog")
+            return
         u = gateway.usage_total()
         if n == 1 or n % step_n == 0 or n == total_now():
             _screen.inline(line(n, u), "prog")      # 값 표가 이어지는 중이면 구분 행

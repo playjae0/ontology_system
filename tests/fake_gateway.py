@@ -71,6 +71,8 @@ class Live:
             return self.by[point](body)
         if point == "judge":
             return {"type": "new", "matched_id": None, "confidence": 0.9}
+        if point == "judge_batch":               # 묶음 판정(B257) — 시험의 `judge`가 있으면 언급마다 그것으로 · 없으면 새것
+            return {"mentions": [self.one(body, m) for m in body["mentions"]]}
         if point == "link":
             cands = [c for c in body["candidates"] if self.pick is None or self.pick in c["canonical"]]
             picks = [{"id": c["id"], "why": f"질문의 표현이 이 노드({c['canonical']})와 같은 뜻"} for c in cands[:1]]
@@ -79,6 +81,18 @@ class Live:
             return {"answer": "가짜 답 첫 줄 [사실 0]\n둘째 줄 [청크 0]\n셋째 줄",
                     "used_facts": [0] if body.get("그래프_사실") else [], "used_chunks": [0]}
         return {}
+
+    def one(self, body, m):
+        """묶음의 언급 하나 → 낱개 판정 본문(후보 id = 번호)으로 시험의 `judge`에 묻고 묶음 답 꼴로."""
+        if "judge" not in self.by:
+            return {"no": m["no"], "판단": "새것", "후보": None, "무리": None, "확신": 0.9, "까닭": "가짜"}
+        cands = [dict(c, id=f"#{c['no']}") for c in body["candidates"]]
+        one = {"mention": m["surface"], "category": body["category"], "definition": body.get("definition"),
+               "candidates": cands, "path": m.get("path"), "context": m.get("text"), "batch": True}
+        r = self.by["judge"](one)
+        no = int(str(r.get("matched_id"))[1:]) if str(r.get("matched_id") or "").startswith("#") else None
+        return {"no": m["no"], "판단": {"match": "같다", "new": "새것"}.get(r.get("type"), "애매"), "후보": no,
+                "무리": None, "확신": float(r.get("confidence") or 0.0), "까닭": "가짜"}
 
     def __enter__(self):
         self.keep = (gateway.use_mock, gateway.require, gateway.config, gateway._post, gateway.chat)
