@@ -85,6 +85,18 @@ def _waiting(pid):
     return f[0] in WAIT_CALLS and (f[0] != "0" or f[1] == "0x0") and not _kids(pid)
 
 
+def _until_read(pid):
+    """자식이 표준 입력을 읽는 자리에 설 때까지 — 끝난(좀비) 자식이면 바로 돌아온다 · 하위 실행이 살아 있어 못 재면 60초 뒤 넣는다."""
+    t0 = time.time()
+    while not _waiting(pid) and time.time() - t0 < 60:
+        try:
+            if Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] == "Z":
+                return
+        except OSError:
+            return
+        time.sleep(0.02)
+
+
 def _kids(pid):
     """살아 있는 자식 프로세스가 있는가 — 하위 실행을 기다리는 poll · select를 묻는 줄로 읽지 않는다."""
     for st in Path("/proc").glob("[0-9]*/stat"):
@@ -153,6 +165,7 @@ def drive(argv, answers, *, cwd=ROOT, env=None, prompt=None, wait=25):
         out, quiet = out + d, 0.0
         if prompt is not None:
             while sent < out.count(prompt) and sent < len(answers):
+                _until_read(pid)                 # 묻는 줄은 읽기보다 먼저 찍힌다 — 답(Ctrl-C 포함)은 읽는 자리에 선 뒤에 (B254 ⑥)
                 os.write(fd, answers[sent])
                 sent += 1
     _p, st = os.waitpid(pid, 0)

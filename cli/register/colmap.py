@@ -22,9 +22,6 @@ MARK, _CELL = "# ── 컬럼 대응표가 채운다 (B250)", re.compile(r"^[A-
 _hr = lambda s, e: s if s == e else [s, e]              # noqa: E731 — 헤더 행 값 꼴(정수 · [시작, 끝])
 _cat = lambda r, sc: ((sc.get("fields") or {}).get(r["category"]) or {}).get("category") or r["category"]  # noqa: E731 — 속성 · 내용은 붙는 필드의 카테고리
 ROLE = {"anchor": "좌표", "entity": "대상", "attribute": "속성", "content": "내용", "meta": "정보"}
-#: 예외 길(가장 가까운 양식의 읽기 코드로 이 표를 못 읽을 때)의 생성 지시에 싣는 문단 — 고정
-EXCEPT = ("스키마는 고정이다 — 고칠 수 있는 것은 열 대응 · 안 읽음 · 헤더 행뿐이다. 열 대응은 사람이 확정한 컬럼 대응표 그대로 "
-          "(review/<변형>/column_map.json) — 이 표를 읽는 코드만 새로 쓴다.")
 _O = lambda **p: {"type": "object", "additionalProperties": False, "required": list(p), "properties": p}  # noqa: E731 — 엄격 규칙(칸 전부 required)
 _S, _N, _A, _NS = {"type": "string"}, {"type": "number"}, (lambda x: {"type": "array", "items": x}), {"type": ["string", "null"]}
 SAME, JUDGE = "같은 뜻일 수 있음", ("같은 뜻일 수 있음", "읽지 않아도 됨", "새 정보")      # 짝 없는 이번 컬럼의 평가(B253 ②)
@@ -310,7 +307,7 @@ def assemble(m, vr, raw):
                + "\n".join(f"ADAPTER[\"expects\"][{k!r}] = {v!r}" for k, v in body.items()) + "\n")
     V._keep(m["work"], "unmappable", [{"field": e["헤더"], "kind": "excluded", "reason": "컬럼 대응표 — 안 읽음"} for e in m["extra"]])
     save(m)
-    return V.settle(m["work"], ad, None)
+    return V.settle(m["work"], ad)
 
 
 def run(vr, samples, layer, pkg):
@@ -336,26 +333,8 @@ def run(vr, samples, layer, pkg):
                for s in d.split(" ‖ ")]
         for g, r in ((g, r) for g in filter(None, g4l) for r in m["rows"] if r["field"] == g[1]):
             r["주의"] = f"← 이번 컬럼 '{r['이번 헤더']}'은 한 대상에 값이 여럿(대상 {g[3]}개 중 {g[2]}) — 대응이 맞나?"
-        if not any(g4l):
-            return _exception(m, st, samples, pkg, fails)
+        if not any(g4l):                                 # 표 구조 자체를 못 읽음 — 변형이 아니라 새 doc_type이다 (B254 ②)
+            code, label, detail = fails[0] if fails else ("", "판정 줄 없음", "")
+            return print(f"   가장 가까운 양식의 읽기 코드로 이 표를 읽지 못했다 — {code} {label}" + (f": {detail[:120]}" if detail else "")
+                         + f" · 이 양식은 새 doc_type으로: python -m cli.register generate <새이름> {layer} <표본>") or 1
         save(m)
-
-
-def _exception(m, st, samples, pkg, fails):
-    """다른 FAIL — 가장 가까운 양식의 읽기 코드로 이 표를 못 읽었다 · 한 번 묻고 예외 길(지금의 LLM 어댑터 생성 · 지시에 고정 문단)."""
-    code, label, detail = fails[0] if fails else ("", "판정 줄 없음", "")
-    print(f"   가장 가까운 양식의 읽기 코드로 이 표를 읽지 못했다 — {code} {label}" + (f": {detail[:120]}" if detail else ""))
-    go = _screen.interactive() and _screen.answer("   예외 길 — LLM이 이 표를 읽는 코드를 새로 쓴다(스키마 고정 · LLM 호출) [y/N] > ", "yes", eof=False,
-                                                 need=_screen.need("register.variant", "예외 길", doc_type=m["work"]))
-    if not go:
-        return print("   ▶ 다음 줄 — 같은 명령을 대화형으로 다시 치고 예외 길을 고른다 · 또는 새 doc_type(--as)") or 1
-    st["revision"] = 1
-    inst = EXCEPT + "\n\n[관문 판정 원문]\n" + "\n".join(f"[FAIL] {c} {l}" + (f" — {d}" if d else "") for c, l, d in fails)
-    st["instructions"] = [{"n": 1, "instruction": inst, "at": store._now(), "by": "자동(예외 길)"}]
-    print(f"   → 예외 길 지시 — 보낸 문면 그대로:\n" + "\n".join(f"     {ln}" for ln in inst.splitlines()))
-    ad, sc = draft_mod.draft(m["work"], 1, instruction=inst, history=st["instructions"])
-    if ad is None:
-        return print(f"   예외 길 초안을 얻지 못했다 — fixture '{m['work']}_rev1' 없음") or 1
-    st["adapter"], st["schema"] = str(draft_mod._rel(ad)), str(draft_mod._rel(sc))
-    _save_state(m["work"], st)
-    return gate._finish_generate(m["work"], st, samples, pkg)

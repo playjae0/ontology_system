@@ -42,6 +42,23 @@ def _pick(rest, cands):
     return rest or (cands[0]["name"] if cands else None)
 
 
+def read_name(text, ask=None, indent="     ", what=""):
+    """**사람이 친 이름 → 골격 노드 canonical**(B254 ④ — 합칠 이름 · 부모 이름 · 문서 좌표 이름) — 골격 목록(잠정 포함)에 정확히 하나면 그것
+    (LLM 0) · 아니면 LLM이 목록에서 고른 것을 되보인다(Enter = 적용 · 다른 말 = 다시 읽기 · 답 없음 = 적용 안 함) · 못 고르면 None(건너뜀)."""
+    from core.state import gate_judge as GJ, gate_say as GS
+    ask = ask or (lambda q: _screen.answer(q, "text", eof=None, need=_screen.need("ingest.provisional", "잠정 · 짝")))
+    lst = GJ.listing(None)
+    while text:
+        hit, why = GS.pick(text, lst, what)
+        if hit is None or why is None:
+            return hit if hit else print(f"{indent}'{text}'을 골격 목록에서 고르지 못했다 — {why} · 건너뜀")
+        a = ask(f"{indent}이렇게 읽었다 — '{text}' → {hit} ({why}) · Enter = 적용 · 다시 말하기 > ")
+        if a is None or not a.strip():
+            return None if a is None else hit
+        text = a.strip()
+    return None
+
+
 def share(target, surface, indent="  ", note=True):
     """**같은 짧은 이름 노드 모두에?**(B246 ② — 골격 칸 처분 `m` · `ops learn-promote`) — 더 넣을 노드 목록 · 같은 짧은 이름 노드가 없거나
     상위가 붙은 표기(골격 팩 §6 ②)면 묻지 않고 `[]` · 아니오 · 비대화형이면 `None`(그 노드에만 — `note`면 한 줄 · 비대화형은 다음 줄도)."""
@@ -65,7 +82,7 @@ def decide(row, actor, ask=None, indent="     ", answer=None, under=None, at=Non
     from core.state import coord_acks
     from core.state import provisional_hand as PH
     from core.state.gate_say import allowed
-    ask = ask or (lambda q: _screen.answer(q, "text", eof="", need=_screen.need("ingest.provisional", "잠정 · 짝")))
+    told, ask = ask, ask or (lambda q: _screen.answer(q, "text", eof="", need=_screen.need("ingest.provisional", "잠정 · 짝")))
     kind = row.get("kind")
     name = f"'{row.get('canonical') or row['surface']}'"
     k, rest = _key(answer if answer is not None else ask(f"{indent}{name} {PROMPT}"))
@@ -93,7 +110,7 @@ def decide(row, actor, ask=None, indent="     ", answer=None, under=None, at=Non
             return "새로", False
         if k == "p":
             parent = row.get("parent") or row.get("up_name") or \
-                (ask(f"{indent}  부모 미정 — 부모(골격 노드 이름 · Enter = 건너뜀): ") or "").strip()
+                read_name((ask(f"{indent}  부모 미정 — 부모(골격 노드 이름 · Enter = 건너뜀): ") or "").strip(), told, indent, row.get("canonical") or row["surface"])
             if not parent:
                 return "건너뜀", False
             r = PH.promote(actor, nid=row.get("nid"), surface=None if row.get("nid") else row["surface"], parent=parent)
@@ -101,9 +118,8 @@ def decide(row, actor, ask=None, indent="     ", answer=None, under=None, at=Non
                   f"{paths.show(r['file'])}")
             return "승격", False
         if k == "m":
-            target = _pick(rest, row.get("candidates") or []) if kind == "gate" else \
-                (rest or next(iter(row.get("near") or []), None))
-            target = target or (ask(f"{indent}  합칠 골격 노드 이름(Enter = 건너뜀): ") or "").strip()
+            target = _pick(rest, row.get("candidates") or []) if kind == "gate" else (rest or next(iter(row.get("near") or []), None))
+            target = read_name(target or (ask(f"{indent}  합칠 골격 노드 이름(Enter = 건너뜀): ") or "").strip(), told, indent, row.get("canonical") or row["surface"])
             if not target:
                 return "건너뜀", False
             also = share(target, row.get("surface") or row.get("canonical"), indent)
@@ -135,7 +151,7 @@ def _pair(row, k, rest, actor, indent, coord_acks, under=None, at=None):
         print(f"{indent}새로 만들기 — {target} 잠정 골격 노드(그 공정 짝의 행은 그 노드에 · 그 문서의 나머지 행부터)")
         return "새로", False
     if k == "m":                                      # 쌍 줄의 「같다」 = 정정(B202 ③ — 같은 뜻)
-        target = _pick(rest, row.get("candidates") or [])
+        target = read_name(_pick(rest, row.get("candidates") or []) or "", None, indent, row["surface"])
         if not target:
             print(f"{indent}[거부] 정정할 노드가 없다 — m <줄> <후보 번호|이름>")
             return "건너뜀", False

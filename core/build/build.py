@@ -9,7 +9,7 @@
      process_group은 해소 후 **골격 조상 대조만** 하고, 어긋나면 `coord_mismatch` 큐(C3)
   ④ `electrode_type`은 블록에 넣지 않고 **구조 필드**로 유지 — 극성은 이름 · 판정에 들지 않고 값 · 엣지 · 노드의
      한정어로 시스템이 옮겨 적는다(B198 · `core/build/polarity` — role 핸들러 · LLM이 쓰지 않는다)
-  ⑤ 큐 kind 목록 확장 (§6-5, 계 20종)
+  ⑤ 큐 kind 목록 확장 (§6-5, 계 19종)
 
 **코드에 층 어휘 0**(B1) — 카테고리 이름·관계 이름·극성 값이 이 파일에 없다.
 전부 `layers/*/config.json`과 `schemas/*.json`이 값으로 준다.

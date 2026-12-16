@@ -22,7 +22,6 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from core.state import alias_book, oplog, store
-from core import matcher
 from core.state.bootstrap import load_config
 from core.build.build import Builder
 from core.dictionary import Dictionary
@@ -371,36 +370,6 @@ def merge_candidates(g, a, b):
     return out
 
 
-def merge_targets(layer, nid, limit=5):
-    """**병합 상대 후보를 제안한다** — 판정은 `matcher.match`가 한다(문서 7 §7.1).
-
-    문서 4가 attach_to 해소·orphan 재시도·**병합 후보** 세 곳에서 판정 파이프라인
-    재사용을 요구한다. 재사용 대상이 없으면 지점마다 별도 판정 코드가 생겨,
-    카테고리 불일치 안전망·극성 후보 제외·생존 판정(is_live)이 한 곳에만 적용된다.
-
-    **제안뿐이고 자동 병합은 없다**(I2는 사람 확인 연산이다 — 문서 4 §4.7).
-    돌려주는 것은 `[{id, canonical, confidence}]`이고 `merge()`의 `into` 인자에
-    사람이 골라 넣는다. 그래서 `uncertain`도 함께 낸다 — 확신되지 않은 후보를
-    감추면 사람이 볼 것이 줄어들고, 판정을 감춘 자리에서 오병합이 난다.
-    """
-    _w, g, layer = _open(layer, nid)                         # home 그래프 — 같은 카테고리는 같은 home
-    node = g.get(nid)
-    if node is None or not is_live(node):
-        return []
-    cands = [c for c in matcher.candidates(
-        node["canonical"], node["category"], node.get("layer") or layer,
-        g, Dictionary.open())
-        if c["id"] != nid]
-    out = []
-    for c in cands:
-        v = matcher.match(node["canonical"], [dict(c, exact=False)], node["category"])
-        if v["type"] in (matcher.MATCH, matcher.UNCERTAIN) and v["confidence"] > 0:
-            out.append({"id": c["id"], "canonical": c["canonical"],
-                        "confidence": v["confidence"], "verdict": v["type"]})
-    out.sort(key=lambda x: -x["confidence"])
-    return out[:limit]
-
-
 def _survivor(a, b, override=None):
     """생존자 3단 규칙 (R3-⑴).
 
@@ -542,21 +511,6 @@ def merge(layer, nid, into, actor, canonical=None, override=None,
 
 
 # ---------------------------------------------------------------- I3 분리
-def edge_keys(layer, nid):
-    """배분표에 쓰는 **엣지 번호** — `[(번호, 관계, 상대 canonical, 층)]` (B100 ④).
-
-    home 그래프 엣지는 그 그래프의 번호(지금과 같다) · 다른 층에 사는 엣지는 `"<층>:<번호>"`.
-    """
-    w, _g, home = _open(layer, nid)
-    out = []
-    for lay, og in w.graphs.items():
-        for i, e in enumerate(og.edges):
-            if nid in (e["src"], e["dst"]):
-                other = w.get(e["dst"] if e["src"] == nid else e["src"]) or {}
-                out.append((i if lay == home else f"{lay}:{i}", e["rel"], other.get("canonical"), lay))
-    return out
-
-
 def split(layer, nid, plan, actor, reason="", dry_run=False):
     """I3 — **자동 불가**(L5). 배분표 없이는 거부한다.
 

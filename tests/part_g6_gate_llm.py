@@ -472,6 +472,24 @@ show("B243 ⓓ 칸 너비 — 넓은 터미널은 표기 33자 전문(전문 줄
      " Electrode Sheet Auto Loading Unit " in _w243 and "전문:" not in _w243 and "표기 전문: Electrode Sheet Auto Loading Unit" in _s243
      and "Electrode Sheet A… 행" in _p243 and "전문:" not in _p243, f"{_w243[:300]} ‖ {_s243[:400]}")
 
+# B254 ④ 사람이 친 이름은 LLM이 읽는다(문서 좌표 답 · 처분 m · p 뒤 부모 — 한 함수 `provisional_ask.read_name`)
+from cli import doc_coord as DC254, provisional_ask as PA254   # noqa: E402
+_n254, _q254, _x254 = GS.CALLS["말 해석"], [], []
+_ask254 = lambda q: _q254.append(q) or ""                       # noqa: E731 — 되보임에 Enter
+_dc254 = [DC254._resolve(x, DC254._nodes(), ask=_ask254) for x in ("노칭::노칭 타발", "노칭 쪽 타발기")]
+_c254 = GS.CALLS["말 해석"] - _n254
+with contextlib.redirect_stdout(io.StringIO()) as _b254:
+    try:
+        DC254._resolve("노칭 쪽 엉뚱한 기계", DC254._nodes(), ask=_ask254)
+    except SystemExit as e:
+        _x254.append(str(e))
+    _m254 = PA254.decide({"kind": "gate", "surface": "B254 타발 장치", "up_name": "노칭", "candidates": []}, "B254시험", ask=_ask254,
+                         answer="m 노칭 쪽 타발기")
+show("B254 ⓓ 친 이름 — 정확 → LLM 0 · 「노칭 쪽 타발기」 → LLM이 목록에서 고름 → 되보임 → Enter 적용(문서 좌표 · 처분 m 같은 함수) · 목록 밖 대상 → 버림",
+     _dc254 == ["노칭::노칭 타발"] * 2 and _c254 == 1 and "이렇게 읽었다 — '노칭 쪽 타발기' → 노칭::노칭 타발" in _q254[0]
+     and _x254 and "고르지 못했다" in _b254.getvalue() and _m254[0] == "합침" and "→ 노칭::노칭 타발" in _b254.getvalue(),
+     f"{_dc254} · LLM {_c254} · {_x254} · {_m254} · {_b254.getvalue()[-300:]}")
+
 init.init(fresh_=True, all_=True)
 for d in set(_made):
     (HINTS / f"{d}.json").unlink(missing_ok=True)

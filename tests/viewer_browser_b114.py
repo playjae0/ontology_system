@@ -55,6 +55,17 @@ from cli.viewer import server as VS                       # noqa: E402
 from core.llm import embeddings as E, gateway             # noqa: E402
 from core.query import anchor as A, hybrid as H, status as QS, vectors as V   # noqa: E402
 
+
+def _fp(kind):                       # 저장의 지문 — 글 해시 → 벡터 해시(시험 쪽 잣대 · B254 — 제품 함수 지움)
+    import hashlib as _hl
+    con = V._open(write=False)
+    try:
+        return {ver: _hl.sha256(b).hexdigest()[:16] for ver, b in con.execute("SELECT ver, v FROM v WHERE kind = ?", [kind])} if con else {}
+    finally:
+        con and con.close()
+
+
+
 allok = True                                              # 별 import 뒤에 둔다(B103 — 덮어쓰기 사고)
 PORT = 8884
 CHROME = "/opt/pw-browsers/chromium-1194/chrome-linux/chrome"
@@ -336,12 +347,12 @@ saved = V.count("nodes")             # 저장은 sqlite 하나(B136 ③)
 V.begin()
 H.warm()
 again = dict(V.STATS["nodes"])
-resumed = V.fingerprint("nodes")
+resumed = _fp("nodes")
 shutil.rmtree(_P.vectors(), ignore_errors=True)
 V.SAVE_EVERY = 256
 V.begin()
 H.warm()
-clean = V.fingerprint("nodes")
+clean = _fp("nodes")
 total = again["made"] + again["reused"]
 show("ⓒ 끊었다 다시 치면 이어 간다 — 저장된 몫은 재사용 · 만든 수가 0부터가 아니다 · 이어 만든 파일 = 처음부터 만든 파일",
      saved == 48 and again["reused"] == saved and again["made"] == total - saved and resumed == clean,

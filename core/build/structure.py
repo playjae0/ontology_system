@@ -209,14 +209,6 @@ def weak(report, pieces=(), coord_in=True):
     return out
 
 
-def _depths(heads):
-    depth = {}
-    for h in heads:
-        p = h.get("parent")
-        depth[h["row"]] = depth.get(p, 0) + 1 if p not in (None, FRAME_ROW) else 1
-    return depth
-
-
 def counts(report):
     """구조 끝 줄의 수 — 시트 · 제목 · 역할별 · 호출 · 재사용 · 판정 없음(고정 규칙 그대로) · 사람 고침."""
     fr = (report or {}).get("프레임") or {}

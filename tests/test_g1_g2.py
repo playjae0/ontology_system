@@ -32,7 +32,8 @@ from g1_common import (_P, _re, _shutil2, done, reset, show,     # noqa: F401
                        ROOT, init, store, bootstrap, load_config, open_graph)
 
 from core.build import gate                                     # noqa: E402
-from core.state.ids import is_ulid                              # noqa: E402
+from core.state.ids import _B32                                 # noqa: E402
+is_ulid = lambda s: isinstance(s, str) and len(s) == 26 and set(s) <= set(_B32)   # noqa: E731 — 시험 쪽 잣대(B254 — 제품 함수 지움)
 from core.build.ingest import ingest                            # noqa: E402
 
 

@@ -79,6 +79,18 @@ def _ask(text, row, cats, up_list):
     return gateway.ask(TAG, PROMPT, payload(text, row, cats, up_list), SCHEMA, mock=lambda: _mock(text))
 
 
+def pick(text, lst, what=""):
+    """**사람이 친 이름 → 목록의 canonical 하나**(B254 ④ — 합칠 이름 · 부모 이름 · 문서 좌표 이름) — 정확히 하나면 `(그것, None)`(LLM 0) ·
+    아니면 같은 지시문이 목록에서 고른다(「같은 것으로」 · 대상 · 까닭) · 코드는 대상이 목록 안 하나인지만 잰다 → `(canonical | None, 까닭)`."""
+    from core.state import gate_judge as GJ
+    hit = GJ.find(text, lst)
+    if len(hit) == 1:
+        return hit[0], None
+    a = _ask(text, {"kind": "gate", "surface": what or text, "skeleton": lst}, [], []) or {}
+    hit = GJ.find(a.get("target"), lst) if a.get("kind") == LINK and KEYS.get(a.get("disposition") or "") == "m" else []
+    return (hit[0] if len(hit) == 1 else None), str(a.get("why") or "목록에서 고르지 못했다")[:200]
+
+
 def read(text, row):
     """**사람 말 한 줄 → 해석**(검사까지 · 쓰기 0) — `({kind, key?, target?, reason?, field?, value?, confidence, why}, None)` 또는
     `(None, 까닭)`."""

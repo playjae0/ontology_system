@@ -8,7 +8,7 @@
 파서는 큐 파일을 직접 쓰지 않는다: 파서는 별도 프로그램이고 결합은 JSON뿐이다(D-9).
 
 돌려주는 것: `ParseResult(ok, envelope, failures, report)`.
-`failures`는 `[{kind, reason, detail}]`이고 kind는 **닫힌 20종 안**이다 —
+`failures`는 `[{kind, reason, detail}]`이고 kind는 **닫힌 19종 안**이다 —
 `parse_failure` · `adapter_mismatch` · `hierarchy_unresolved` 셋만 쓴다(신설 0).
 """
 from __future__ import annotations

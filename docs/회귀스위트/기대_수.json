@@ -6,20 +6,20 @@
    "secs": 5
   },
   "test_places": {
-   "n": 32,
-   "secs": 9
+   "n": 31,
+   "secs": 10
   },
   "test_g3": {
    "n": 77,
    "secs": 1
   },
   "test_query": {
-   "n": 105,
-   "secs": 13
+   "n": 104,
+   "secs": 12
   },
   "test_ops": {
    "n": 62,
-   "secs": 6
+   "secs": 4
   },
   "test_intake": {
    "n": 100,
@@ -30,24 +30,24 @@
    "secs": 35
   },
   "test_coord": {
-   "n": 116,
-   "secs": 19
+   "n": 117,
+   "secs": 18
   },
   "test_catalog": {
    "n": 104,
-   "secs": 30
+   "secs": 29
   },
   "test_safety": {
    "n": 36,
-   "secs": 60
+   "secs": 58
   },
   "test_judge": {
    "n": 114,
-   "secs": 26
+   "secs": 27
   },
   "test_build": {
    "n": 84,
-   "secs": 25
+   "secs": 24
   },
   "test_rebuild": {
    "n": 52,
@@ -55,11 +55,11 @@
   },
   "test_g6_rehearsal": {
    "n": 18,
-   "secs": 9
+   "secs": 8
   },
   "test_structure": {
    "n": 122,
-   "secs": 45
+   "secs": 42
   },
   "test_g6_capture": {
    "n": 12,
@@ -67,7 +67,7 @@
   },
   "test_g6_close": {
    "n": 41,
-   "secs": 55
+   "secs": 52
   },
   "test_contract": {
    "n": 70,
@@ -87,19 +87,19 @@
   },
   "test_p1_form": {
    "n": 35,
-   "secs": 3
+   "secs": 2
   },
   "test_p1_media": {
    "n": 23,
-   "secs": 6
+   "secs": 5
   },
   "test_p2": {
    "n": 69,
    "secs": 8
   },
   "test_p3_register": {
-   "n": 125,
-   "secs": 42
+   "n": 124,
+   "secs": 37
   },
   "test_p3_prompt": {
    "n": 60,
@@ -107,7 +107,7 @@
   },
   "test_p3_gate": {
    "n": 79,
-   "secs": 5
+   "secs": 4
   },
   "test_p3_view": {
    "n": 32,
@@ -131,7 +131,7 @@
   },
   "test_2a_gateway": {
    "n": 84,
-   "secs": 9
+   "secs": 10
   },
   "test_viewer": {
    "n": 62,
@@ -143,7 +143,7 @@
   },
   "test_site": {
    "n": 42,
-   "secs": 23
+   "secs": 24
   }
  },
  "log": [
@@ -1746,6 +1746,38 @@
    "from": 79,
    "to": 84,
    "why": ""
+  },
+  {
+   "at": "2026-12-16",
+   "head": "9406d96",
+   "suite": "test_places",
+   "from": 32,
+   "to": 31,
+   "why": "B254 ⑤ merge_targets 지움 — I2 병합 후보 어서션(부르는 곳 0 함수)"
+  },
+  {
+   "at": "2026-12-16",
+   "head": "9406d96",
+   "suite": "test_query",
+   "from": 105,
+   "to": 104,
+   "why": "B254 ⑤ docs_of 지움 — 그 함수만 재던 어서션"
+  },
+  {
+   "at": "2026-12-16",
+   "head": "9406d96",
+   "suite": "test_coord",
+   "from": 116,
+   "to": 117,
+   "why": ""
+  },
+  {
+   "at": "2026-12-16",
+   "head": "9406d96",
+   "suite": "test_p3_register",
+   "from": 125,
+   "to": 124,
+   "why": "B254 ② 변형 물려받기(코드 생성 지시문) 지움 — B213 ⓓ"
   }
  ]
 }

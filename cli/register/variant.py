@@ -5,8 +5,7 @@
     python -m cli.register confirm <dt>@<이름> --by <승인자>              → 등록부 <dt> 항목의 variants에 더한다
 
 **스키마는 고정 입력이다** — 등록된 그 doc_type의 매칭 스키마를 바이트 그대로 쓴다 · 어댑터는 컬럼 대응표(`cli/register/colmap.py` —
-B250)가 가장 가까운 변형의 읽기 코드에 채워 조립한다(LLM 코드 생성 0 · 예외 길만 생성 — 그 초안의 스키마가 병합 키에서 다르면
-**쓰지 않고 「판정 불가」로 멈춘다** — §6.5-1). 검수 · 승인은 변형마다(§6.5-2) · 고르는 것은 지문(§6.5-3 —
+B250)가 가장 가까운 변형의 읽기 코드에 채워 조립한다(LLM 코드 생성 0 — 그 코드로 못 읽는 표는 새 doc_type · B254). 검수 · 승인은 변형마다(§6.5-2) · 고르는 것은 지문(§6.5-3 —
 `cli/ingest_select.py`) · 이름 · 자리 규칙은 등록부(`core/state/registry.py` — `BASE_VARIANT` · `variant_adapter`).
 """
 from __future__ import annotations
@@ -20,6 +19,10 @@ from core.state import registry, store
 from cli.register import REVIEW, _load, write_file
 from parser import preflight as pf
 from parser.normalizer import _col
+
+
+#: 변형은 코드 생성이 없다 — 고치는 길은 대응표 하나 (B254 ②)
+REDO = "변형은 대응표로 고친다: 같은 `generate` 명령을 다시 친다(사람 말로 고침)"
 
 
 def work(doc_type, name):
@@ -87,12 +90,8 @@ def prepare(doc_type, layer, samples, name=None):
           + (" (이미 있다 — 확정하면 그 변형의 새 판)" if name in known else ""))
     print(f"    가장 가까운 변형 '{nm}'(헤더 누락+잉여 {cost if cost < 10 ** 6 else '—'})의 읽기 코드에 컬럼 대응표를 채운다 · "
           f"작업 자리 {paths.show(REVIEW / work(doc_type, name))}")
-    inh = {**inherit(doc_type), "decisions": _decisions(doc_type)}
-    if inh["blind"]:
-        print(f"    ※ 헤더 대응을 셀 수 없는 변형 {inh['blind']} — 물려받는 몫 0(expects.header_labels · columns가 없다)")
     return {"doc_type": doc_type, "name": name, "work": work(doc_type, name), "layer": entry.get("layer"),
-            "schema": str(draft_mod._rel(schema)), "nearest": {"name": nm, "adapter": str(draft_mod._rel(ad))},
-            "inherit": inh}
+            "schema": str(draft_mod._rel(schema)), "nearest": {"name": nm, "adapter": str(draft_mod._rel(ad))}}
 
 
 def pairs(adapter_path):
@@ -108,23 +107,6 @@ def pairs(adapter_path):
     at = {str(c): f for f, c in cols.items()}
     hs = [norm_label(h) for h in labels]
     return hs, {h: at[_col(i)] for i, h in enumerate(hs, 1) if h and _col(i) in at}
-
-
-def inherit(doc_type):
-    """**물려받는 대응**(B213 ②) — 등록된 변형 전부의 「헤더 → 필드」 합 · 같은 헤더가 변형마다 다른 필드면 고르지 않고 `conflicts`."""
-    seen, names, blind = {}, [], []
-    for name, v in registry.variants_of(doc_type):
-        names.append(name)
-        pr = pairs(registry.at(v["adapter"]))
-        if pr is None:
-            blind.append(name)
-            continue
-        for h in filter(None, pr[0]):                      # 읽지 않는 헤더는 「」(읽지 않음)로 · 다른 변형이 읽으면 그쪽
-            seen.setdefault(h, {}).setdefault(pr[1].get(h, ""), []).append(name)
-    seen = {h: ({f: ns for f, ns in fs.items() if f} or fs) for h, fs in seen.items()}
-    one = {h: next(iter(fs.items())) for h, fs in seen.items() if len(fs) == 1}
-    return {"from": names, "blind": blind, "headers": {h: f for h, (f, _n) in one.items()},
-            "at": {h: ns for h, (_f, ns) in one.items()}, "conflicts": {h: fs for h, fs in seen.items() if len(fs) > 1}}
 
 
 def _decided(work_name):
@@ -149,7 +131,7 @@ def _told(st, name=None):
 
 
 def lock(name, st, ok, out):
-    """**G4V**(B250) — 어댑터의 열이 사람이 확정한 컬럼 대응표 그대로인가(조립한 어댑터는 그대로 · 예외 길 · 검수 지시의 LLM 초안을 잰다) · `(ok, out)`."""
+    """**G4V**(B250) — 어댑터의 열이 사람이 확정한 컬럼 대응표 그대로인가(대응표로 조립한 어댑터를 표본 앞에서 다시 잰다) · `(ok, out)`."""
     from cli.register import colmap, draft as draft_mod
     m = colmap.load(name)
     if not (m and m.get("columns")):
@@ -350,48 +332,11 @@ def ask_header(name, st, samples):
     return True
 
 
-def identity(schema):
-    """**병합 키** — `{필드: (role, attr_name, category)}`(§6.5 — 이것이 같으면 같은 doc_type이다)."""
-    return {k: (f.get("role"), f.get("attr_name"), f.get("category"))
-            for k, f in ((schema or {}).get("fields") or {}).items()}
-
-
-def schema_diff(fixed, proposed):
-    """스키마 정합(§6.5-1 · 하네스 ④의 자리) — 병합 키가 다른 줄 `[글]` · 같으면 빈 목록."""
-    a, b = identity(fixed), identity(proposed)
-    out = [f"+ 필드 {k}" for k in sorted(set(b) - set(a))] + [f"- 필드 {k}" for k in sorted(set(a) - set(b))]
-    out += [f"~ 필드 {k} — (role, attr_name, category) {a[k]} → {b[k]}" for k in sorted(set(a) & set(b)) if a[k] != b[k]]
-    return out
-
-
-def settle(name, adapter, proposed_schema, history=None):
-    """초안을 받은 뒤 — 초안의 스키마가 병합 키에서 등록 스키마와 다르면 **판정 불가**로 멈춘다(쓰지 않는다) · 같으면 등록 스키마를
-    **바이트 그대로** 검수 자리에 두고 `(어댑터, 그 스키마)`를 돌려준다(스키마 문면이 달라도 등록 판이 정본이다 — 스키마는 고정 · B250)."""
-    v = of(name)
-    from cli.register import colmap, draft as draft_mod
-    fixed_p = draft_mod._at(v["schema"])
-    fixed = json.loads(fixed_p.read_text(encoding="utf-8"))
-    if proposed_schema is not None and Path(proposed_schema).exists():
-        try:
-            prop = json.loads(Path(proposed_schema).read_text(encoding="utf-8"))
-        except ValueError:
-            prop = {}
-        diff = schema_diff(fixed, prop)
-        if not colmap.load(name):                                              # 대응표의 안 읽음은 사람 확정 — 초안이 덮지 않는다 (B250)
-            _keep(name, "unmappable", prop.get("unmappable") or [])             # 이 양식이 안 읽는 열 — 이유 (B220 ①)
-        if diff:
-            raise SystemExit(                                                                               # [상태]
-                f"[생성] 판정 불가 — '{v['doc_type']}'의 스키마를 바꿔야 맞는 양식이다 · 초안을 쓰지 않았다"
-                f"(변형은 스키마를 그대로 쓴다 — 병합 키가 갈리면 doc_type의 변경이다 · 문서 6 §6.5-1)\n"
-                + "".join(f"  {d}\n" for d in diff[:8]) + (f"  … 외 {len(diff) - 8}줄\n" if len(diff) > 8 else "")
-                + f"  근거 — 등록 스키마 {paths.show(fixed_p)} ↔ 초안 {paths.show(proposed_schema)}\n"
-                f"  ▶ 다음 줄 — 사람이 정한다:\n"
-                f"     (다른 종류의 문서다 — 새 doc_type)  python -m cli.register generate {v['doc_type']} {v['layer']} "
-                f"<표본...> --as <새이름>\n"
-                f"     (이 종류의 스키마를 바꾼다 — 이미 넣은 문서와 병합 키가 갈린다)  "
-                f"python -m cli.register generate {v['doc_type']} {v['layer']} <표본...> --schema-only")
+def settle(name, adapter):
+    """조립한 어댑터 옆에 등록 스키마를 **바이트 그대로** 둔다 → `(어댑터, 그 스키마)`(스키마는 고정 · B250)."""
+    from cli.register import draft as draft_mod
     dst = REVIEW / name / "schema.json"
-    write_file(dst, fixed_p.read_bytes())
+    write_file(dst, draft_mod._at(of(name)["schema"]).read_bytes())
     return adapter, dst
 
 
@@ -417,7 +362,7 @@ def notes(name, st, samples):
     extra = [lab for i, lab in enumerate(labels, 1) if lab and _col(i) not in used]
     return (f"   변형 열 대조 — 스키마 필드 {len(fields)} 중 이 양식이 읽는 것 {len(fields & set(cols))} · "
             f"이 양식에 없는 필드 {len(absent)}" + (f" {absent} — 그 문서에서는 값이 비어 들어온다" if absent else "") + " · "
-            f"스키마 밖 열 {len(extra)}" + (f" {extra} — 읽지 않는다(스키마는 그대로 · 더하려면 --instruct)" if extra else ""))
+            f"스키마 밖 열 {len(extra)}" + (f" {extra} — 읽지 않는다(스키마는 그대로 · 더하려면 스키마 판 --schema-only)" if extra else ""))
 
 
 def gate_all(doc_type, schema_path, skip=(), ledger=True):

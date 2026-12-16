@@ -64,16 +64,17 @@ def _nodes():
     return tagger.closed_list(coord_layer())
 
 
-def _resolve(name, nodes):
-    """사람이 친 이름 → canonical(정확 · 라틴 대소문자 2차 · 공유 별칭이면 거부)."""
+def _resolve(name, nodes, ask=None):
+    """사람이 친 이름 → canonical — 정확히 하나면 그것 · 터미널 답(`ask`)이면 LLM이 골격 목록에서 고른 것을 되보인다(B254 ④ — 처분 이름과
+    같은 함수) · 못 고르면 거부."""
     from parser import tagger
     idx, shared, _a = tagger.scoped_index(nodes)
-    if name in shared:
-        raise SystemExit(f"[상태] 문서 좌표 '{name}'는 골격 노드 여럿이 나눠 가진 별칭이다 — "  # [상태]
-                         f"골격 이름(canonical)을 준다: python run.py show tree")
-    n = idx.get(name) or tagger.fold_hit(name, idx)
-    if n is None:
-        raise SystemExit(f"[상태] 문서 좌표 '{name}'가 골격 목록에 없다 — "                    # [상태]
+    n = None if name in shared else (idx.get(name) or tagger.fold_hit(name, idx))
+    if n is None and ask:
+        from cli.provisional_ask import read_name
+        n = {"canonical": read_name(name, ask, "   ", "문서 좌표")}
+    if not (n and n["canonical"]):
+        raise SystemExit(f"[상태] 문서 좌표 '{name}'가 골격 목록에서 하나로 정해지지 않는다(없거나 여럿이 나눠 가진 별칭) — "   # [상태]
                          f"python run.py show tree 의 이름을 주거나 --coord none")
     return n["canonical"]
 
@@ -106,7 +107,8 @@ def decide(doc, doc_id, spec=None, ask=True, write=True, prose=False, sheets=())
             if ans is None:                  # Ctrl-C — 제안을 수락한 것으로 읽지 않는다(멈춤)
                 raise KeyboardInterrupt
             if ans:
-                coord = None if ans.lower() in NONE else _resolve(ans, nodes)
+                coord = None if ans.lower() in NONE else _resolve(ans, nodes, ask=lambda q: _screen.answer(q, "text", eof=None, need=_screen.need(
+                    "ingest.doc_coord", "문서 좌표 읽음")))
             if write:
                 record(doc_id, coord, "사람")
             src = "사람"

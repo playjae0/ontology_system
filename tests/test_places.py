@@ -220,9 +220,6 @@ _bsrc = (ROOT / "core" / "state" / "bootstrap.py").read_text(encoding="utf-8")
 show("bootstrap에 트리 파싱·모양 분기가 남아 있지 않다",
      "_TreeParser" not in _bsrc and "TYPE_FLAT" not in _bsrc)
 
-from core.state import ops as _OPS                                    # noqa: E402
-show("I2 병합 후보가 판정 경유로 제안된다 (문서 4 §4.3 재사용 3지점 중 하나)",
-     hasattr(_OPS, "merge_targets"))
 
 
 # ── B79 ① — **층 자산은 상태 루트에 산다** ─────────────────────────────

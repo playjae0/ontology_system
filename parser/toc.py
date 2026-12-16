@@ -192,36 +192,6 @@ def number_levels(lines, ladder=None):
     return {r: (lv[r], s) for r, s, _v in hits}
 
 
-def contiguous(rows, parents, top=(None,)):
-    """**제목 범위는 연속이다**(B195 ① — 글은 위에서 아래로 한 번) — `rows`(제목 행 · 읽는 차례) · `parents`(`{행: 받은 부모}`) →
-    `(부모 {행: 부모}, 닫힘 [(행, 받은 부모, 선 부모)])`.
-
-    제목을 만나면 먼저 그 제목과 같거나 깊은 단의 열린 제목을 닫고 연다 — 받은 부모가 **그 자리에서 열려 있는 제목**이면 그것 ·
-    이미 닫힌 제목이면(뒤 행이 앞의 닫힌 제목 아래로 갈 길은 없다) 받은 부모의 단으로 열린 더미가 정한 부모(그 단보다 얕은 가장
-    가까운 열린 제목)이고 `닫힘`에 적는다 · 받은 부모가 목차 밖(맨 위 · `top`)이거나 앞에 없던 행이면 받은 그대로."""
-    open_, depth, out, closed, seen = [], {}, {}, [], set()
-    for r in rows:
-        p = parents.get(r)
-        if p in top or p not in seen:
-            out[r] = p
-            d = depth.get(p, 0) + 1 if p not in top else 1
-            open_ = [x for x in open_ if depth[x] < d]
-        elif p in open_:
-            out[r] = p
-            open_ = open_[:open_.index(p) + 1]
-            d = depth[p] + 1
-        else:
-            d = depth[p] + 1
-            open_ = [x for x in open_ if depth[x] < d]
-            out[r] = open_[-1] if open_ else None
-            d = depth[out[r]] + 1 if out[r] is not None else 1
-            closed.append((r, p, out[r]))
-        depth[r] = d
-        open_.append(r)
-        seen.add(r)
-    return out, closed
-
-
 def toc_chains(lines, levels, parents=None):
     """목차의 부모 사슬 — `(주인 {행: 그 줄의 주인 제목}, chain(제목) → 그 제목과 조상 전부 · 위에서 아래로)` · 주인은 그 줄이 제목이면
     그 줄 · 아니면 그 위의 가장 가까운 제목 · `levels`는 `{제목 행: 단}`(단 = 목차 깊이) (B130 ②) · `parents`(`{제목 행: 부모 행}` —

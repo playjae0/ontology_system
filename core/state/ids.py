@@ -47,10 +47,6 @@ def new_ulid() -> str:
     return "".join(_B32[(n >> (5 * i)) & 31] for i in range(25, -1, -1))
 
 
-def is_ulid(s: str) -> bool:
-    return isinstance(s, str) and len(s) == 26 and all(c in _B32 for c in s)
-
-
 def norm(text) -> str:
     """연속 공백 정리 + 앞뒤 공백 제거**까지만**.
 

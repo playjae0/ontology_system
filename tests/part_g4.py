@@ -446,8 +446,6 @@ show("search가 상위 k를 점수 내림차순으로 낸다",
      len(_h1) == 5 and all(_h1[i][1] >= _h1[i + 1][1] for i in range(4)))
 show("동점은 chunk_id로 갈라 결정적이다 (같은 입력 → 같은 출력)",
      _bm.search("노칭", 8, index=_idx) == _bm.search("노칭", 8, index=_idx))
-show("docs_of가 chunk_id에서 doc_id를 뽑는다 ({doc_id}:… 계약)",
-     _bm.docs_of([("CP01:abc", 1.0), ("PPT01:x-y", 0.5)]) == ["CP01", "PPT01"])
 show("인덱스를 저장하지 않는다 (파생물 — P5)",
      not (_P.data() / "bm25_index.json").exists()
      and "atomic_write" not in _src and "store.write" not in _src)
