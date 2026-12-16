@@ -179,6 +179,14 @@ def label_columns(raw, exp):
     return {lab: sorted(cs, key=lambda c: (len(c), c)) for lab, cs in out.items()}
 
 
+def col_heads(raw, exp):
+    """**대응표의 컬럼 이름**(B259 ⑥) — `{이름: 열문자}` 왼쪽부터 · 여러 줄 헤더는 `merged_names`의 「위 › 아래」 그대로 · 같은 이름이
+    둘 이상이면 왼쪽부터 「이름 (1)」 「이름 (2)」(`label_columns`의 꼴은 그대로)."""
+    lab = label_columns(raw, exp)
+    return {(h if len(lab[h]) == 1 else f"{h} ({lab[h].index(c) + 1})"): c
+            for c, h in sorted(((c, h) for h, cs in lab.items() for c in cs), key=lambda t: (len(t[0]), t[0]))}
+
+
 def resolve_columns(raw, exp):
     """`columns` 값 셋을 **열문자로 확정한다** — `(해석된 columns, 오류 목록)` (B64 ①).
 

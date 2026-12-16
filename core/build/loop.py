@@ -26,7 +26,7 @@ from parser.normalizer import ROW_MARKS
 # `doc_type`은 조각 공통 층의 일원이고(§2.2 계약 ①) 스키마 조회 키다(봉투 값의 반복) —
 # 여기 없으면 조각이 계약대로 달고 온 필드가 `unknown_field` 큐로 간다.
 STRUCTURAL = {"doc_type", "process_group", "process_ref", "process_no",
-              "electrode_type", "source_locator", "section", "context"}
+              "electrode_type", "source_locator", "section", "context", "image_ref"}   # 그림 조각 — 표 · 산문 공통(B259 ⑤)
 
 # 봉투 `payload_kind`의 **닫힌 2값**(CH2 2.2). 밖의 값은 폴백 대상이 아니라 계약 위반이다.
 PAYLOAD_KINDS = ("table", "prose")

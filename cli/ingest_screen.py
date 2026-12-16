@@ -597,7 +597,7 @@ def build_screen(step=False, stage=None, prose=False):
         _pre = also_screen.asked_pop()                 # 쓰기 전 판정 결과에서 이미 물었다(B197 ④) — 여기서는 내기만
         go = _step_gate(4, prose=prose, ask=step and not _pre, saved=True, detail=f"새 노드(auto) {info.get('auto', 0)} · "
                         f"LLM 호출 {u2['calls']:,}")
-        _hf = f" · 제목 개체 폴백 {info['제목폴백']:,}행" if info.get("제목폴백") else ""   # 상위 사슬 (B115 ③)
+        _hf = (f" · 제목 개체 폴백 {info['제목폴백']:,}행" if info.get("제목폴백") else "") + (f" · 그림 조각 {info['그림 조각']}" if info.get("그림 조각") else "")  # B115 ③ · B259 ⑤
         from core.build import ledger as _lg196
         _lk = info.get("연결") or _lg196.link_counts([])
         go = _step_gate(5, prose=prose, ask=step and go, saved=True, detail=f"엣지 +{info.get('엣지', 0)} · "

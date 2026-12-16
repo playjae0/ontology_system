@@ -517,7 +517,8 @@ def check_schema(schema, pieces, label, payload_kind=None):
              not unknown_field, str(unknown_field))
         missing = sorted(k for k, v in fields.items()
                          if not v.get("optional") and k not in struct
-                         and not any(p.get(k) not in (None, "") for p in pieces))
+                         and not any(p.get(k) not in (None, "") for p in pieces)
+                         and (not tables.VARIANT or any(k in p for p in pieces)))   # 변형 — 그 양식에 열이 없는 필드는 비어 들어온다(B220 ① · B259)
         show("G4A  필수 필드가 조각에 실제로 채워짐 (missing_field 큐 예상분)",
              not missing, str(missing))
         check_skeleton_columns(schema, fields, pieces)        # G4H (B100 ③)

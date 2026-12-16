@@ -465,9 +465,13 @@ def _finish_generate(doc_type, st, samples, pkg=None, verdict=None):
             print(f"\n   뷰 판정 FAIL — 확정은 막힌다")
             gate_block(doc_type, _state(doc_type) or st)
             return rc
-        print(f"\n   ▶ 다음 두 줄이면 끝난다 — 뷰를 보고 승인한다:")
-        print(f"       (뷰 확인) {paths.show(REVIEW / doc_type / 'view.html')}")
-        print(f"       python -m cli.register confirm {doc_type} --by <승인자>")
+        print(f"\n   뷰 요약 — 뷰 판정 PASS · 뷰 {paths.show(REVIEW / doc_type / 'view.html')}")
+        by = _screen.answer("   등록을 확정한다 — 승인자 이름 (Enter = 건너뜀) > ", "text", eof=None,          # 확정까지 그 자리에서(B259 ④)
+                            need=_screen.need("register.gate_more", "승인자", doc_type=doc_type)) if _screen.interactive() else None
+        if by:
+            from cli.register import confirm as confirm_mod
+            return confirm_mod.cmd_confirm(doc_type, by)
+        print(f"\n   ▶ 다음 한 줄이면 끝난다 — 뷰를 보고 승인한다:\n       python -m cli.register confirm {doc_type} --by <승인자>")
         from cli.register import variant as variant_mod
         print(f"   고칠 것이 있을 때만: " + (variant_mod.REDO if variant_mod.of(doc_type) else f"python -m cli.register review {doc_type} "
               f"--instruct \"…\"  (좌표 LLM 보조·추출 리허설도 그쪽이다)"))
