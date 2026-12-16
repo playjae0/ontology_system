@@ -11,6 +11,7 @@ from __future__ import annotations
 import collections
 import json
 import os
+import re
 import runpy
 import shutil
 import subprocess
@@ -73,6 +74,15 @@ def _setup(code, out):
     registry.register(dt, layer=FIX["layers"][0], adapter=f"adapters/{dt}.py", schema=f"schemas/{dt}.json", adapter_version="1.0",
                       approved_by="연기 시험", approved_at="2026-12-16T00:00:00+00:00")
     P.ensure(P.schemas(f"{dt}.json")).write_text(json.dumps({**sc, "doc_type": dt}, ensure_ascii=False, indent=2), encoding="utf-8")
+    t2, src = FIX["table2"]["name"], (FX.ADAPTERS / "cp.py").read_text(encoding="utf-8")       # 사내 생성 꼴의 둘째 표(B259 ⑦)
+    for a, b in [('"doc_type": "cp"', f'"doc_type": {t2!r}'), ('"header_row": 3,', '"sheet": "관리계획서", "header_row": 3,'), *FIX["table2"]["fix"]]:
+        assert a in src, a
+        src = src.replace(a, b, 1)
+    P.ensure(P.adapters(f"{t2}.py")).write_text(src, encoding="utf-8")
+    registry.register(t2, layer=FIX["layers"][0], adapter=f"adapters/{t2}.py", schema=f"schemas/{t2}.json", adapter_version="1.0",
+                      approved_by="연기 시험", approved_at="2026-12-16T00:00:00+00:00")
+    P.ensure(P.schemas(f"{t2}.json")).write_text(json.dumps({**sc, "doc_type": t2, "fields": {k: {x: y for x, y in v.items() if x != "optional"}
+                                                                                          for k, v in sc["fields"].items()}}, ensure_ascii=False, indent=2), encoding="utf-8")
     for name, spec in FIX["samples"].items():
         wb = openpyxl.load_workbook(code / "tests/fixtures/raw" / spec["from"])
         ws = wb.active
@@ -93,10 +103,44 @@ def _setup(code, out):
             _ = [ws.merge_cells(start_row=r1 + k * (r1 >= 3), start_column=c1, end_row=r2 + k * (r1 >= 3), end_column=c2) for c1, r1, c2, r2 in mg]
         for a, v in spec.get("cell", {}).items():
             ws[a] = v
+        for c, v in spec.get("head2", {}).items():           # 두 줄 헤더(B259 ⑦) — 한 단 열은 세로 병합 · 위 칸은 `merge`
+            ws[f"{c}3"], ws[f"{c}4"] = v if isinstance(v, list) else (v, None)
+            _ = None if isinstance(v, list) else ws.merge_cells(f"{c}3:{c}4")
+        _ = [ws.merge_cells(m) for m in spec.get("merge", [])]
+        if spec.get("image"):                                # 시트 그림 하나(B259 ⑦ — 그림 조각)
+            from openpyxl.drawing.image import Image
+            from PIL import Image as PI
+            PI.new("RGB", (40, 30), (200, 40, 40)).save(Path(out) / "pic.png")
+            ws.add_image(Image(str(Path(out) / "pic.png")), spec["image"])
         ws.title = spec.get("sheet", ws.title)
         if spec.get("extra"):                                # 앞에 다른 시트 하나(B251 — 읽음 시트는 등록 입구가 정한다)
             wb.create_sheet(spec["extra"], 0)["A1"] = "참고 메모"
         wb.save(Path(out) / f"{name}.xlsx")
+
+
+def _pty(argv, env, answers):
+    """pty 자식(B259 ⑦ — 사용자처럼) — 화면이 「>」로 멈추면 다음 답 · 답이 다하면 Ctrl-D · (화면 전문, rc)."""
+    import pty
+    import select
+    import time
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.execve(sys.executable, [sys.executable, *argv], {**env, "COLUMNS": "160", "TERM": "xterm"})
+    buf, last, i = b"", time.time(), 0
+    while i <= len(answers) + 5:
+        if select.select([fd], [], [], 0.3)[0]:
+            try:
+                d = os.read(fd, 65536)
+            except OSError:
+                break
+            buf, last = (buf + d, time.time()) if d else (buf, -1)
+            if not d:
+                break
+        elif time.time() - last > 1.0 and buf.rstrip().endswith(b">"):
+            os.write(fd, (answers[i] + "\n").encode("utf-8") if i < len(answers) else b"\x04")
+            i, last = i + 1, time.time()
+    st = os.waitpid(pid, 0)[1]
+    return re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", buf.decode("utf-8", "replace")).replace("\r", ""), os.waitstatus_to_exitcode(st)
 
 
 def _env(home, **kw):
@@ -124,19 +168,26 @@ def main(argv):
             Path(f"{log}.in").write_text("", encoding="utf-8")
             args = [a.replace("{s}", str(smp)).replace("{raw}", str(code / "tests/fixtures/raw")).replace("{homeB}", str(tmp / "B" / MOCK_HOME))
                     .replace("{home}", str(home)) for a in p["args"]]
-            r = sub(["--child", str(code), json.dumps(p.get("answers", {}), ensure_ascii=False), str(log), *args],
-                    _env(tmp / "B" / MOCK_HOME if p.get("home") == "B" else home),        # 둘째 상태 폴더(B252 — 두 실행 비교)
-                    "".join(json.dumps({"need": i, "by": "연기", "say": x}, ensure_ascii=False) + "\n" for i, x in enumerate(p["say"], 1)) if "say" in p else None)
-            out, rc = r.stdout + r.stderr, r.returncode
+            child = ["--child", str(code), json.dumps(p.get("answers", {}), ensure_ascii=False), str(log), *args]
+            env = _env(tmp / "B" / MOCK_HOME if p.get("home") == "B" else home)           # 둘째 상태 폴더(B252 — 두 실행 비교)
+            if "pty" in p:                                                                # 화면 전문은 단계 전문 파일에(B259 ⑦)
+                out, rc = _pty([str(Path(__file__).resolve()), *child], env, p["pty"])
+            else:
+                r = sub(child, env, "".join(json.dumps({"need": i, "by": "연기", "say": x}, ensure_ascii=False) + "\n"
+                                            for i, x in enumerate(p["say"], 1)) if "say" in p else None)
+                out, rc = r.stdout + r.stderr, r.returncode
             got = collections.Counter(n for n in log.read_text(encoding="utf-8").split() if n != "ping")
             inp = Path(f"{log}.in").read_text(encoding="utf-8")
         bad = ([f"rc {rc} (기대 {p['rc']})"] if "rc" in p and rc != p["rc"] else []) + \
               [f"{k} 호출 {got.get(k, 0)} (기대 {n})" for k, n in (p.get("calls") or {}).items() if got.get(k, 0) != n] + \
-              [f"표지 없음: {h!r}" for h in p.get("has", []) if h not in out] + [f"입력에 없음: {h!r}" for h in p.get("in_has", []) if h not in inp] + \
+              [f"표지 없음: {h!r}" for h in p.get("has", []) if h not in out] + [f"있으면 안 됨: {h!r}" for h in p.get("not", []) if h in out] + \
+              [f"{h!r} {out.count(h)}번 (기대 {n} 이상)" for h, n in p.get("count", {}).items() if out.count(h) < n] + [f"입력에 없음: {h!r}" for h in p.get("in_has", []) if h not in inp] + \
               (["Traceback"] if "Traceback" in out else [])
         fails += bool(bad)
         print(f"  [{'FAIL' if bad else 'PASS'}] {p['name']}" + (f"  — {' · '.join(bad)}" if bad else f"  — 호출 {dict(sorted(got.items()))}"))
-        if bad:
+        if "pty" in p:
+            print("\n".join(f"      │ {ln}" for ln in out.splitlines()))
+        elif bad:
             print("\n".join("        " + ln for ln in out.strip().splitlines()[-12:]))
     print(f"  연기 시험 — {'FAIL ' + str(fails) if fails else '전부 PASS'} · 코드 {code} · 상태 {tmp if fails else '(지움)'}")
     if not fails:

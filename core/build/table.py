@@ -61,7 +61,7 @@ def build_table(env, cfg, schema, graph, defer_save=False):
 
     provisional.settle(b, env)                 # 좌표 골격 칸 — 골격에 없으면 잠정 골격 노드로 먼저 세운다 (B182 ①)
     groups = _Groups(b.ledger, env)            # 판정을 공정 그룹 단위로 끊는다 (B165 ①)
-    for rec in env.get("records", []):
+    for rec in (x for x in env.get("records", []) if not image_only(x, fields)):
         groups.step(rec)
         r = _Row(rec, doc_id)
         loop._check_fields(rec, fields, r.prov, doc_id)
@@ -85,6 +85,11 @@ def build_table(env, cfg, schema, graph, defer_save=False):
         b.flush()
     b.ledger.save()
     return b
+
+
+def image_only(rec, fields):
+    """그림만 든 표 조각 — 레코드가 아니다(노드 0 · 결측 0 · 요약은 조각에 그대로 — B259 ⑤)."""
+    return bool(rec.get("image_ref")) and all(rec.get(f) in (None, "") for f in fields)
 
 
 class _Groups:

@@ -1040,10 +1040,10 @@ _in220 = [_ing213(f, "--doc-type", DT220) for f in (_h220, _A220)]
 _rec220 = json.loads(_P.parsed("HS220.json").read_text(encoding="utf-8")).get("records") if _P.parsed("HS220.json").exists() else []
 _st220 = (store.read(store.DOC_REGISTRY, {}).get("CPA220") or {}).get("routing") or {}
 _line220 = lambda t, k: next((ln.strip() for ln in t.splitlines() if k in ln), "")                     # noqa: E731
-show("B220 ⓐ ⓪ 끝까지 — 「새 양식 · 변형」 → 대응표(헤더 2~3행 코드 후보 · 사람 말 「공정구분은 LV3 열」) → 공정명 빈 칸은 가장 가까운 읽기 코드로 "   # 고침(B254)
-     "못 읽음 → 새 doc_type 한 줄 · rc 1 · 코드 생성 0 → 채운 표본은 사람 줄 이어받아 G4V PASS → status PASS → confirm → 화성형 인입 · 조립형은 기본 변형",
+show("B220 ⓐ ⓪ 끝까지 — 「새 양식 · 변형」 → 대응표(헤더 2~3행 코드 후보 · 사람 말 「공정구분은 LV3 열」) → 공정명 빈 칸은 가장 가까운 읽기 코드로 "   # 고침(B259)
+     "못 읽음 → 원인 한 줄 뒤 대응표로(답이 없으면 그만 rc 1) · 코드 생성 0 → 채운 표본은 사람 줄 이어받아 G4V PASS → status PASS → confirm → 화성형 인입 · 조립형은 기본 변형",
      "새 양식이다" in " ".join(_q220) and "헤더 2~3행 · 데이터 4행부터" in _gx220 and _rx220 == 1
-     and re.search(r"가장 가까운 양식의 읽기 코드로 이 표를 읽지 못했다 — G31 .* · 이 양식은 새 doc_type으로: python -m cli.register generate <새이름> process <표본>", _gx220)
+     and re.search(r"관문 FAIL — G31 .* · 대응표를 말로 고친다 · n = 그만", _gx220) and "새 doc_type" not in _gx220
      and _cx220 + _c220 == [] and not _hst220.get("instructions")
      and {(x["field"], x["이번 헤더"], x["근거"]) for x in json.loads((REVIEW / _W220 / "column_map.json").read_text(encoding="utf-8"))["rows"]}
      >= {("process_group", "LV3", "사람(이전)"), ("관리항목", "관리 항목명", "LLM")}
@@ -1052,7 +1052,7 @@ show("B220 ⓐ ⓪ 끝까지 — 「새 양식 · 변형」 → 대응표(헤더
      and [x.returncode for x in _in220] == [0, 0] and [(r.get("process_group"), r.get("process_ref")) for r in _rec220]
      == [("조립", "노칭"), ("조립", "노칭"), ("조립", "스태킹")] and not re.search(r"상위로 붙음 [1-9]", _in220[0].stdout)
      and _st220.get("variant") in (None, registry.BASE_VARIANT),
-     " / ".join(_line220(_g220, k) for k in ("LV3", "읽지 못했다", "G4V")) + f" · rc {_rc220} · status " + _line220(_b220s.getvalue(), "■")
+     " / ".join(_line220(_g220, k) for k in ("LV3", "관문 FAIL", "G4V")) + f" · rc {_rc220} · status " + _line220(_b220s.getvalue(), "■")
      + f" · confirm {_cf220.returncode} {_line220(_cf220.stdout + _cf220.stderr, '■')} · 인입 "
      + str([(x.returncode, (x.stdout + x.stderr)[-300:] if x.returncode else "") for x in _in220])
      + f" · 기록 {[(r.get('process_group'), r.get('process_ref')) for r in _rec220]} · 기본 {_st220}" + _g220[-1500:])
@@ -1064,8 +1064,8 @@ _orp220 = [_V220.orphans(_W220, _hst220)]
 _V220._keep(_W220, "unmappable", [{"field": "공정구분", "kind": "excluded", "reason": "대분류"}])       # 「비고」를 빠뜨린 판
 _orp220.append([u["field"] for u in _V220.orphans(_W220, _hst220)])
 show("B220 ⓒ 안 읽은 열 — 관문 · 뷰 · status가 한 함수(variant.orphans) · 화성에만 있는 「비고」는 변형 제외 목록에서 PASS(확정이 등록부 그 변형에) · "
-     "빠뜨린 열은 orphan",
-     _orp220 == [[], ["비고"]] and [u["field"] for u in _reg220.get("unmappable") or []] == ["공정구분", "비고"], f"{_orp220} · 등록부 {_reg220.get('unmappable')}")
+     "빠뜨린 열은 orphan · 안 읽음은 열문자(B259 — 같은 이름 둘도 가른다 · 까닭에 이름)",
+     _orp220 == [[], ["비고"]] and [(u["col"], u["reason"].rsplit("(", 1)[-1]) for u in _reg220.get("unmappable") or []] == [("A", "공정구분)"), ("H", "비고)")], f"{_orp220} · 등록부 {_reg220.get('unmappable')}")
 show("B220 ⓕ 안내 — 뷰 FAIL인 판의 status는 confirm 안내 0(FAIL 줄 + 고칠 다음 줄)",
      _rf220 == 1 and "confirm" not in _b220f.getvalue() and "뷰 판정 FAIL" in _b220f.getvalue(),
      f"rc {_rf220} · " + " / ".join(ln.strip() for ln in _b220f.getvalue().splitlines() if "confirm" in ln or "뷰 판정" in ln or "■" in ln))
@@ -1198,7 +1198,7 @@ def _pty240(*argv, answers=""):
 
 
 shutil.rmtree(REVIEW / DT240, ignore_errors=True)
-_p240 = _pty240("generate", DT240, "process", str(_d240 / "B240.xlsx"), "--no-basic", answers="4\n8\n")
+_p240 = _pty240("generate", DT240, "process", str(_d240 / "B240.xlsx"), "--no-basic", answers="4\n8\n\n")   # 끝 Enter = 승인자 건너뜀(B259 ④)
 _s240 = json.loads((REVIEW / DT240 / "state.json").read_text(encoding="utf-8"))
 _ad240 = (REVIEW / DT240 / "adapter.py").read_text(encoding="utf-8")
 _rec240 = _V213._load(REVIEW / DT240 / "adapter.py", "b240w").extract(_raw240)
@@ -1261,7 +1261,7 @@ show("B241 ⓑ 확정 — 안 읽음이 끝 마디 · 열문자 · 합친 이름
 _q241 = {}
 for _a in ("n", "Y"):
     shutil.rmtree(REVIEW / "b241am", ignore_errors=True)
-    _q241[_a] = _pty240("generate", "b241am", "process", str(_d241 / "B241b.xlsx"), "--no-basic", answers=_a + "\n")
+    _q241[_a] = _pty240("generate", "b241am", "process", str(_d241 / "B241b.xlsx"), "--no-basic", answers=_a + "\n\n")
 _s241 = json.loads((REVIEW / "b241am" / "state.json").read_text(encoding="utf-8"))
 _v241 = run("review", "b241am", "--instruct", "다시 본다")
 _x241 = [u for u in json.loads((REVIEW / "b241am" / "schema.json").read_text(encoding="utf-8"))["unmappable"] if u["reason"] == "사람(관문 물음)"]
@@ -1340,7 +1340,7 @@ show("B249 ⓐ 날짜 칸 — generate가 TypeError 없이 입력 패키지를 �
 reset("b249d")
 
 # B250 ⓑⓒⓔ 컬럼 대응표 — 사람 말(B253 — LLM이 읽고 코드는 목록 안 · 인용만 검사 · 버림 줄 · 말마다 호출 1) · LLM 확신이 문턱 아래면 「← 확인」 + 표본 값 ·
-# 비대화형은 확정하지 않고 다음 줄 · n은 다른 종류의 문서 줄 · G4L 줄을 맞다고 하면 세 갈래 물음(③ 그 컬럼 안 읽음) · 후보 벡터 저장은 1회
+# 확정 조건은 필수 짝 하나(B259 — 비면 Enter에도 닫히지 않는다 · 새 컬럼 평가는 참고) · n = 그만 · G4L은 Enter가 그 필드를 비운다(필수는 못 비운다) · 후보 벡터 저장은 1회
 from cli.register import colmap as _CM                                        # noqa: E402
 from cli import _screen as _SC250                                           # noqa: E402
 from core import matcher as _MT250                                          # noqa: E402
@@ -1348,9 +1348,9 @@ from core.state import gate_judge as _GJ250                                 # no
 from core.llm import narrow as _NW250                                       # noqa: E402
 def _m250():
     r = lambda f, h, by, c, req=False: {"field": f, "기존 헤더": f, "role": "attribute", "category": None, "attr_name": None, "required": req, "이번 헤더": h, "근거": by, "확신": c,  # noqa: E731
-                                        "까닭": "", "기존 값": ["a1"]}
+                                        "까닭": "", "기존 값": ["a1"], "기존 열": None}
     return {"doc_type": "b250t", "work": "b250t@V", "기존": "기본", "sheet": None, "시트": "S", "header_row": 3, "data_start_row": 4, "후보": [], "줄": {},
-            "헤더 확인": False,
+            "열": {"공정 명칭": "A", "규격": "B", "메모": "C", "개정일": "D"},
             "rows": [r("공정명", "공정 명칭", "LLM", 0.5, True), r("규격", "규격", "이름 같음", 1.0), r("비고", "메모", "LLM", 0.95)],
             "이번 헤더": {"공정 명칭": ["노칭"], "규격": ["1"], "메모": ["x"], "개정일": ["d"]}, "extra": [{"헤더": "개정일", "처분": _CM.SKIP}], "cells": {}}
 _m = _m250()
@@ -1372,6 +1372,8 @@ _mx = _m250()
 _mx["extra"][0].update({"무엇": "개정 날짜", "판단": _CM.SAME, "field": "비고"})
 _scrx250 = _CM.screen(_mx)
 _said250, _out250 = iter(["n"]), io.StringIO()
+_mm = _m250(); _mm["rows"][0]["이번 헤더"] = None
+_mq = _m250(); _mq["rows"][0]["주의"] = "← 주의"; _mq["rows"][0]["확신"] = 0.95
 _keep250 = (_SC250.interactive, _SC250.answer, _CM.save)
 _SC250.interactive, _CM.save = (lambda: False), (lambda m: None)
 with contextlib.redirect_stdout(_out250):
@@ -1379,10 +1381,16 @@ with contextlib.redirect_stdout(_out250):
     _SC250.interactive, _SC250.answer = (lambda: True), (lambda *a, **k: next(_said250))
     _rc250n = _CM._confirm(_m250(), None)
     _mt = _m250(); _mt["rows"][1]["주의"] = "← 이번 컬럼 '규격'은 한 대상에 값이 여럿(대상 2개 중 2) — 대응이 맞나?"; _mt["rows"][0]["확신"] = 0.95
-    _said250 = iter(["", "3", ""])
+    _said250 = iter([""])
     _rc250t = _CM._confirm(_mt, None)
-    _said250 = iter(["", "개정일은 안 읽어", "", ""])                # 같은 뜻일 수 있는 컬럼 — Enter는 확정하지 않는다 · 말로 안 읽음 → 확정
+    _said250 = iter([""])                                         # 같은 뜻일 수 있는 새 컬럼 — 평가는 참고 · Enter가 확정한다
     _rc250x = _CM._confirm(_mx, None)
+    _n0 = _out250.getvalue().count("필수가 비어 있다")
+    _said250 = iter(["", "", "", "n"])                            # 필수가 비면 Enter를 몇 번 쳐도 닫히지 않는다
+    _rc250m = _CM._confirm(_mm, None)
+    _n1 = _out250.getvalue().count("필수가 비어 있다") - _n0
+    _said250 = iter(["", "n"])
+    _rc250q = _CM._confirm(_mq, None)
 _SC250.interactive, _SC250.answer, _CM.save = _keep250
 _calls250, _vk250, _nk250 = [], _MT250._vec, _NW250.narrow_choice
 _MT250._vec = lambda t, cand=False: _calls250.append(cand) or _vk250(t, cand)
@@ -1393,32 +1401,34 @@ finally:
     _MT250._vec, _NW250.narrow_choice = _vk250, _nk250
 _o250 = _out250.getvalue()
 show("B250 ⓑⓒⓔ · B253 ①② 대응표 — 확신 문턱 아래 「← 확인」 + 표본 값 줄 · 사람 말 한 줄 = LLM 1회 → 되보임(인용) → 적용(근거 사람) · 목록 밖 · "
-     "대응표 밖 줄 · 말에 없는 인용은 버림 · 못 알아들은 조각 · 같은 뜻일 수 있는 컬럼은 「← 확인」이고 Enter가 확정하지 않는다(말로 안 읽음 → 확정) · "
-     "비대화형은 확정하지 않고 다음 줄 · n은 다른 종류의 문서 줄(rc 0) · G4L 줄을 맞다고 하면 세 갈래 · ③은 그 줄을 비우고 다시 확정 · 후보 벡터 저장 1회(질의 1)",
+     "대응표 밖 줄 · 말에 없는 인용은 버림 · 못 알아들은 조각 · B259 ① 새 컬럼 평가는 참고(Enter가 확정) · 필수가 비면 Enter 세 번에도 닫히지 않는다 · "
+     "비대화형은 확정 조건 줄 · n = 그만(rc 0) · G4L은 Enter가 그 필드를 비우고 확정 · 필수는 못 비운다 · ③ 이름 · 열문자 · 정규화 · 후보 벡터 저장 1회(질의 1)",
      "← 확인" in _scr250.splitlines()[4] and "기존 표본: a1" in _scr250 and "← 확인" not in _scr250.splitlines()[7]   # 고침(B251 — 이번 문서 두 줄이 앞에)
      and _m["rows"][2]["이번 헤더"] == "개정일" and _m["rows"][2]["근거"] == "사람" and {e["헤더"] for e in _m["extra"]} == {"메모"}
      and _n250 == ["column_say"] and len(_rd250[0]) == 2 and len(_rd250[1]) == 3 and _rd250[2] == ["뭐"] and "「개정일은 3번」" in _echo250
-     and any("← 확인" in ln and "개정일" in ln for ln in _scrx250) and _rc250x is True and _mx["extra"][0].get("사람")
-     and _rc250a == 1 and "확인 필요 1줄 · 필수 비어 있음 0줄 — 확정하지 않았다" in _o250 and "▶ 다음 줄" in _o250
-     and _rc250n == 0 and "다른 종류의 문서" in _o250
-     and "① 새 doc_type ② 스키마 판 ③ 그 컬럼을 안 읽음" in _o250 and _rc250t is True and _mt["rows"][1]["이번 헤더"] is None
+     and not any("← 확인" in ln and "개정일" in ln for ln in _scrx250) and _rc250x is True
+     and _rc250a == 1 and "확정 조건 — 필수 1개 중 1개 짝 · 확인 1줄" in _o250 and "▶ 다음 줄" in _o250
+     and _rc250n == 0 and "그만 — 대응표" in _o250 and _rc250m == 0 and _n1 >= 4 and _rc250q == 0 and "필수라 비울 수 없다" in _o250
+     and _rc250t is True and _mt["rows"][1]["이번 헤더"] is None
+     and _CM._name({"규격 (1)": "G", "규격 (2)": "H"}, "h") == "규격 (2)" and _CM._name({"공정 명칭": "A"}, "공정명칭") == "공정 명칭"
      and _calls250 == [False, True] and _nb250 and _nb250[0]["name"] == "노칭",
      f"{_rd250[1:]} · {_echo250} · {_calls250} · {_rc250x} · {_o250[-300:]}")
 
-# B251 ⓒ 헤더 확인 — 「← 헤더 확인」이 남으면 Enter가 확정하지 않는다 · 같은 화면의 헤더= · 데이터= 줄이 사람 헤더로 다시 만든다(remake 한 번) ·
-# 기존 헤더 행으로 돌아가는 갈래 0(grep)
-_m251 = {**_m250(), "후보": [4, 3, [3, 4]], "줄": {3: "작성 홍길동 · 개정", 4: "공정구분 · 공정명"}, "헤더 확인": True, "header_row": 4, "data_start_row": 5}
-_said251, _made251, _out251 = iter(["", "헤더는 3~4행 데이터는 6행부터", "", ""]), [], io.StringIO()
+# B251 ⓒ 헤더 — 같은 화면의 사람 말이 사람 헤더로 다시 만든다(remake 한 번) · 기존 헤더 행으로 돌아가는 갈래 0 ·
+# B259 ⓖ 지운 갈래(헤더 확인 · 같은 답 두 번 · 세 갈래 · 다른 종류) 0(grep)
+_m251 = {**_m250(), "후보": [4, 3, [3, 4]], "줄": {3: "작성 홍길동 · 개정", 4: "공정구분 · 공정명"}, "header_row": 4, "data_start_row": 5}
+_said251, _made251, _out251 = iter(["헤더는 3~4행 데이터는 6행부터", "", ""]), [], io.StringIO()
 _SC250.interactive, _SC250.answer, _CM.save = (lambda: True), (lambda *a, **k: next(_said251)), (lambda m: None)
 with contextlib.redirect_stdout(_out251):
     _rc251 = _CM._confirm(_m251, lambda m: _made251.append((m["header_row"], m["data_start_row"], m["헤더 사람"])) or {})
 _SC250.interactive, _SC250.answer, _CM.save = _keep250
 _src251 = Path(_CM.__file__).read_text(encoding="utf-8")
-show("B251 ⓒ · B253 ⓒ 헤더 확인 — 후보 줄이 화면 머리에 · 「← 헤더 확인」이면 Enter가 확정하지 않는다 · 사람 말이 사람 헤더로 다시 만든다(한 번) · "
-     "기존 헤더 행으로 돌아가는 갈래 0 · 헤더 물음(ask_header) 0 · 고정 꼴 파서(fix · `=` 가르기) 0",
+show("B251 ⓒ · B253 ⓒ 헤더 — 후보 줄이 화면 머리에 · 사람 말이 사람 헤더로 다시 만든다(한 번) · "
+     "기존 헤더 행으로 돌아가는 갈래 0 · 헤더 물음(ask_header) 0 · 고정 꼴 파서(fix · `=` 가르기) 0 · B259 ⓖ 지운 갈래 0",
      "헤더 후보 — 3행: 작성 홍길동" in _out251.getvalue() and _made251 == [([3, 4], 6, True)] and _rc251 is True
      and not re.search(r"exp0(\.get\(|\[)[\"']header_row", _src251) and "ask_header" not in _src251
-     and not re.search(r"def fix\(|partition\(\"=\"\)|re\.split\(r\"\[·,\]\"", _src251),
+     and not re.search(r"def fix\(|partition\(\"=\"\)|re\.split\(r\"\[·,\]\"", _src251)
+     and not re.search(r"헤더 확인|같은 답이 두 번|def _three|다른 종류의 문서", _src251),
      f"{_made251} · {_rc251} · {_out251.getvalue()[-300:]}")
 
 # ============================================================ B25 골격 확정

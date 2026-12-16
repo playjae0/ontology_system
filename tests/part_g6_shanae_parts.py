@@ -257,7 +257,7 @@ _view = json.loads((_P.registry() / "review" / DT / "view.json").read_text(encod
 show("⑤ 검수 리허설에도 skip 시트의 조각이 **0**이다",
      not any(s in json.dumps(_view, ensure_ascii=False) for s in _skip), sorted(_skip))
 _clean_dt()
-_rc, _o = _pty(*_gen, str(RFQ), "--allow-mock", answers="\n\n")
+_rc, _o = _pty(*_gen, str(RFQ), "--allow-mock", answers="\n\n\n")   # 끝 Enter = 승인자 건너뜀(B259 ④)
 _rec = SH.read("RFQ01") or {}
 _rc2, _o2, _e2 = _sp("-m", "cli.register", "generate", DT2, "process", str(RFQ),
                      "--allow-mock")

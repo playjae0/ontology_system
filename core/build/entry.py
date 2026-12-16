@@ -573,6 +573,7 @@ def _finish_build(builder, graph, doc_id, notice, _n0, _e0, _a0, extracted):
         dn, de, da = result_mod.totals(res)
         notice({"단계": "끝", "doc_id": doc_id, "노드": dn, "엣지": de, "auto": da,
                 "저해상도": loop.LOWRES["n"], "제목폴백": loop.LOWRES["heading"], "총_노드": metrics.get("nodes"),
+                "그림 조각": sum(1 for r in (_RUN.get("env") or {}).get("records") or [] if r.get("image_ref")),   # 표의 그림 조각(B259 ⑤)
                 "연결": ledger_mod.link_counts(builder.ledger.rows if builder.ledger else []),   # 연결 표지(B196 ④)
                 "판정": dict(_mt.STATS), "큐": doc_queue_summary(doc_id, new_only=True),
                 "충돌": result_mod.conflicts(doc_id, _RUN["q0"]),                     # 값 충돌 (노드, 칸) 한 줄(B209 ③)
