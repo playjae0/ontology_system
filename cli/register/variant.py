@@ -4,9 +4,9 @@
     python -m cli.register generate <dt> <층> <표본…> --variant [이름]   → 검수 자리 review/<dt>@<이름>/
     python -m cli.register confirm <dt>@<이름> --by <승인자>              → 등록부 <dt> 항목의 variants에 더한다
 
-**스키마는 고정 입력이다** — 등록된 그 doc_type의 매칭 스키마를 바이트 그대로 쓰고 LLM은 어댑터만 쓴다(가장 가까운 변형의
-어댑터 전문이 생성 입력 — B37 차분). 초안의 스키마가 병합 키(fields 키 · role · attr_name · category)에서 다르면 **쓰지 않고
-「판정 불가」로 멈춘다**(§6.5-1 — 그것은 변형이 아니라 doc_type의 변경이다). 검수 · 승인은 변형마다(§6.5-2) · 고르는 것은 지문(§6.5-3 —
+**스키마는 고정 입력이다** — 등록된 그 doc_type의 매칭 스키마를 바이트 그대로 쓴다 · 어댑터는 컬럼 대응표(`cli/register/colmap.py` —
+B250)가 가장 가까운 변형의 읽기 코드에 채워 조립한다(LLM 코드 생성 0 · 예외 길만 생성 — 그 초안의 스키마가 병합 키에서 다르면
+**쓰지 않고 「판정 불가」로 멈춘다** — §6.5-1). 검수 · 승인은 변형마다(§6.5-2) · 고르는 것은 지문(§6.5-3 —
 `cli/ingest_select.py`) · 이름 · 자리 규칙은 등록부(`core/state/registry.py` — `BASE_VARIANT` · `variant_adapter`).
 """
 from __future__ import annotations
@@ -85,7 +85,7 @@ def prepare(doc_type, layer, samples, name=None):
     from cli.register import draft as draft_mod
     print(f"  ▶ 같은 종류의 다른 양식 — '{doc_type}'의 스키마는 그대로(바이트) · 어댑터만 새로 · 변형 '{name}'"
           + (" (이미 있다 — 확정하면 그 변형의 새 판)" if name in known else ""))
-    print(f"    가장 가까운 변형 '{nm}'(헤더 누락+잉여 {cost if cost < 10 ** 6 else '—'})의 어댑터 전문이 생성 입력이다 · "
+    print(f"    가장 가까운 변형 '{nm}'(헤더 누락+잉여 {cost if cost < 10 ** 6 else '—'})의 읽기 코드에 컬럼 대응표를 채운다 · "
           f"작업 자리 {paths.show(REVIEW / work(doc_type, name))}")
     inh = {**inherit(doc_type), "decisions": _decisions(doc_type)}
     if inh["blind"]:
@@ -148,60 +148,19 @@ def _told(st, name=None):
                     + [" ".join(str(d.get(k) or "") for k in ("topic", "decision", "reason")) for d in (_decided(name) if name else [])])
 
 
-def match(name, adapter_path, st=None):
-    """**헤더 4갈래**(B213 ②) — 물려받은 대응 × 초안 어댑터의 대응(결정적). 「이름 바뀜」은 물려받은 쪽에서 빠진 헤더가 가던 필드로
-    초안이 새 헤더를 읽은 짝 · 충돌은 변형마다 다른 필드로 확정된 헤더 · 사람이 지시로 부른 헤더는 `told`."""
-    inh = (of(name) or {}).get("inherit") or {}
-    H, C = inh.get("headers") or {}, inh.get("conflicts") or {}
-    labels, D = pairs(adapter_path) or ([], {})
-    labels = [h for h in labels if h]
-    kept = {D.get(h) for h in labels if h in H}
-    gone = {H[h]: h for h in H if h not in labels and H[h] and H[h] not in kept}
-    rest = [h for h in labels if h not in H and h not in C]
-    ren = [(h, gone[D[h]]) for h in rest if D.get(h) in gone]
-    keys, hs = {t["key"] for t in told_of(name, st, adapter_path) if t["ok"]} if st else set(), (pairs(adapter_path) or ([], {}))[0]
-    said = lambda h: any(f"{p}.{x}" in keys for p in ("unlock", "columns") for x in (D.get(h), H.get(h), _col(hs.index(h) + 1) if h in hs else 0) if x)  # noqa: E731
-    # 옮김(B220 ②) — 물려받은 헤더를 초안이 읽지 않고 그 필드를 다른 헤더가 읽는다
-    moved = [(h, H[h], next(a for a in labels if a != h and D.get(a) == H[h])) for h in labels
-             if h in H and H[h] and not D.get(h) and H[h] in set(D.values())]
-    to = {a for _h, _f, a in moved}
-    return {"from": inh.get("from") or [], "same": [h for h in labels if h in H], "renamed": ren, "moved": moved,
-            "new": [h for h in rest if h not in dict(ren) and h not in to], "gone": [h for f, h in gone.items() if f not in {D[a] for a, _ in ren}],
-            "conflict": [h for h in labels if h in C], "H": H, "C": C, "D": D, "at": inh.get("at") or {},
-            "told": {h for h in labels if said(h)} | {h for h, f, a in moved if said(h) or said(a)}}       # 사람이 부른 헤더 — told 키로 (B242 ①)
-
-
-def table(name, m):
-    """매칭표 줄 — `generate --variant` · `review <dt>@<이름>` · `status`가 관문 화면에서 같은 함수로."""
-    dt, vn = split(name)
-    mark = lambda h: " (지시로 바꿈)" if h in m["told"] else ""                          # noqa: E731
-    out = [f"   헤더 매칭 — {dt} · 새 양식 {vn} (물려받은 변형 {len(m['from'])}: {' · '.join(m['from'])})",
-           f"     같은 헤더 {len(m['same'])}   물려받음(묻지 않음 · 잠금): "
-           + " · ".join(f"{h}→{m['H'][h] or '읽지 않음'}{mark(h)}" for h in m["same"]),
-           f"     이름 바뀜 {len(m['renamed'])}   " + " · ".join(f"{h} → {o}" for h, o in m["renamed"])
-           + ("   (초안이 낸 짝 — 사람이 확정)" if m["renamed"] else ""),
-           f"     옮김      {len(m['moved'])}   " + " · ".join(f"'{h}' 이 양식에서 읽지 않음 · {f}는 '{a}'로 옮김{mark(h)}"
-                                                         for h, f, a in m["moved"]),
-           f"     새 헤더   {len(m['new'])}   " + " · ".join(f"{h} → {m['D'].get(h) or '읽지 않음'}" for h in m["new"])
-           + ("   (그래프에 넣으려면 --instruct \"'<헤더>'를 <role>로 더한다\")" if m["new"] else ""),
-           f"     사라짐    {len(m['gone'])}   " + " · ".join(m["gone"]),
-           f"     충돌      {len(m['conflict'])}   " + " · ".join(
-               f"{h} — " + " · ".join(f"{f}({'·'.join(ns)})" for f, ns in m["C"][h].items()) + mark(h) for h in m["conflict"])
-           + ("   (확정 전에 사람이 고른다 — --instruct로 그 헤더를)" if m["conflict"] else "")]
-    return [ln.rstrip() for ln in out]
-
-
 def lock(name, st, ok, out):
-    """**G4V 잠금**(B213 ③) — 물려받은 헤더를 초안이 다른 필드로 읽으면 FAIL(사람이 지시로 부른 헤더는 뺀다) · `(ok, out)`."""
-    if not (of(name) or {}).get("inherit"):
+    """**G4V**(B250) — 어댑터의 열이 사람이 확정한 컬럼 대응표 그대로인가(조립한 어댑터는 그대로 · 예외 길 · 검수 지시의 LLM 초안을 잰다) · `(ok, out)`."""
+    from cli.register import colmap, draft as draft_mod
+    m = colmap.load(name)
+    if not (m and m.get("columns")):
         return ok, out
-    from cli.register import draft as draft_mod
-    m = match(name, draft_mod._at(st["adapter"]), st)
-    bad = [h for h in m["same"] if m["D"].get(h, "") != m["H"][h] and h not in m["told"]]
-    det = " ‖ ".join(f"'{h}'는 {'·'.join(m['at'].get(h) or m['from'])}에서 '{m['H'][h] or '읽지 않음'}'로 확정 — 초안은 '{m['D'].get(h) or '읽지 않음'}' · "
-                     f"바꾸려면 문답에서 정하거나 --instruct로 그 까닭을" for h in bad)
-    line = (f"  [{'FAIL' if bad else 'PASS'}] G4V  물려받은 헤더는 확정된 필드 그대로  — "
-            + (det or f"같은 헤더 {len(m['same'])} · 지시로 바꿈 {len(m['told'] & set(m['same']))}"))
+    try:
+        got = (_load(draft_mod._at(st["adapter"]), f"lock_{split(name)[1] or name}").ADAPTER.get("expects") or {}).get("columns") or {}
+    except Exception:                              # noqa: BLE001
+        return ok, out
+    bad = [f for f, c in m["columns"].items() if got.get(f) != c]
+    line = (f"  [{'FAIL' if bad else 'PASS'}] G4V  확정한 컬럼 대응표 그대로  — "
+            + (" ‖ ".join(f"'{f}'는 대응표에서 {m['columns'][f]}열 — 초안은 {got.get(f) or '읽지 않음'}" for f in bad) or f"필드 {len(m['columns'])}"))
     return ok and not bad, out.rstrip("\n") + "\n" + line + "\n"
 
 
@@ -233,17 +192,21 @@ def orphans(name, st, mod=None):
         schema = json.loads(draft_mod._at(st["schema"]).read_text(encoding="utf-8"))
     except Exception:                              # noqa: BLE001
         return []
-    if schema.get("unmappable") is not None:                     # 변형의 제외 목록도 대장에 — 같은 열문자 판정 (B241 ②)
-        schema = {**schema, "unmappable": schema["unmappable"] + [u if isinstance(u, dict) else {"field": str(u)} for u in (of(name) or {}).get("unmappable") or []]}
-    return ledger.unmappable_of(schema, mod)[2]
+    return ledger.unmappable_of(own(name, schema), mod)[2]
+
+
+def own(name, schema):
+    """변형이면 그 변형의 제외 목록(컬럼 대응표의 안 읽음 · B250)도 스키마 대장에 — 같은 열문자 판정 (B241 ② · 관문 · 대장이 이 한 함수)."""
+    mine = [u if isinstance(u, dict) else {"field": str(u)} for u in (of(name) or {}).get("unmappable") or []]
+    return {**schema, "unmappable": (schema.get("unmappable") or []) + mine} if mine else schema
 
 
 _ENF = "# ── 문답에서 정한 값 (B220 ③)"
 
 
-def mock_told(text, keys=("header_row", "data_start_row", "columns", "role", "decision", "unlock"), heads=(), decisions=()):
+def mock_told(text, keys=("header_row", "data_start_row", "columns", "role", "decision"), heads=(), decisions=()):
     """**mock LLM의 `told`**(창작 규칙 — 실제 LLM 대역 · 운영 판정은 이 꼴을 모른다) — 조각마다 데이터 · 헤더 행 번호 · `<필드>는 <열>` · 부른 헤더(이름 ·
-    끝 마디 · `<열>열` — `heads` (열문자, 이름)) → `unlock` · 그 열 + role 이름 하나 → `role` · 결정 주제가 든 조각 → `decision.<차례>` · `quote` = 그 조각."""
+    끝 마디 · `<열>열` — `heads` (열문자, 이름)) + role 이름 하나 → `role` · 결정 주제가 든 조각 → `decision.<차례>` · `quote` = 그 조각."""
     out = []
     for q in (x.strip() for x in re.split(r"[·;\n]|\.\s|교정:|→", text or "") if x.strip()):
         n, d = re.findall(r"(\d+)\s*(?=[~행])", q), re.search(r"데이터\D*(\d+)", q)
@@ -256,7 +219,6 @@ def mock_told(text, keys=("header_row", "data_start_row", "columns", "role", "de
         cs = list(dict.fromkeys([c for c, h in heads if h and (h in q or h.split(" › ")[-1] in q)] + re.findall(r"\b([A-Z]{1,2})\s*열", q)))
         rl = [r for r in ("anchor", "entity", "attribute", "content", "meta") if r in q] or (["content"] if "내용" in q else [])
         out += [{"key": f"role.{c}", "value": json.dumps(rl[0]), "quote": q} for c in cs if len(rl) == 1 and not own]
-        out += [{"key": f"unlock.{c}", "value": json.dumps(c), "quote": q} for c, h in heads if h and re.search(f"['「]({re.escape(h)}|{re.escape(h.split(' › ')[-1])})['」]", q)]
         out += [{"key": f"decision.{i}", "value": json.dumps(q, ensure_ascii=False), "quote": q} for i, x in enumerate(decisions, 1)
                 if not own and not str(x.get("topic")).startswith("지시 (rev") and (str(x.get("topic")) in q or "헤더" in str(x.get("topic")) and re.search("헤더|머리글", q))]
     return [t for t in out if t["key"].split(".")[0] in keys]
@@ -290,8 +252,7 @@ def _fact(raw, e, k, v):
 
 def enforce(name, st, samples=()):
     """**사람 지시의 적용 — 한 자리**(B220 ③ · B239 ② · B242 ① — 관문 입구 · 정규식 0) — `told`를 근거 · 사실로 대조해 쓴다 · 되보임 줄: 헤더 · 데이터
-    행 · 열 → 어댑터 구획 · `role.<열문자|필드>` → 대장 행 · `decision.<차례>` → 확정 사항(먼저 — 갈린 결정 글이 남은 지시를 다시 내지 않게) ·
-    `unlock.<열문자|필드>` → 잠금에서 뺀다(`match`가 같은 키를 읽는다)."""
+    행 · 열 → 어댑터 구획 · `role.<열문자|필드>` → 대장 행 · `decision.<차례>` → 확정 사항(먼저 — 갈린 결정 글이 남은 지시를 다시 내지 않게)."""
     from cli.register import draft as draft_mod, interview as ivlog, ledger
     from cli.register.gate import _FILLED_MARK
     path = draft_mod._at(st["adapter"])
@@ -301,7 +262,6 @@ def enforce(name, st, samples=()):
     except Exception:                              # noqa: BLE001
         return []
     out, want, rev = [], {}, st.get("revision", 0)
-    heads = set(exp.get("columns") or {}) | {r["col"] for r in ledger.read_ledger(name)}
     for first in (True, False):
         for t in sorted((t for t in told_of(name, st) if t["key"].startswith("decision.") == first),
                         key=lambda t: {"header_row": 0, "data_start_row": 1}.get(t.get("key"), 2)):
@@ -315,8 +275,7 @@ def enforce(name, st, samples=()):
                 (exp.get("columns") or {}).get(at) if fam == "columns" else exp.get(k))
             why = "근거가 사람 말에 없다" if not t["ok"] else (
                 None if ledger.set_role(name, at, v, f"instruct rev {rev}") else "그 열(필드)이 대장에 하나로 서지 않거나 role이 닫힌 목록 밖이다") if fam == "role" else (
-                None if ivlog.set_decision(name, at, v, q, rev) else "그 차례의 확정 사항이 없다") if fam == "decision" else (
-                None if at in heads else "그 열(필드)이 초안에 없다") if fam == "unlock" else _fact(raw, {**exp, **want}, k, v)
+                None if ivlog.set_decision(name, at, v, q, rev) else "그 차례의 확정 사항이 없다") if fam == "decision" else _fact(raw, {**exp, **want}, k, v)
             want.update({} if why or fam not in ("header_row", "data_start_row", "columns") else {k: v})   # 어댑터 구획 — 통과한 것은 매번 전부
             out.append(f"   사람 지시를 이렇게 읽었다: {k} {v!r} — 근거 {q!r} · " + (
                 f"{why} → 적용 0" if why and why.startswith("근거") else f"사실 ✗ {why}" + (f" · {pf.header_candidate(raw, exp)[1]}" if "." not in k else "")
@@ -405,24 +364,11 @@ def schema_diff(fixed, proposed):
     return out
 
 
-def added(fixed, prop, history=None, adapter=None, name=None):
-    """**칸 더하기**(B213 ④) — 초안이 등록 스키마의 기존 칸을 그대로(필드 정의 같음) 두고 새 칸만 더했고 그 칸(필드 키 · 그 칸의
-    원본 헤더)을 사람이 지시로 불렀으면 `{새 필드: 정의}` · 아니면 None(판정 불가 — 지금 그대로)."""
-    a, b = (fixed or {}).get("fields") or {}, (prop or {}).get("fields") or {}
-    new = {k: b[k] for k in b if k not in a}
-    if not new or any(b.get(k) != a[k] for k in a):
-        return None
-    keys = {t["key"] for t in told_of(name, {"instructions": history}, adapter) if t["ok"]}
-    head = (_load(Path(adapter), f"add_{Path(adapter).stem}").ADAPTER.get("expects") or {}).get("columns") or {} if adapter else {}
-    return new if all({f"{p}.{x}" for p in ("columns", "unlock", "role") for x in (k, head.get(k))} & keys for k in new) else None
-
-
 def settle(name, adapter, proposed_schema, history=None):
     """초안을 받은 뒤 — 초안의 스키마가 병합 키에서 등록 스키마와 다르면 **판정 불가**로 멈춘다(쓰지 않는다) · 같으면 등록 스키마를
-    **바이트 그대로** 검수 자리에 두고 `(어댑터, 그 스키마)`를 돌려준다(스키마 문면이 달라도 등록 판이 정본이다) · 사람이 지시한
-    새 칸만 더했으면 등록 스키마 + 그 칸(`schema_version` + 1 — 확정이 모든 변형을 다시 관문에 · B213 ④)."""
+    **바이트 그대로** 검수 자리에 두고 `(어댑터, 그 스키마)`를 돌려준다(스키마 문면이 달라도 등록 판이 정본이다 — 스키마는 고정 · B250)."""
     v = of(name)
-    from cli.register import draft as draft_mod
+    from cli.register import colmap, draft as draft_mod
     fixed_p = draft_mod._at(v["schema"])
     fixed = json.loads(fixed_p.read_text(encoding="utf-8"))
     if proposed_schema is not None and Path(proposed_schema).exists():
@@ -431,16 +377,8 @@ def settle(name, adapter, proposed_schema, history=None):
         except ValueError:
             prop = {}
         diff = schema_diff(fixed, prop)
-        add = added(fixed, prop, history, adapter, name) if diff else None
-        if add:
-            out = {**fixed, "schema_version": int(fixed.get("schema_version") or 1) + 1,
-                   "fields": {**fixed["fields"], **add}}
-            print(f"   칸 더하기 — 등록 스키마 + {sorted(add)} (기존 칸 그대로 · schema_version {out['schema_version']}) — "
-                  f"확정이 이 doc_type의 모든 변형을 새 스키마로 다시 관문에 세운다")
-            dst = REVIEW / name / "schema.json"
-            write_file(dst, json.dumps(out, ensure_ascii=False, indent=2, default=store.plain) + "\n")
-            return adapter, dst
-        _keep(name, "unmappable", prop.get("unmappable") or [])                 # 이 양식이 안 읽는 열 — 이유 (B220 ①)
+        if not colmap.load(name):                                              # 대응표의 안 읽음은 사람 확정 — 초안이 덮지 않는다 (B250)
+            _keep(name, "unmappable", prop.get("unmappable") or [])             # 이 양식이 안 읽는 열 — 이유 (B220 ①)
         if diff:
             raise SystemExit(                                                                               # [상태]
                 f"[생성] 판정 불가 — '{v['doc_type']}'의 스키마를 바꿔야 맞는 양식이다 · 초안을 쓰지 않았다"
@@ -463,7 +401,6 @@ def notes(name, st, samples):
     if not of(name):
         return None
     from cli.register import draft as draft_mod
-    tb = "\n".join(table(name, match(name, draft_mod._at(st["adapter"]), st))) + "\n" if of(name).get("inherit") else ""
     from parser.reader import read
     from parser import preflight
     try:
@@ -478,7 +415,7 @@ def notes(name, st, samples):
     used = {str(c) for c in cols.values()}
     absent = sorted(fields - set(cols))
     extra = [lab for i, lab in enumerate(labels, 1) if lab and _col(i) not in used]
-    return tb + (f"   변형 열 대조 — 스키마 필드 {len(fields)} 중 이 양식이 읽는 것 {len(fields & set(cols))} · "
+    return (f"   변형 열 대조 — 스키마 필드 {len(fields)} 중 이 양식이 읽는 것 {len(fields & set(cols))} · "
             f"이 양식에 없는 필드 {len(absent)}" + (f" {absent} — 그 문서에서는 값이 비어 들어온다" if absent else "") + " · "
             f"스키마 밖 열 {len(extra)}" + (f" {extra} — 읽지 않는다(스키마는 그대로 · 더하려면 --instruct)" if extra else ""))
 
@@ -506,30 +443,6 @@ def confirm(name, st, approved_by, mod, at):
     v = of(name)
     dt, vname = v["doc_type"], v["name"]
     reg_sc = registry.schema_path(dt)
-    m = match(name, draft_mod._at(st["adapter"]), st)
-    open_c = [h for h in m["conflict"] if h not in m["told"]]
-    if open_c:
-        print(f"■ 확정 멈춤 — 헤더 충돌 {len(open_c)} {open_c}: 변형마다 다른 필드로 확정돼 있다 — 사람이 고른다")
-        for h in open_c:
-            print(f"     {h} — " + " · ".join(f"{f}({'·'.join(ns)})" for f, ns in m["C"][h].items()))
-        print(f"  ▶ 다음 줄: python -m cli.register review {name} --instruct \"'{open_c[0]}'는 <필드>로 읽는다\"")
-        return 1
-    mine = json.loads(draft_mod._at(st["schema"]).read_text(encoding="utf-8"))
-    add = added(json.loads(reg_sc.read_text(encoding="utf-8")), mine, st.get("instructions"), draft_mod._at(st["adapter"]), name) \
-        if reg_sc and draft_mod._at(st["schema"]).read_bytes() != reg_sc.read_bytes() else None
-    if add:
-        bad = [x for x in gate_all(dt, draft_mod._at(st["schema"]), ledger=False) if not x[1]]   # 더한 칸은 다른 변형의 열 대장 밖
-        if bad:
-            print(f"■ 확정 멈춤 — 칸 더한 스키마로 변형 {len(bad)}개가 관문 FAIL ({' · '.join(n for n, *_r in bad)}) — 쓰지 않았다")
-            from cli.register import gate
-            for n, _ok, _k, o in bad:
-                for code, label, detail in gate.fail_lines(o)[:3]:
-                    print(f"  [FAIL] {n} · {code or ''}  {label}" + (f" — {detail}" if detail else ""))
-            return 1
-        write_file(reg_sc, draft_mod._at(st["schema"]).read_bytes())
-        print(f"   칸 더하기 — {dt} 스키마 새 판(schema_version {mine.get('schema_version')}) · 더한 칸 {sorted(add)} · "
-              f"모든 변형 관문 PASS {len(registry.variants_of(dt))}")
-        print("   이미 넣은 문서는 다시 넣지 않아도 된다 — 더한 칸만 비어 있다 · 채우려면 그 양식 문서를 다시 넣는다")
     if not reg_sc or draft_mod._at(st["schema"]).read_bytes() != reg_sc.read_bytes():
         raise SystemExit(f"[확정] 판정 불가 — 작업 자리의 스키마가 '{dt}'의 등록 스키마와 바이트가 다르다(변형은 스키마를 바꾸지 않는다)\n"  # [상태]
                          f"  근거 — {paths.show(draft_mod._at(st['schema']))} ↔ {paths.show(reg_sc) if reg_sc else '등록 스키마 없음'}\n"

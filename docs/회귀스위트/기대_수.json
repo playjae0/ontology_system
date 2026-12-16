@@ -7,71 +7,71 @@
   },
   "test_places": {
    "n": 32,
-   "secs": 13
+   "secs": 9
   },
   "test_g3": {
    "n": 77,
-   "secs": 2
+   "secs": 1
   },
   "test_query": {
    "n": 105,
-   "secs": 15
+   "secs": 16
   },
   "test_ops": {
    "n": 62,
-   "secs": 7
+   "secs": 6
   },
   "test_intake": {
    "n": 100,
-   "secs": 26
+   "secs": 22
   },
   "test_ingest_view": {
    "n": 82,
-   "secs": 45
+   "secs": 39
   },
   "test_coord": {
    "n": 116,
-   "secs": 21
+   "secs": 20
   },
   "test_catalog": {
    "n": 104,
-   "secs": 39
+   "secs": 33
   },
   "test_safety": {
    "n": 36,
-   "secs": 81
+   "secs": 66
   },
   "test_judge": {
    "n": 114,
-   "secs": 32
+   "secs": 29
   },
   "test_build": {
    "n": 84,
-   "secs": 33
+   "secs": 28
   },
   "test_rebuild": {
    "n": 52,
-   "secs": 33
+   "secs": 25
   },
   "test_g6_rehearsal": {
    "n": 18,
-   "secs": 9
+   "secs": 7
   },
   "test_structure": {
    "n": 122,
-   "secs": 57
+   "secs": 47
   },
   "test_g6_capture": {
    "n": 12,
-   "secs": 17
+   "secs": 16
   },
   "test_g6_close": {
    "n": 41,
-   "secs": 55
+   "secs": 51
   },
   "test_contract": {
    "n": 70,
-   "secs": 17
+   "secs": 14
   },
   "test_p1_core6": {
    "n": 44,
@@ -87,23 +87,23 @@
   },
   "test_p1_form": {
    "n": 35,
-   "secs": 4
+   "secs": 3
   },
   "test_p1_media": {
    "n": 23,
-   "secs": 8
+   "secs": 5
   },
   "test_p2": {
    "n": 69,
    "secs": 8
   },
   "test_p3_register": {
-   "n": 128,
-   "secs": 68
+   "n": 124,
+   "secs": 46
   },
   "test_p3_prompt": {
    "n": 60,
-   "secs": 2
+   "secs": 1
   },
   "test_p3_gate": {
    "n": 79,
@@ -111,27 +111,27 @@
   },
   "test_p3_view": {
    "n": 32,
-   "secs": 7
+   "secs": 6
   },
   "test_p3_recover": {
    "n": 38,
-   "secs": 2
+   "secs": 1
   },
   "test_p3_screen": {
    "n": 52,
-   "secs": 11
+   "secs": 8
   },
   "test_p3_ledger": {
    "n": 46,
-   "secs": 5
+   "secs": 4
   },
   "test_p3_flow": {
    "n": 69,
-   "secs": 15
+   "secs": 12
   },
   "test_2a_gateway": {
    "n": 79,
-   "secs": 10
+   "secs": 6
   },
   "test_viewer": {
    "n": 62,
@@ -139,11 +139,11 @@
   },
   "verify_roundtrip": {
    "n": 50,
-   "secs": 1
+   "secs": 0
   },
   "test_site": {
    "n": 42,
-   "secs": 28
+   "secs": 25
   }
  },
  "log": [
@@ -1722,6 +1722,14 @@
    "from": 127,
    "to": 128,
    "why": ""
+  },
+  {
+   "at": "2026-12-16",
+   "head": "bc078a5",
+   "suite": "test_p3_register",
+   "from": 128,
+   "to": 124,
+   "why": "B250 변형 매칭표 · 칸 더하기 · 확정 충돌 · 옮김 · 확정 매칭 초안 어서션 지움 5(대응표 · 고칠 줄 · G4V가 잡는다) + 대응표 1"
   }
  ]
 }

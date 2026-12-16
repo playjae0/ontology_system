@@ -79,11 +79,12 @@ def nearby(surface, up=None, sk=None, nodes=None):
     below = set(sk.under(sk.by_name[up])) if sk and up in sk.by_name else set()
     emb = narrow.narrow_choice()[0] == "embed" and surface
     every = listing(None, sk) if nodes is None else nodes
+    qv, cv = (matcher._vec({"q": surface})["q"], matcher._vec({i: " ".join([x["name"]] + x["aliases"]) for i, x in enumerate(every)}, cand=True)) if emb else (None, {})
     scored = []
     for i, x in enumerate(every):
         names = [x["name"]] + x["aliases"]
         s = max(len(q & words(y)) for y in names) + 2 * any(key(a) == qk for a in x["aliases"])
-        s += embeddings.cosine(matcher._vec(surface), matcher._vec(" ".join(names), cand=True)) if emb else 0
+        s += embeddings.cosine(qv, cv[i]) if emb else 0
         if s > 0:
             scored.append((-(s + 0.5 * bool(sk and sk.by_name.get(x["canonical"]) in below)), i, x))
     return [x for _s, _i, x in sorted(scored)[:matcher.candidate_top_n()]]
