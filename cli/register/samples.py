@@ -75,6 +75,12 @@ def _read_sheet(roles):
     return reads[0] if len(roles or {}) >= 2 and len(reads) == 1 else None
 
 
+def read_sheet(sample):
+    """표본 하나의 읽음 시트 — 등록 입구(`sample_roles`)가 기록한 시트 역할에서(B251 — 컬럼 대응표 · 조립 어댑터) · 시트 하나면 None."""
+    from cli.ingest import doc_id_of
+    return _read_sheet(SH.roles_of(doc_id_of(sample)))
+
+
 def sheet_fact(roles_map, kind):
     """**생성 입력의 사실 한 줄**(B214 ④) — 표 계열 · 시트 둘 이상인 표본의 읽음 시트 · 아니면 빈 글.
     계열을 모르면(새 등록) 그 읽음 시트 하나만 형태를 잰다."""

@@ -39,6 +39,8 @@ def _child(code, answers, log, argv):
         name = next((n for n, h in heads.items() if h in sm), "ping" if not sm else "?")
         with open(log, "a", encoding="utf-8") as f:
             f.write(name + "\n")
+        with open(log + ".in", "a", encoding="utf-8") as f:    # 입력 덤프(B251 — 길의 `in_has`가 잰다)
+            f.write(json.dumps([m["content"] for m in payload["messages"] if m["role"] == "user"], ensure_ascii=False) + "\n")
         body = json.dumps(answers.get(name, {}), ensure_ascii=False) if payload.get("response_format") else "pong"
         return {"choices": [{"message": {"content": body}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 10, "completion_tokens": 5}}
     G._post = _post
@@ -62,8 +64,8 @@ def _setup(code, out):
     for lay in FIX["layers"]:
         bootstrap(lay, echo=False)
     dt = FIX["table"]
-    P.ensure(P.adapters(f"{dt}.py")).write_text((FX.ADAPTERS / "cp.py").read_text(encoding="utf-8").replace('"doc_type": "cp"', f'"doc_type": {dt!r}'),
-                                                encoding="utf-8")
+    P.ensure(P.adapters(f"{dt}.py")).write_text((FX.ADAPTERS / "cp.py").read_text(encoding="utf-8").replace('"doc_type": "cp"', f'"doc_type": {dt!r}')
+                                                .replace('"header_row": 3,', '"sheet": "관리계획서", "header_row": 3,', 1), encoding="utf-8")  # 기존 양식의 시트 이름(B251)
     sc = json.loads(P.fixture_schemas("cp.json").read_text(encoding="utf-8"))
     registry.register(dt, layer=FIX["layers"][0], adapter=f"adapters/{dt}.py", schema=f"schemas/{dt}.json", adapter_version="1.0",
                       approved_by="연기 시험", approved_at="2026-12-16T00:00:00+00:00")
@@ -82,8 +84,15 @@ def _setup(code, out):
                 ws.cell(r, 12).value = spec["new"] if r == 3 else f"메모{r}"
         for c, v in spec.get("rename", {}).items():
             ws.cell(3, int(c)).value = v
+        if spec.get("down"):                                 # 헤더를 아래로 — 제목 아래 빈 행 · 병합도 같이(B251)
+            mg, k = [m.bounds for m in ws.merged_cells.ranges], spec["down"]
+            _ = [ws.unmerge_cells(str(m)) for m in list(ws.merged_cells.ranges)] + [ws.insert_rows(3, k)]
+            _ = [ws.merge_cells(start_row=r1 + k * (r1 >= 3), start_column=c1, end_row=r2 + k * (r1 >= 3), end_column=c2) for c1, r1, c2, r2 in mg]
         for a, v in spec.get("cell", {}).items():
             ws[a] = v
+        ws.title = spec.get("sheet", ws.title)
+        if spec.get("extra"):                                # 앞에 다른 시트 하나(B251 — 읽음 시트는 등록 입구가 정한다)
+            wb.create_sheet(spec["extra"], 0)["A1"] = "참고 메모"
         wb.save(Path(out) / f"{name}.xlsx")
 
 
@@ -104,17 +113,20 @@ def main(argv):
     if s.returncode:
         print(f"  [FAIL] 준비 — rc {s.returncode}\n{(s.stdout + s.stderr)[-1500:]}")
         return 1
-    fails, out, got = 0, "", collections.Counter()
+    fails, out, got, inp = 0, "", collections.Counter(), ""
     for p in FIX["setup_live"] + FIX["paths"]:
         if p.get("args"):
             log.write_text("", encoding="utf-8")
+            Path(f"{log}.in").write_text("", encoding="utf-8")
             args = [a.replace("{s}", str(smp)).replace("{raw}", str(code / "tests/fixtures/raw")) for a in p["args"]]
             r = sub(["--child", str(code), json.dumps(p.get("answers", {}), ensure_ascii=False), str(log), *args], _env(home))
             out, rc = r.stdout + r.stderr, r.returncode
             got = collections.Counter(n for n in log.read_text(encoding="utf-8").split() if n != "ping")
+            inp = Path(f"{log}.in").read_text(encoding="utf-8")
         bad = ([f"rc {rc} (기대 {p['rc']})"] if "rc" in p and rc != p["rc"] else []) + \
               [f"{k} 호출 {got.get(k, 0)} (기대 {n})" for k, n in (p.get("calls") or {}).items() if got.get(k, 0) != n] + \
-              [f"표지 없음: {h!r}" for h in p.get("has", []) if h not in out] + (["Traceback"] if "Traceback" in out else [])
+              [f"표지 없음: {h!r}" for h in p.get("has", []) if h not in out] + [f"입력에 없음: {h!r}" for h in p.get("in_has", []) if h not in inp] + \
+              (["Traceback"] if "Traceback" in out else [])
         fails += bool(bad)
         print(f"  [{'FAIL' if bad else 'PASS'}] {p['name']}" + (f"  — {' · '.join(bad)}" if bad else f"  — 호출 {dict(sorted(got.items()))}"))
         if bad:

@@ -1347,7 +1347,8 @@ from core.llm import narrow as _NW250                                       # no
 def _m250():
     r = lambda f, h, by, c, req=False: {"field": f, "기존 헤더": f, "role": "attribute", "category": None, "attr_name": None, "required": req, "이번 헤더": h, "근거": by, "확신": c,  # noqa: E731
                                         "까닭": "", "기존 값": ["a1"]}
-    return {"doc_type": "b250t", "work": "b250t@V", "기존": "기본", "기존 헤더 수": 3, "표본": "V.xlsx", "header_row": 3, "data_start_row": 4,
+    return {"doc_type": "b250t", "work": "b250t@V", "기존": "기본", "sheet": None, "시트": "S", "header_row": 3, "data_start_row": 4, "후보": [], "줄": {},
+            "헤더 확인": False,
             "rows": [r("공정명", "공정 명칭", "LLM", 0.5, True), r("규격", "규격", "이름 같음", 1.0), r("비고", "메모", "LLM", 0.95)],
             "이번 헤더": {"공정 명칭": ["노칭"], "규격": ["1"], "메모": ["x"], "개정일": ["d"]}, "extra": [{"헤더": "개정일", "처분": _CM.SKIP}], "cells": {}}
 _m = _m250()
@@ -1357,12 +1358,12 @@ _said250, _out250 = iter(["n"]), io.StringIO()
 _keep250 = (_SC250.interactive, _SC250.answer, _CM.save)
 _SC250.interactive, _CM.save = (lambda: False), (lambda m: None)
 with contextlib.redirect_stdout(_out250):
-    _rc250a = _CM._confirm(_m250())
+    _rc250a = _CM._confirm(_m250(), None)
     _SC250.interactive, _SC250.answer = (lambda: True), (lambda *a, **k: next(_said250))
-    _rc250n = _CM._confirm(_m250())
+    _rc250n = _CM._confirm(_m250(), None)
     _mt = _m250(); _mt["rows"][1]["주의"] = "← 이번 컬럼 '규격'은 한 대상에 값이 여럿(대상 2개 중 2) — 대응이 맞나?"; _mt["rows"][0]["확신"] = 0.95
     _said250 = iter(["", "3", ""])
-    _rc250t = _CM._confirm(_mt)
+    _rc250t = _CM._confirm(_mt, None)
 _SC250.interactive, _SC250.answer, _CM.save = _keep250
 _calls250, _vk250, _nk250 = [], _MT250._vec, _NW250.narrow_choice
 _MT250._vec = lambda t, cand=False: _calls250.append(cand) or _vk250(t, cand)
@@ -1375,7 +1376,7 @@ _o250 = _out250.getvalue()
 show("B250 ⓑⓒⓔ 대응표 — 확신 문턱 아래 「← 확인」 + 표본 값 줄 · 고칠 줄 세 꼴이 그 줄을 바꾼다(번호=없음 · 가=번호 → 근거 사람) · 못 알아들은 조각은 "
      "이름으로 · 비대화형은 확정하지 않고 다음 줄 · n은 다른 종류의 문서 줄(rc 0) · G4L 줄을 맞다고 하면 세 갈래 · ③은 그 줄을 비우고 다시 확정 · "
      "후보 벡터 저장 1회(질의 1)",
-     "← 확인" in _scr250.splitlines()[2] and "기존 표본: a1" in _scr250 and "← 확인" not in _scr250.splitlines()[5]
+     "← 확인" in _scr250.splitlines()[4] and "기존 표본: a1" in _scr250 and "← 확인" not in _scr250.splitlines()[7]   # 고침(B251 — 이번 문서 두 줄이 앞에)
      and _m["rows"][2]["이번 헤더"] == "개정일" and _m["rows"][2]["근거"] == "사람" and {e["헤더"] for e in _m["extra"]} == {"메모"}
      and _bad250 == ["9=규격", "2=없는이름"]
      and _rc250a == 1 and "확인 필요 1줄 · 필수 비어 있음 0줄 — 확정하지 않았다" in _o250 and "▶ 다음 줄" in _o250
@@ -1383,6 +1384,22 @@ show("B250 ⓑⓒⓔ 대응표 — 확신 문턱 아래 「← 확인」 + 표�
      and "① 새 doc_type ② 스키마 판 ③ 그 컬럼을 안 읽음" in _o250 and _rc250t is True and _mt["rows"][1]["이번 헤더"] is None
      and _calls250 == [False, True] and _nb250 and _nb250[0]["name"] == "노칭",
      f"{_bad250} · {_calls250} · {_o250[-300:]}")
+
+# B251 ⓒ 헤더 확인 — 「← 헤더 확인」이 남으면 Enter가 확정하지 않는다 · 같은 화면의 헤더= · 데이터= 줄이 사람 헤더로 다시 만든다(remake 한 번) ·
+# 기존 헤더 행으로 돌아가는 갈래 0(grep)
+_m251 = {**_m250(), "후보": [4, 3, [3, 4]], "줄": {3: "작성 홍길동 · 개정", 4: "공정구분 · 공정명"}, "헤더 확인": True, "header_row": 4, "data_start_row": 5}
+_said251, _made251, _out251 = iter(["", "헤더=3-4 · 데이터=6", ""]), [], io.StringIO()
+_SC250.interactive, _SC250.answer, _CM.save = (lambda: True), (lambda *a, **k: next(_said251)), (lambda m: None)
+with contextlib.redirect_stdout(_out251):
+    _rc251 = _CM._confirm(_m251, lambda m: _made251.append((m["header_row"], m["data_start_row"], m["헤더 사람"])) or {})
+_SC250.interactive, _SC250.answer, _CM.save = _keep250
+_src251 = Path(_CM.__file__).read_text(encoding="utf-8")
+show("B251 ⓒ 헤더 확인 — 후보 줄이 화면 머리에 · 「← 헤더 확인」이면 Enter가 확정하지 않는다 · 헤더= · 데이터= 줄이 사람 헤더로 다시 만든다(한 번) · "
+     "기존 헤더 행으로 돌아가는 갈래 0 · 헤더 물음(ask_header) 0",
+     "헤더 후보 — 3행: 작성 홍길동" in _out251.getvalue() and "헤더 확인 — 헤더=<행> 줄로 고른다" in _out251.getvalue()
+     and _made251 == [([3, 4], 6, True)] and _rc251 is True
+     and not re.search(r"exp0(\.get\(|\[)[\"']header_row", _src251) and "ask_header" not in _src251,
+     f"{_made251} · {_rc251} · {_out251.getvalue()[-300:]}")
 
 # ============================================================ B25 골격 확정
 
