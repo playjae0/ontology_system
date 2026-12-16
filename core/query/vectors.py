@@ -182,18 +182,6 @@ def count(kind=None):
         con.close()
 
 
-def fingerprint(kind=None):
-    """지금 판 저장의 지문 — 글 해시 → 벡터 해시(시험이 「이어 만든 저장 = 처음부터 만든 저장」을 잰다)."""
-    con = _open(write=False)
-    if con is None:
-        return {}
-    try:
-        q = "SELECT ver, v FROM v WHERE backend = ?" + (" AND kind = ?" if kind else "")
-        return {ver: hashlib.sha256(b).hexdigest()[:16] for ver, b in con.execute(q, [E.backend_id(), *([kind] if kind else [])])}
-    finally:
-        con.close()
-
-
 def plan(jobs, ready=None):
     """`[(종류, {id: 재료})]`의 진행 계획을 먼저 세운다 — 줄이 처음부터 두 종류의 분모를 말한다(임베딩 0 · 저장은 읽기만).
     `ready`는 색인이 맞은 종류의 `{종류: (있는 수, 전체)}`(B161 — 글을 조립하지 않은 몫)."""

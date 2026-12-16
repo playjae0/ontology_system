@@ -117,8 +117,3 @@ def search(query, k=8, index=None):
     idx = index if index is not None else build()
     sc = idx.score(query)
     return sorted(sc.items(), key=lambda kv: (-kv[1], kv[0]))[:k]
-
-
-def docs_of(hits):
-    """청크 id → doc_id. `{doc_id}:{…}` 꼴이 계약이다(문서 7 §7.2)."""
-    return [cid.split(":", 1)[0] for cid, _ in hits]

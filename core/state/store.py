@@ -324,7 +324,7 @@ def clear_resolution(kind, match, *, decision):
 
 # **행 단위 사실을 모으는 큐 kind**(B72 ② · 사내 실측 열한째). 같은 필드가 118행이면
 # 사람이 판정할 것은 **하나**다 — 「meta 열이 스키마에 없다」. 118건으로 쌓이면 화면이
-# 그 하나를 말하지 못하고, 다른 kind가 그 아래 묻힌다. 큐 kind는 닫힌 20종 그대로다 —
+# 그 하나를 말하지 못하고, 다른 kind가 그 아래 묻힌다. 큐 kind는 닫힌 19종 그대로다 —
 # **세는 단위만 행에서 (문서 × 키)로 바꾼다.**
 AGG_KINDS = ("unknown_field", "missing_field", "orphan_anchor", "orphan_attach")
 LOC_KEEP = 5            # payload에 남기는 locator·값의 앞 N — 사람이 찾아갈 실마리

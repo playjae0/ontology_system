@@ -123,7 +123,6 @@ AUTO_FIX = {
     "전 필드의 role이 닫힌 5종 안": "닫힌 5종 밖 값이 문면에 있다",
     "파서 출력에 스키마 밖 필드 없음": "스키마 밖 필드 이름이 문면에 있다",
     "adapter.doc_type == schema.doc_type": "어긋난 두 값이 문면에 있다",
-    "확정한 컬럼 대응표 그대로": "대응표의 열문자가 문면에 있다 (B250 · G4V)",
     "여러 시트 표본의 표 어댑터는 expects.sheet": "읽을 시트 이름이 문면에 있다 (B214 ④ · G4S)",
     "필수 키 4종": "빠진 키 이름이 문면에 있다",
     "헤더 4키": "빠진 키 이름이 문면에 있다",
@@ -469,8 +468,9 @@ def _finish_generate(doc_type, st, samples, pkg=None, verdict=None):
         print(f"\n   ▶ 다음 두 줄이면 끝난다 — 뷰를 보고 승인한다:")
         print(f"       (뷰 확인) {paths.show(REVIEW / doc_type / 'view.html')}")
         print(f"       python -m cli.register confirm {doc_type} --by <승인자>")
-        print(f"   고칠 것이 있을 때만: python -m cli.register review {doc_type} "
-              f"--instruct \"…\"  (좌표 LLM 보조·추출 리허설도 그쪽이다)")
+        from cli.register import variant as variant_mod
+        print(f"   고칠 것이 있을 때만: " + (variant_mod.REDO if variant_mod.of(doc_type) else f"python -m cli.register review {doc_type} "
+              f"--instruct \"…\"  (좌표 LLM 보조·추출 리허설도 그쪽이다)"))
         return rc
     print(f"   기계 관문 FAIL — **뷰를 만들지 않았다.** 산출은 "
           f"{paths.show(REVIEW / doc_type)}에 남겼다\n")
@@ -678,7 +678,7 @@ def machine_gate(doc_type, st, samples, pkg=None, *, fix=True):
         ok, out = variant_mod.lock(doc_type, st, ok, out)            # G4V — 확정한 컬럼 대응표 그대로 (B250)
         ok, out = samples_mod.sheet_check(st, _roles, ok, out)       # G4S — 여러 시트 표본의 표 시트 이름 (B214 ④)
         if variant_mod.of(doc_type):
-            print("   아래 G 줄은 코드가 초안 어댑터를 표본에 돌려 본 검사다(LLM 0) · LLM 판정은 문답 · 초안")
+            print("   아래 G 줄은 코드가 대응표로 조립한 어댑터를 표본에 돌려 본 검사다(LLM 0)")
         print(f"   기계 관문(하네스): {'PASS' if ok else 'FAIL'} — "
               f"{out.count('[PASS]')} PASS / {out.count('[FAIL]')} FAIL")
         for _w in (ln for ln in out.splitlines() if "제목 행으로 보인다" in ln):     # 경고 — FAIL 아님 (B215 ①)

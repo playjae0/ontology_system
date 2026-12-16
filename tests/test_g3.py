@@ -446,7 +446,7 @@ except Exception as e:                                        # noqa: BLE001
          False, f"{type(e).__name__}: {e}")
 mf = [x for x in store.read(store.QUEUE, [])
       if x["kind"] == "missing_field" and x["doc_id"] == "CPBAD"]
-show("계약 위반이 missing_field 큐로 표면화 (새 kind 신설 없음 — 닫힌 20종)",
+show("계약 위반이 missing_field 큐로 표면화 (새 kind 신설 없음 — 닫힌 19종)",
      len(mf) == 1, str([x["reason"] for x in mf]))
 
 # 엣지 끝점의 `@` 표기는 from·to 어느 쪽에도 온다. 한쪽만 해소하면 스키마가 선언한

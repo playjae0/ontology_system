@@ -438,6 +438,17 @@ import re as _re2                                                    # noqa: E40
 import shutil as _sh                                                 # noqa: E402
 from core.llm import embeddings as _E                                # noqa: E402
 from core.query import hybrid as _H, status as _QS, vectors as _V    # noqa: E402
+
+
+def _fp(kind):                       # 저장의 지문 — 글 해시 → 벡터 해시(시험 쪽 잣대 · B254 — 제품 함수 지움)
+    import hashlib as _hl
+    con = _V._open(write=False)
+    try:
+        return {ver: _hl.sha256(b).hexdigest()[:16] for ver, b in con.execute("SELECT ver, v FROM v WHERE kind = ?", [kind])} if con else {}
+    finally:
+        con and con.close()
+
+
 _lay = _SRC["layout.js"]
 show("① 힘 배치는 화면 밖 워커가 돌고 시간으로 끊지 않는다 — 워커를 띄우는 자리 하나 · 시간 예산 끊기 0 · 난수 0",
      _lay.count('new Worker("/static/force_worker.js")') == 1
@@ -476,14 +487,14 @@ _E.embed_many = _many
 _kept = _V.count("nodes")
 _V.begin()
 _H.warm()
-_st, _resumed = dict(_V.STATS["nodes"]), _V.fingerprint("nodes")
+_st, _resumed = dict(_V.STATS["nodes"]), _fp("nodes")
 _sh.rmtree(_P.vectors(), ignore_errors=True)
 _V.SAVE_EVERY = _save_every
 _V.begin()
 _H.warm()
 show("④ 벡터 이어 만들기 — 끊기 전 저장분은 재사용 · 나머지만 만든다 · 이어 만든 저장 = 처음부터 만든 저장",
      _kept and _st["reused"] == _kept and _st["made"] + _st["reused"] == len(_g["nodes"])
-     and _resumed == _V.fingerprint("nodes"), f"저장 {_kept} · 다시 {_st}")
+     and _resumed == _fp("nodes"), f"저장 {_kept} · 다시 {_st}")
 show("④ 진행 줄 — 저장마다 「벡터 — 노드 n/m · 청크 n/m · 경과 · 남은 예상」",
      _lines and all(_re2.match(r"^벡터 — 노드 [\d,]+/[\d,]+ · 청크 [\d,]+/[\d,]+ · 경과 [\d.]+초 · 남은 예상 ", x)
                     for x in _lines), _lines[0] if _lines else "")

@@ -465,7 +465,8 @@ def _ops_chain():
     ops.rename("quality", _nid(f[2]), f[2] + " 개명", A)
     ops.obsolete("quality", _nid(f[3]), A, reason="동치")
     n4 = _nid(f[4])
-    keys = [k for k, *_r in ops.edge_keys("quality", n4)]
+    _hm = next(lay for lay, n in World().nodes() if n["id"] == n4)          # 배분표 번호 — 집 그래프는 번호 · 다른 층은 「층:번호」
+    keys = [i if lay == _hm else f"{lay}:{i}" for lay, og in World().graphs.items() for i, e in enumerate(og.edges) if n4 in (e["src"], e["dst"])]
     node4 = World().get(n4)
     ops.split("quality", n4, {"targets": [
         {"canonical": f[4] + " 갑", "aliases": [a["surface"] for a in node4["aliases"]],
@@ -473,7 +474,6 @@ def _ops_chain():
         {"canonical": f[4] + " 을", "aliases": [], "provenance": [], "edges": []}]}, A)
     log["split 끝점없음"] = World().dangling()
     ops.alias("quality", f[5], f[5] + " 별칭", A)
-    log["merge_targets"] = sorted(c["canonical"] for c in ops.merge_targets("quality", _nid(f[6])))
     w = World()
     e = next(e for e in w.graphs["quality"].edges if e["rel"] == "causes" and e.get("status") != "deleted_by_user")
     ops.delete_edge("process", e["src"], e["rel"], e["dst"], A)   # 친 층에 없는 엣지 — 층 전부에서 찾는다
@@ -498,7 +498,7 @@ _diff += [k for k in _a[1] if _a[1][k] != _b[1][k]]
 _diff += [k for k in _a[3] if _a[3][k] != _b[3][k]]
 _homes = {mv: sorted({l for l, n in World().nodes() if n["category"] == MOVE_CAT}) for mv in (True,)}
 show("ⓔ 집 이동 동치 — merge·split 뒤 끝점 없는 엣지 0 · rename·obsolete·split·transfer·alias·delete_edge·"
-     "merge_targets · 질의 확장 · show tree·edges · 내보내기가 층 표시만 빼고 같다(표·산문 × 층 둘)",
+     "질의 확장 · show tree·edges · 내보내기가 층 표시만 빼고 같다(표·산문 × 층 둘)",
      not _diff and not _a[1]["merge 끝점없음"] and not _b[1]["merge 끝점없음"]
      and not _b[1]["split 끝점없음"] and not _b[2]["끝점없음"] and _homes[True] == ["process"],
      f"다름 {_diff} · 옮긴 쪽 {MOVE_CAT} 집 {_homes[True]} · 노드 {len(_b[2]['노드'])} · 엣지 {len(_b[2]['엣지'])} · "

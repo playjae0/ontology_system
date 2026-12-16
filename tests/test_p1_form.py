@@ -121,7 +121,7 @@ try:
          _LLM.usage_total()["calls"] == _u0,
          f"{_LLM.usage_total()['calls'] - _u0}회")
     _q = [x for x in store.read(store.QUEUE, []) if x["kind"] == "hierarchy_unresolved"]
-    show("③ⓓ 구간 밖 표본이 **큐 1건**을 남긴다 (닫힌 20종 안 · 새 kind 0)",
+    show("③ⓓ 구간 밖 표본이 **큐 1건**을 남긴다 (닫힌 19종 안 · 새 kind 0)",
          len(_q) == 1 and _q[0]["doc_id"] == "TOC02"
          and _q[0]["payload"]["case"] == "size_out_of_band",
          str([(x["doc_id"], x["payload"]["case"]) for x in _q]))

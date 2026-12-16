@@ -401,7 +401,7 @@ def _cmd_generate_package(doc_type, layer, samples, hint, no_fewshot,
 
     `operating`(스키마만 새 판 — B150 ③)이면 그 재료를 `human.hint`의 `schema_only`에(`--no-fewshot`과 같은 그릇) ·
     `system.adapter_skeleton`은 스켈레톤 대신 **운영 어댑터의 전문**(키 수 그대로 — 값만 바뀐다 · 생성 지시문이 그렇게 읽는다).
-    `variant`(같은 종류의 다른 양식 — B190 ①)면 그 재료를 `human.hint.variant`에 · 스켈레톤 대신 **가장 가까운 변형의 어댑터 전문**."""
+    `variant`(같은 종류의 다른 양식 — B190 ①)면 그 재료를 `human.hint.variant`에(어댑터는 컬럼 대응표가 조립 — B254)."""
     from core.state.bootstrap import coord_layer, load_config   # 이름 규칙은 공통 config에서 얹는다
     # **골격 목록은 등록 층 몫 함수 하나에서**(B100 ②) — 좌표 층 몫 + 이 층 자기 골격 · 노드마다 몫 표시
     _sk_nodes = tagger.registration_list(layer, coord_layer())
@@ -469,8 +469,7 @@ def _cmd_generate_package(doc_type, layer, samples, hint, no_fewshot,
             # 그 파일을 열 수 없어 뼈대를 **작문**하게 된다. 실측: 전송분의 extract가
             # 시그니처와 docstring에서 끝났다. 시스템 키는 **5 그대로**다 — 값의
             # 형태만 바뀐다(문서 6 §6.5 표).
-            "adapter_skeleton": (draft_mod._at((operating or variant["nearest"])["adapter"]).read_text(encoding="utf-8")
-                                 if (operating or variant)
+            "adapter_skeleton": (draft_mod._at(operating["adapter"]).read_text(encoding="utf-8") if operating
                                  else _strip_module_doc((KIT / "어댑터_스켈레톤.py").read_text(encoding="utf-8"))),
         },
     }
@@ -575,8 +574,7 @@ def _cmd_generate_draft(doc_type, layer, samples, pkg, revise):
                          f"     USE_MOCK=0 python -m cli.register generate "
                          f"{doc_type} --resume")
     print(f"   초안 수령: {draft_mod._rel(ad)} · {draft_mod._rel(sc)}"
-          + (" (스키마만 — 어댑터는 운영 판 그대로)" if draft_mod.schema_only_of(doc_type) else "")
-          + (" (어댑터만 — 스키마는 등록 판 그대로)" if draft_mod.variant_of(doc_type) else ""))
+          + (" (스키마만 — 어댑터는 운영 판 그대로)" if draft_mod.schema_only_of(doc_type) else ""))
     if gateway.usage_total()["calls"]:
         from cli import _screen
         print(f"   {_screen.usage_line()}")          # 문구는 한 함수 (B96 ③)
@@ -606,14 +604,16 @@ def cmd_generate(doc_type, layer, samples, hint="", interview=False,
     `--variant [이름]`은 같은 종류의 다른 양식(스키마 그대로 · 어댑터를 더한다 — B190 ① · `cli/register/variant.py`) ·
     `--as <이름>`은 새 doc_type이다(스키마도 새로).
     """
+    from cli.register import variant as variant_mod
     vr = None
+    if resume and variant_mod.of(doc_type):          # 변형은 코드 생성이 없다 — 이어할 초안이 없다 (B254 ②)
+        raise SystemExit(f"[생성] {variant_mod.REDO}")                                                       # [사용법]
     if variant is None and not (revise or as_name or schema_only or resume) and registry.lookup(doc_type):
         revise, variant = _by_headers(doc_type, layer, samples)      # 등록된 이름 — 헤더로 먼저 판단 (B219 ①)
     if variant is not None:
-        if as_name or revise or schema_only:
-            raise SystemExit("[생성] --variant는 --as · --revise · --schema-only와 함께 쓰지 않는다 — "            # [사용법]
+        if as_name or revise or schema_only or resume:
+            raise SystemExit("[생성] --variant는 --as · --revise · --schema-only · --resume과 함께 쓰지 않는다 — "            # [사용법]
                              "변형의 새 판은 같은 이름으로 --variant <이름>을 다시 친다")
-        from cli.register import variant as variant_mod
         vr = variant_mod.prepare(doc_type, layer, samples, variant or None)
         doc_type, layer = vr["work"], vr["layer"]
     if as_name:

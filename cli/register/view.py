@@ -393,6 +393,9 @@ def _cmd_review_instruct(doc_type, st, instruct):
         # **고정 어댑터는 재생성하지 않는다**(B65 ④) — 여기서 막지 않으면 `draft_mod.draft`가
         # LLM으로 가고, 사람은 「지시를 줬다」고 믿는데 산출이 통째로 바뀐다.
         draft_mod.refuse_regenerate(doc_type, st, "뷰 확인")
+    from cli.register import variant as variant_mod
+    if variant_mod.of(doc_type):                     # 변형은 코드 생성이 없다 — 대응표로 고친다 (B254 ②)
+        return print(f"   {variant_mod.REDO}") or 1
     st["revision"] += 1
     st.setdefault("instructions", []).append(
         {"n": st["revision"], "instruction": instruct, "at": store._now(),
@@ -723,6 +726,5 @@ def cmd_status(doc_type):
     if _vw.exists():
         print(f"     (뷰 확인) {paths.show(_vw)}")
     print(f"     python -m cli.register confirm {doc_type} --by <승인자>")
-    print(f"     python -m cli.register review {doc_type} --instruct \"…\""
-          f"   (고칠 것이 있을 때만)")
+    print(f"     {variant_mod.REDO}" if variant_mod.of(doc_type) else f"     python -m cli.register review {doc_type} --instruct \"…\"   (고칠 것이 있을 때만)")
     return 0
