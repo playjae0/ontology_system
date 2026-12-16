@@ -28,7 +28,7 @@ BASE_ENV = {"USE_MOCK": "0", "LLM_GATEWAY_URL": "http://chat.stub/v1",
                                                    / "_no_such_llm_config.json")}
 #: 지울 키 — 남으면 탐침이 «설정된 상태»로 돈다.
 CLEAR = ("CHAT_TEMPERATURE", "EMBED_BACKEND", "EMBED_GATEWAY_URL", "EMBED_MODEL",
-         "LLM_API_KEY", "ONTO_HOME")
+         "LLM_API_KEY", "ONTO_HOME", "CHAT_MODEL_BY_POINT", "REASONING_EFFORT", "REASONING_EFFORT_BY_POINT")
 
 _RUNNER = r'''
 import json, sys, types

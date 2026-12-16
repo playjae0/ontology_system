@@ -50,7 +50,7 @@ import time
 import urllib.error
 import urllib.request
 
-from core.llm import fanout
+from core.llm import fanout, route
 from core.state import log
 
 _LOG = log.get(__name__)
@@ -333,7 +333,7 @@ def _temperature(raw):
 SIZE_KEYS = ("EMBED_BATCH", "EMBED_SAVE_EVERY", "IMAGE_MAX_EDGE", "IMAGE_QUALITY")  # 접속 · 모델에 매인 수(B185 ①) — 소문자 키 · 비우면 None
 CONFIG_KEYS = ("LLM_GATEWAY_URL", "LLM_API_KEY", "CHAT_MODEL", "EMBED_MODEL", "EMBED_BACKEND",
                "EMBED_GATEWAY_URL", "CANDIDATE_NARROW", "CHAT_TEMPERATURE", "PROGRESS_EVERY",
-               "LLM_TIMEOUT", "LLM_RETRY", "LLM_CONTEXT_TOKENS", "LLM_CONCURRENCY") + SIZE_KEYS
+               "LLM_TIMEOUT", "LLM_RETRY", "LLM_CONTEXT_TOKENS", "LLM_CONCURRENCY") + SIZE_KEYS + route.KEYS   # 지점별 모델 · 강도(B252 — `route.py`)
 
 
 def config():
@@ -368,7 +368,7 @@ def config():
             "timeout": float(get("LLM_TIMEOUT", 60)),
             "retry": int(get("LLM_RETRY", 2)),
             "concurrency": str(get("LLM_CONCURRENCY", "")),     # 동시 수(B247 ① — 읽고 거르는 자리는 `fanout.concurrency`)
-            **{k.lower(): (int(get(k, None)) if get(k, None) not in (None, "") else None) for k in SIZE_KEYS}}
+            **{k.lower(): (int(get(k, None)) if get(k, None) not in (None, "") else None) for k in SIZE_KEYS}, **route.read(get)}
 
 def require(point, *, need=("url", "model")):
     """실호출 직전의 관문 — 설정이 없으면 명시적 실패(어느 지점이 막혔는지 장부에도 · §7.4)."""
@@ -582,12 +582,12 @@ def usage_table(doc_id=None, docs=None):
 _LOCK, _T = threading.Lock(), threading.local()
 
 
-def _account(point, raw, quiet=False, secs=None):
+def _account(point, raw, quiet=False, secs=None, tail=""):
     with _LOCK:
-        _account_locked(point, raw, quiet, getattr(_T, "last", 0.0) if secs is None else secs)
+        _account_locked(point, raw, quiet, getattr(_T, "last", 0.0) if secs is None else secs, tail)
 
 
-def _account_locked(point, raw, quiet, secs):
+def _account_locked(point, raw, quiet, secs, tail=""):
     """응답 1건의 사용량을 누계에 더하고 로그로 남긴다.
 
     **게이트웨이가 `usage`를 안 주면 조용히 넘어간다** — OpenAI 호환이라도 필드가
@@ -631,7 +631,7 @@ def _account_locked(point, raw, quiet, secs):
         return
     where = (f"문서 {DOC['doc_id']}" + (f" · 렌즈 {DOC['lens']}" if DOC["lens"] else "")
              if DOC["doc_id"] else "문서 없음")
-    log.llm_usage(_LOG, pl, u if isinstance(u, dict) else None, fin, where=where, secs=secs)
+    log.llm_usage(_LOG, pl, u if isinstance(u, dict) else None, fin, where=where, secs=secs, tail=tail)
 
 
 ERR_BODY_MAX = 1200          # 오류 본문 보존 상한 — 로그가 본문으로 덮이지 않게
@@ -710,7 +710,7 @@ class SchemaError(RuntimeError):
 def _payload(cfg, messages, *, model=None, json_schema=None, temperature=UNSET, point="chat"):
     """**게이트웨이 요청을 조립하는 유일한 자리**(B80 ① · `chat` · `llm-check`가 같은 함수 — 두 자리면 「점검 통과 · 인입 400」) ·
     `temperature`는 인자 > 설정 > 없음 · **구조화 출력은 엄격 규칙을 보내기 전에 잰다**(`strict_issues` — 어기면 `SchemaError` · B200 ⓪)."""
-    out = {"model": model or cfg["model"], "messages": messages}
+    out = {"model": model or route.model(cfg, point), "messages": messages, **route.extra(cfg, point)}   # 지점별 모델 · 강도(B252)
     t = cfg.get("temperature", UNSET) if temperature is UNSET else temperature
     if not (t is UNSET or t is None):
         out["temperature"] = t
@@ -749,13 +749,13 @@ def chat(messages, *, model=None, json_schema=None, point="chat", temperature=UN
         try:
             raw = _post(f"{cfg['url']}/chat/completions", payload,
                         cfg["key"], cfg["timeout"])
-            _account(point, raw, secs=time.perf_counter() - t0)    # 파싱 전에 센다 — 잘린 응답도 사용량 · 시간은 재시도 포함
+            _account(point, raw, secs=time.perf_counter() - t0, tail=route.tail(cfg, payload))    # 파싱 전에 센다 — 잘린 응답도 사용량 · 시간은 재시도 포함
             text = raw["choices"][0]["message"]["content"]
             return json.loads(text) if json_schema else {"text": text}
-        except GatewayError:
+        except GatewayError as e:
             # **4xx는 재시도로 낫지 않는다** — 같은 요청을 세 번 보내 같은 400을
-            # 받고 그 사이 화면은 「재시도 중」만 말한다. 즉시 올린다.
-            raise
+            # 받고 그 사이 화면은 「재시도 중」만 말한다. 즉시 올린다(강도를 실었으면 비우는 한 줄 — B252).
+            raise route.hint(e, cfg, point, payload)
         except (urllib.error.URLError, KeyError, IndexError,
                 json.JSONDecodeError, TimeoutError) as e:
             last = e
