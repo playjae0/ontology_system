@@ -1,0 +1,134 @@
+# -*- coding: utf-8 -*-
+"""실호출 길 **연기 시험**(B250 ⑥ — 마감 한 줄의 단계 · `tools/close.py`) — 전송(`gateway._post`)만 가짜 · 임베딩 좁히기 켬 · 게이트웨이 ·
+파싱 · 엄격 스키마 · 사용량 · 재시도는 진짜 길. 길마다 「죽지 않았다 · 결과 수(rc · 지점별 호출 수 · 표지 글)가 기대와 같다」.
+
+가짜 답 · 표본 · 기대는 `tests/fixtures/smoke_live.json`(지시문의 엄격 스키마에 맞는 고정 답 · 수는 창작 표본 — 메커니즘 확인일 뿐).
+실행: `python tests/smoke_live.py [--repo <코드 뿌리>]` — 시스템 임시 폴더에 상태 루트 · 길마다 한 줄 · rc 0 전부 PASS · 1 FAIL ·
+`--repo`는 다른 판의 코드로 같은 길을 돈다(고치기 전 판 대조).
+"""
+from __future__ import annotations
+
+import collections
+import json
+import os
+import runpy
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))                     # 부모의 격리 환경(`gateway.isolated_env`) — 자식은 제 코드 뿌리를 앞에 둔다
+FIX = json.loads((HERE / "fixtures" / "smoke_live.json").read_text(encoding="utf-8"))
+
+
+def _child(code, answers, log, argv):
+    """자식 — 전송 한 곳만 대역(지시문 머리로 지점을 안다 · 답은 지점별 고정) · 그다음은 `run.py` 그대로(`-c`면 그 코드)."""
+    sys.path[:0] = [str(code), str(HERE)]
+    from core.llm import gateway as G
+    import fake_gateway as FG
+    heads = {p.stem.split("_", 1)[1]: next((ln for ln in p.read_text(encoding="utf-8").splitlines() if ln.startswith("# ")), "\0")
+             for p in (code / "prompts").glob("*.md")}
+
+    def _post(url, payload, key, timeout):
+        if url.endswith("/embeddings"):
+            xs = payload["input"] if isinstance(payload["input"], list) else [payload["input"]]
+            return {"data": [{"index": i, "embedding": FG.vec(x)} for i, x in enumerate(xs)], "usage": {"prompt_tokens": len(xs)}}
+        sm = next((m["content"] for m in payload["messages"] if m["role"] == "system"), "")
+        name = next((n for n, h in heads.items() if h in sm), "ping" if not sm else "?")
+        with open(log, "a", encoding="utf-8") as f:
+            f.write(name + "\n")
+        body = json.dumps(answers.get(name, {}), ensure_ascii=False) if payload.get("response_format") else "pong"
+        return {"choices": [{"message": {"content": body}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 10, "completion_tokens": 5}}
+    G._post = _post
+    os.chdir(code)
+    if argv[0] == "-c":
+        exec(compile(argv[1], "smoke", "exec"), {"__name__": "__main__"})
+    else:
+        sys.argv = ["run.py", *argv]
+        runpy.run_path(str(code / "run.py"), run_name="__main__")
+
+
+def _setup(code, out):
+    """mock 자식 — 클린 · 두 층 부트스트랩 · 표 doc_type 등록(참조 어댑터 cp.py 사본) · 표본(창작 — 픽스처의 고침 그대로)."""
+    sys.path[:0] = [str(code)]
+    os.chdir(code)
+    import openpyxl
+    from core import paths as P
+    from core.state import fixtures as FX, init, registry
+    from core.state.bootstrap import bootstrap
+    init.init(fresh_=True, all_=True)
+    for lay in FIX["layers"]:
+        bootstrap(lay, echo=False)
+    dt = FIX["table"]
+    P.ensure(P.adapters(f"{dt}.py")).write_text((FX.ADAPTERS / "cp.py").read_text(encoding="utf-8").replace('"doc_type": "cp"', f'"doc_type": {dt!r}'),
+                                                encoding="utf-8")
+    sc = json.loads(P.fixture_schemas("cp.json").read_text(encoding="utf-8"))
+    registry.register(dt, layer=FIX["layers"][0], adapter=f"adapters/{dt}.py", schema=f"schemas/{dt}.json", adapter_version="1.0",
+                      approved_by="연기 시험", approved_at="2026-12-16T00:00:00+00:00")
+    P.ensure(P.schemas(f"{dt}.json")).write_text(json.dumps({**sc, "doc_type": dt}, ensure_ascii=False, indent=2), encoding="utf-8")
+    for name, spec in FIX["samples"].items():
+        wb = openpyxl.load_workbook(code / "tests/fixtures/raw" / spec["from"])
+        ws = wb.active
+        for r in range(3, ws.max_row + 1):
+            for a, b in spec.get("swap", []):
+                if ws.cell(r, a).coordinate not in ws.merged_cells:
+                    ws.cell(r, a).value, ws.cell(r, b).value = ws.cell(r, b).value, ws.cell(r, a).value
+            for c in spec.get("blank", []):
+                if ws.cell(r, c).coordinate not in ws.merged_cells:
+                    ws.cell(r, c).value = None
+            if spec.get("new"):
+                ws.cell(r, 12).value = spec["new"] if r == 3 else f"메모{r}"
+        for c, v in spec.get("rename", {}).items():
+            ws.cell(3, int(c)).value = v
+        for a, v in spec.get("cell", {}).items():
+            ws[a] = v
+        wb.save(Path(out) / f"{name}.xlsx")
+
+
+def _env(home, **kw):
+    from core.llm.gateway import isolated_env
+    return {**isolated_env(), "ONTO_MOCK_HOME": str(home), **FIX["live_env"], "ONTO_HOME": str(home), "PYTHONIOENCODING": "utf-8", **kw}
+
+
+def main(argv):
+    code = Path(argv[argv.index("--repo") + 1]).resolve() if "--repo" in argv else HERE.parent
+    tmp = Path(tempfile.mkdtemp(prefix="onto_smoke_"))
+    from core.paths import MOCK_HOME                     # 층 seed는 mock 자리 이름에만 심긴다(`init.seed_layers`) — 실호출 자식도 같은 폴더를 연다
+    home, smp, log = tmp / MOCK_HOME, tmp / "samples", tmp / "calls.log"
+    smp.mkdir()
+    sub = lambda args, env: subprocess.run([sys.executable, str(Path(__file__).resolve()), *args], env=env, cwd=str(code),  # noqa: E731
+                                           capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=900)
+    s = sub(["--setup", str(code), str(smp)], {**_env(home), "USE_MOCK": "1"})
+    if s.returncode:
+        print(f"  [FAIL] 준비 — rc {s.returncode}\n{(s.stdout + s.stderr)[-1500:]}")
+        return 1
+    fails, out, got = 0, "", collections.Counter()
+    for p in FIX["setup_live"] + FIX["paths"]:
+        if p.get("args"):
+            log.write_text("", encoding="utf-8")
+            args = [a.replace("{s}", str(smp)).replace("{raw}", str(code / "tests/fixtures/raw")) for a in p["args"]]
+            r = sub(["--child", str(code), json.dumps(p.get("answers", {}), ensure_ascii=False), str(log), *args], _env(home))
+            out, rc = r.stdout + r.stderr, r.returncode
+            got = collections.Counter(n for n in log.read_text(encoding="utf-8").split() if n != "ping")
+        bad = ([f"rc {rc} (기대 {p['rc']})"] if "rc" in p and rc != p["rc"] else []) + \
+              [f"{k} 호출 {got.get(k, 0)} (기대 {n})" for k, n in (p.get("calls") or {}).items() if got.get(k, 0) != n] + \
+              [f"표지 없음: {h!r}" for h in p.get("has", []) if h not in out] + (["Traceback"] if "Traceback" in out else [])
+        fails += bool(bad)
+        print(f"  [{'FAIL' if bad else 'PASS'}] {p['name']}" + (f"  — {' · '.join(bad)}" if bad else f"  — 호출 {dict(sorted(got.items()))}"))
+        if bad:
+            print("\n".join("        " + ln for ln in out.strip().splitlines()[-12:]))
+    print(f"  연기 시험 — {'FAIL ' + str(fails) if fails else '전부 PASS'} · 코드 {code} · 상태 {tmp if fails else '(지움)'}")
+    if not fails:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return 1 if fails else 0
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["--child"]:
+        _child(Path(sys.argv[2]), json.loads(sys.argv[3]), sys.argv[4], sys.argv[5:])
+    elif sys.argv[1:2] == ["--setup"]:
+        _setup(Path(sys.argv[2]), sys.argv[3])
+    else:
+        sys.exit(main(sys.argv[1:]))

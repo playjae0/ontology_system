@@ -123,7 +123,7 @@ AUTO_FIX = {
     "전 필드의 role이 닫힌 5종 안": "닫힌 5종 밖 값이 문면에 있다",
     "파서 출력에 스키마 밖 필드 없음": "스키마 밖 필드 이름이 문면에 있다",
     "adapter.doc_type == schema.doc_type": "어긋난 두 값이 문면에 있다",
-    "물려받은 헤더는 확정된 필드 그대로": "확정된 필드가 문면에 있다 (B213 ③ · G4V)",
+    "확정한 컬럼 대응표 그대로": "대응표의 열문자가 문면에 있다 (B250 · G4V)",
     "여러 시트 표본의 표 어댑터는 expects.sheet": "읽을 시트 이름이 문면에 있다 (B214 ④ · G4S)",
     "필수 키 4종": "빠진 키 이름이 문면에 있다",
     "헤더 4키": "빠진 키 이름이 문면에 있다",
@@ -444,13 +444,13 @@ def _failure_persist(doc_type, pkg, samples, ask):
     return _persist
 
 
-def _finish_generate(doc_type, st, samples, pkg=None):
+def _finish_generate(doc_type, st, samples, pkg=None, verdict=None):
     """생성의 끝 — **기계 관문을 세우고 그 사실을 화면이 말한다** (M9 개정 · B50).
 
     통과하지 못하면 산출은 `review/`에 남되 **검수로 넘어가지 않는다**: 미통과
     산출을 검수 화면에 올리면 사람이 기계의 몫을 대신 지게 된다.
     """
-    st["machine_gate"] = machine_gate(doc_type, st, samples, pkg)
+    st["machine_gate"] = verdict or machine_gate(doc_type, st, samples, pkg)     # 컬럼 대응표는 판정을 이미 냈다 (B250)
     _save_state(doc_type, st)
     if st["machine_gate"] == "PASS":
         print(f"   기계 관문 PASS — **뷰까지 여기서 만든다**(B58 ⑤)")
@@ -675,7 +675,7 @@ def machine_gate(doc_type, st, samples, pkg=None, *, fix=True):
                           # G4G 대장 커버리지 (B76 ②) — 변형은 그 양식이 읽는 필드만(B220 ①)
                           doc_type=doc_type,
                           roles_map=_roles)
-        ok, out = variant_mod.lock(doc_type, st, ok, out)            # G4V — 물려받은 헤더 잠금 (B213 ③)
+        ok, out = variant_mod.lock(doc_type, st, ok, out)            # G4V — 확정한 컬럼 대응표 그대로 (B250)
         ok, out = samples_mod.sheet_check(st, _roles, ok, out)       # G4S — 여러 시트 표본의 표 시트 이름 (B214 ④)
         if variant_mod.of(doc_type):
             print("   아래 G 줄은 코드가 초안 어댑터를 표본에 돌려 본 검사다(LLM 0) · LLM 판정은 문답 · 초안")

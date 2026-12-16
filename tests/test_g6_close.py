@@ -348,10 +348,10 @@ _rows = re.findall(r"^\[(PASS|FAIL|갱신|건너뜀)\] ([^—\n]+)", _summ, re.M
 _lab = {lab.strip(): v for v, lab in _rows}
 _doc = next((v for k, v in _lab.items() if k.startswith("마감 doctor")), None)
 _chk = next((ln for ln in _summ.splitlines() if "문서 검사 일곱" in ln), "")
-# 기대 변경(B133 — 사전 점검에 레포 쓰기 정적 점검 · doctor는 회귀 명령으로 · B135 — 바뀐 지시문 줄)
+# 기대 변경(B133 — 사전 점검에 레포 쓰기 정적 점검 · doctor는 회귀 명령으로 · B135 — 바뀐 지시문 줄 · B250 — 연기 시험 줄)
 _argv = (BOX / "doctor.py.argv").read_text(encoding="utf-8").split() if (BOX / "doctor.py.argv").exists() else []
-show("ⓑ 장부 → 바뀐 지시문 → 사전 점검(층 어휘 · 레포 쓰기 포함) → doctor(회귀 명령) → 네 벌 → §7 상한 → 자산 해시 → 기대 수 — 단계 열다섯 줄이 요약에",
-     len(_rows) == 15 and any(k.startswith("네 벌") for k in _lab) and "§7 상한" in _lab and "자산 해시" in _lab
+show("ⓑ 장부 → 바뀐 지시문 → 사전 점검(층 어휘 · 레포 쓰기 포함) → doctor(회귀 명령) → 네 벌 → 연기 시험 → §7 상한 → 자산 해시 → 기대 수 — 단계 열여섯 줄이 요약에",
+     len(_rows) == 16 and any(k.startswith("네 벌") for k in _lab) and "연기 시험(실호출 갈래)" in _lab and "§7 상한" in _lab and "자산 해시" in _lab
      and "층 어휘 정적 점검" in _lab and "레포 쓰기 정적 점검" in _lab and "PROGRESS 최근 3회차" in _lab
      and _lab.get("기대 수 기록") == "건너뜀" and "--regress" in _argv,
      f"줄 {len(_rows)} · doctor 인자 {_argv} · {list(_lab)}")

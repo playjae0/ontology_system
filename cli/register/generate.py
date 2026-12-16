@@ -649,6 +649,9 @@ def cmd_generate(doc_type, layer, samples, hint="", interview=False,
         return _r
     pkg, d = _cmd_generate_package(doc_type, layer, samples, hint, no_fewshot,
                                    interview, drop_interview, operating=op, variant=vr)
+    if vr:                                         # 변형은 컬럼 대응표 — LLM은 대응만 제안 · 어댑터는 코드가 조립 (B250)
+        from cli.register import colmap
+        return colmap.run(vr, samples, layer, pkg)
     _cmd_generate_interview(doc_type, samples, hint, pkg, d, interview)
     return _cmd_generate_draft(doc_type, layer, samples, pkg, revise)
 

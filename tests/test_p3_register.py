@@ -472,22 +472,20 @@ def _form190(name, rename=None):
 
 _A190 = _d190 / "CPA190.xlsx"
 shutil.copy2(RAW / "CP01.xlsx", _A190)
-_B190, _C190, _D190 = _form190("CPB190"), _form190("CPC190", {5: "설비명"}), _form190("CPD190")
+_B190, _C190 = _form190("CPB190"), _form190("CPC190", {5: "설비명"})
 _s0190 = _IG.select(str(_A190), doc_type=DT190)            # 변형을 더하기 전 — 지금 등록분
-# mock 초안 — 픽스처 자리의 `<dt>@<변형>`(어댑터는 열 둘을 맞바꾼 것 · D190은 attr_name을 바꾼 스키마도 낸다)
-_vsrc190 = _src190.replace('"규격": "G"', '"규격": "H"').replace('"측정방법": "H"', '"측정방법": "G"')
-for _n190 in ("CPB190", "CPD190"):
-    _P.ensure(_FX.FIXTURE_ADAPTERS / f"{DT190}@{_n190}.py").write_text(_vsrc190, encoding="utf-8")
-_bad190 = json.loads(json.dumps({**_sc190, "doc_type": DT190}))
-_bad190["fields"]["규격"]["attr_name"] = "규격값"
-_P.ensure(_FX.FIXTURE_SCHEMAS / f"{DT190}@CPD190.json").write_text(json.dumps(_bad190, ensure_ascii=False), encoding="utf-8")
+
+
+def _cm250(work, pairs):
+    """컬럼 대응의 mock 답(B250 — 이름이 다른 열만 LLM 몫) — 픽스처 자리 `<작업 자리>@colmap.json`."""
+    _P.ensure(_FX.FIXTURE_ADAPTERS / f"{work}@colmap.json").write_text(json.dumps({"rows": [
+        {"field": f, "header": h, "confidence": c, "reason": "시험"} for f, h, c in pairs]}, ensure_ascii=False), encoding="utf-8")
+
+
+_cm250(f"{DT190}@CPB190", [("규격", "규격치", 0.95)])
 _h0190 = _hl.sha256(_P.schemas(f"{DT190}.json").read_bytes()).hexdigest()
 _g190 = run("generate", DT190, "process", str(_B190), "--variant")
 _c190 = run("confirm", f"{DT190}@CPB190", "--by", "시험")
-_gd190 = run("generate", DT190, "process", str(_D190), "--variant")
-for _n190 in ("CPB190", "CPD190"):                          # 초안 픽스처는 스캔 소재지(mock)이기도 하다 — 확정 뒤 걷는다
-    (_FX.FIXTURE_ADAPTERS / f"{DT190}@{_n190}.py").unlink()
-(_FX.FIXTURE_SCHEMAS / f"{DT190}@CPD190.json").unlink()
 _v190 = [n for n, _ in registry.variants_of(DT190)]
 show("B190 ⓐ 변형 등록 — 양식 B로 --variant → 확정 · 스키마 바이트 그대로 · 등록부 그 doc_type에 변형 둘 · 어댑터 자리 "
      "adapters/<dt>@<변형>.py",
@@ -523,12 +521,9 @@ from cli import ingest_select as _IS192                  # noqa: E402 — 선택
 _tl = [ln for ln in _IS192._variant_next("f.xlsx", _tie) if "generate" in ln]
 show("B192 ⓪ 일치 0건의 가장 가까운 doc_type이 동률이면 둘 다(이름순) 완성된 --variant 한 줄씩 · 먼 것은 빠진다",
      [ln.split()[4] for ln in _tl] == ["TIEA192", "TIEB192"], " | ".join(_tl))
-show("B190 ⓓ 스키마를 바꿔야 맞는 양식은 「판정 불가」로 멈춘다(쓰기 0 · 변형 그대로) · 지금 등록분(변형 하나)은 다시 등록 없이 "
-     "그대로 골린다(선택 근거에 변형 칸 0)",
-     _gd190.returncode != 0 and "판정 불가" in (_gd190.stdout + _gd190.stderr)
-     and [n for n, _ in registry.variants_of(DT190)] == _v190 and not (REVIEW / f"{DT190}@CPD190" / "schema.json").exists()
-     and _s0190.get("status") == "chosen" and "variant" not in (_s0190.get("basis") or {}),
-     f"rc {_gd190.returncode} · 지금 등록분 {_s0190.get('status')} {(_s0190.get('basis') or {}).get('variant')}")
+show("B190 ⓓ 지금 등록분(변형 하나)은 다시 등록 없이 그대로 골린다(선택 근거에 변형 칸 0)",      # 고침(B250 — 스키마를 바꾸는 초안은 변형 생성에 없다)
+     _s0190.get("status") == "chosen" and "variant" not in (_s0190.get("basis") or {}),
+     f"지금 등록분 {_s0190.get('status')} {(_s0190.get('basis') or {}).get('variant')}")
 # ── B213 양식이 다른 문서 — P21은 변형으로 안내 · 헤더 4갈래 · 이전 확정을 물려받아 잠금 · 새 칸은 더하기만(mock · 창작 표본)
 from cli.register import variant as _V213                  # noqa: E402
 from cli import ingest_screen as _SCR213, prompt as _PR213  # noqa: E402
@@ -543,26 +538,6 @@ show("B213 ⓐ P21 — 누락 · 잉여 줄 · 등록 표 doc_type은 ▶ 첫 �
      "누락 ['관리항목'] · 잉여 ['관리 항목명']" in _o213 and "--revise" in _o213 and re.search(
          rf"▶ 다음 줄:\n\s+같은 종류의 다른 양식이면:\s+python -m cli.register generate {DT190} process \S*CP02_drift.xlsx --variant", _o213)
      and "--variant" not in _cp213 and "양식이 바뀐 거면:" in _cp213 and "누락 ['a'] · 잉여 ['b']" in _cp213, _o213[-700:])
-_L213, _M213 = _V213.pairs(registry.at(dict(registry.variants_of(DT190))[registry.BASE_VARIANT]["adapter"]))
-_P.ensure(REVIEW / f"{DT190}@P213" / "input_package.json").write_text(json.dumps({"human": {"hint": {"variant": {
-    "doc_type": DT190, "inherit": _V213.inherit(DT190)}}}}, ensure_ascii=False), encoding="utf-8")
-
-
-def _cnt213(labels):
-    """창작 양식의 헤더 → 기본 변형의 필드(「관리 항목명」은 관리항목)로 읽는 어댑터 → 4갈래 수(같음 · 바뀜 · 새 · 사라짐 · 충돌)."""
-    fld, p = {**_M213, "관리 항목명": "관리항목"}, _d190 / f"f213_{len(labels)}_{labels.index('공정명')}{labels[4]}.py"
-    p.write_text(f"ADAPTER = {{'expects': {{'header_labels': {labels!r}, 'columns': "
-                 f"{ {fld[h]: _c213(i) for i, h in enumerate(labels, 1) if h in fld}!r}}}}}\n", encoding="utf-8")
-    m = _V213.match(f"{DT190}@P213", p)
-    return tuple(len(m[k]) for k in ("same", "renamed", "new", "gone", "conflict")), _V213.table(f"{DT190}@P213", m)
-
-
-_sw213 = _L213[:4] + [_L213[5], _L213[4]] + _L213[6:]
-_mix213 = [h if h != "관리항목" else "관리 항목명" for h in _sw213 if h != "대응계획"] + ["비고"]
-_n213 = [_cnt213(x) for x in (_sw213, _L213 + ["비고"], [h for h in _L213 if h != "대응계획"], _mix213)]
-show("B213 ⓑ 매칭표 — 창작 넷(순서만 · 새 열 · 빠진 열 · 셋 섞임 + 이름 바뀜)의 갈래별 수 · 같은 입력 두 번 같은 표",
-     [n for n, _t in _n213] == [(11, 0, 0, 0, 0), (11, 0, 1, 0, 0), (10, 0, 0, 1, 0), (9, 1, 1, 1, 0)]
-     and _cnt213(_mix213) == _n213[3] and "관리 항목명 → 관리항목" in _n213[3][1][2], " | ".join(_n213[3][1]))
 # ⓓ 물려받기 재료 — 기본 변형 자리의 문답(지금 · stale · 버림)
 _P.ensure(REVIEW / DT190 / "state.json").write_text(json.dumps({"samples": [str(_A190)]}), encoding="utf-8")
 _P.ensure(REVIEW / DT190 / "input_package.json").write_text(json.dumps({"human": {"hint": {"interview": [
@@ -570,55 +545,26 @@ _P.ensure(REVIEW / DT190 / "input_package.json").write_text(json.dumps({"human":
     {"samples": ["옛"], "stale": True, "decisions": [{"topic": "x", "decision": "y", "reason": "T213 stale"}]},
     {"samples": ["옛"], "stale": True, "dropped": True, "decisions": [{"topic": "x", "decision": "y", "reason": "T213 버림"}]}]}}},
     ensure_ascii=False), encoding="utf-8")
-_e213 = _src190.replace('"process_no": "B",', "")                                            # 물려받은 「공정번호」를 읽지 않는 초안
-for _n213 in ("CPE213", "CPE213_rev1", "CPE213_rev2"):                                        # rev1은 자동 재생성 몫
+_e213 = _src190.replace('"process_no": "B",', "")                                            # 「공정번호」를 읽지 않는 LLM 초안(검수 지시)
+for _n213 in ("CPE213_rev1", "CPE213_rev2"):                                                  # rev2는 자동 재생성 몫
     _P.ensure(_FX.FIXTURE_ADAPTERS / f"{DT190}@{_n213}.py").write_text(_e213, encoding="utf-8")
+_cm250(f"{DT190}@CPE213", [("관리항목", "관리 항목명", 0.92)])
 _ge213 = run("generate", DT190, "process", str(RAW / "CP02_drift.xlsx"), "--variant", "CPE213")
 _ri213 = run("review", f"{DT190}@CPE213", "--instruct", "'공정번호'는 이 양식에서 읽지 않는다")
 _txt213 = _PR213._render_template(_PR213.generate_template(), json.loads(
     (REVIEW / f"{DT190}@CPE213" / "input_package.json").read_text(encoding="utf-8")))
-show("B213 ⓒ 잠금 — 물려받은 헤더를 다른 필드로 읽은 초안은 G4V FAIL(문면) · --instruct로 부른 헤더는 PASS · 표에 이름 바뀜 짝",
-     "[FAIL] G4V" in _ge213.stdout and "'공정번호'는 기본·CPB190에서 'process_no'로 확정 — 초안은 '읽지 않음'" in _ge213.stdout
-     and "[PASS] G4V" in json.loads((REVIEW / f"{DT190}@CPE213" / "state.json").read_text(encoding="utf-8")).get("harness_out", "")
-     and "공정번호→process_no (지시로 바꿈)" in _ri213.stdout and "이름 바뀜 1   관리 항목명 → 관리항목" in _ge213.stdout,
-     " | ".join(re.findall(r".*(?:G4V|이름 바뀜|재생성).*", _ge213.stdout + "\n#\n" + _ri213.stdout))[:1500])
+show("B213 ⓒ 잠금 — 대응표로 조립한 변형은 관문 PASS · 검수 지시의 LLM 초안이 대응표의 열을 버리면 G4V FAIL(대응표 열문자 · 초안 값)",  # 고침(B250)
+     _ge213.returncode == 0 and "[FAIL] G4V" in _ri213.stdout and "'process_no'는 대응표에서 B열 — 초안은 읽지 않음" in _ri213.stdout,
+     " | ".join(re.findall(r".*(?:G4V|관문\(하네스\)).*", _ge213.stdout + "\n#\n" + _ri213.stdout))[:1500])
 show("B213 ⓓ 물려받기 — 기본 변형 자리의 확정 문답이 변형 생성 지시문에 · stale · 버린 문답은 빠진다 · 같은 헤더 대응도",
      "T213 지금" in _txt213 and "T213 stale" not in _txt213 and "T213 버림" not in _txt213 and "`공정명` → `process_ref`" in _txt213
      and "{{변형_물려받기}}" not in _txt213, "")
-# ⓔ 칸 더하기 — 새 열 「비고」 창작 + --instruct → 등록 스키마 + 그 칸 · 모든 변형 관문 · 기존 칸 role을 바꾸면 판정 불가
-_wb213 = _ox.load_workbook(RAW / "CP01.xlsx")
-_wb213.active.cell(3, 12).value = "비고"
-_wb213.active.cell(4, 12).value = "창작 비고"
-_wb213.save(_d190 / "CPF213.xlsx")
-_reg213 = json.loads(_P.schemas(f"{DT190}.json").read_text(encoding="utf-8"))
-_add213 = {**_reg213, "fields": {**_reg213["fields"], "비고": {"role": "content", "attach_to_field": "관리항목", "optional": True}}}
-_P.ensure(_FX.FIXTURE_ADAPTERS / f"{DT190}@CPF213.py").write_text(_src190, encoding="utf-8")
-_P.ensure(_FX.FIXTURE_ADAPTERS / f"{DT190}@CPF213_rev1.py").write_text(_src190.replace('"context": "J",', '"context": "J", "비고": "L",'),
-                                                                       encoding="utf-8")
-_P.ensure(_FX.FIXTURE_SCHEMAS / f"{DT190}@CPF213_rev1.json").write_text(json.dumps(_add213, ensure_ascii=False), encoding="utf-8")
-_gf213 = run("generate", DT190, "process", str(_d190 / "CPF213.xlsx"), "--variant")
-_rf213 = run("review", f"{DT190}@CPF213", "--instruct", "'비고'를 content로 더한다")
-_cf213 = run("confirm", f"{DT190}@CPF213", "--by", "시험")
-_new213 = json.loads(_P.schemas(f"{DT190}.json").read_text(encoding="utf-8"))
-_role213 = {**_add213, "fields": {**_add213["fields"], "규격": {**_reg213["fields"]["규격"], "role": "entity"}}}
-show("B213 ⓔ 칸 더하기 — 스키마 새 판(기존 칸 같음 · schema_version +1) · 모든 변형 관문 PASS · 이미 넣은 문서 한 줄 · role 바꿈은 판정 불가",
-     _cf213.returncode == 0 and "비고 → 읽지 않음" in _gf213.stdout and "이미 넣은 문서는 다시 넣지 않아도 된다" in _cf213.stdout
-     and all(_new213["fields"][k] == v for k, v in _reg213["fields"].items()) and "비고" in _new213["fields"]
-     and _new213["schema_version"] == int(_reg213.get("schema_version") or 1) + 1
-     and _V213.added(_reg213, _role213, [{"by": "사람", "instruction": "'비고'를 더한다"}]) is None,
-     (_rf213.stdout + _cf213.stdout + _cf213.stderr)[-900:])
-# 충돌 — 같은 헤더를 다른 필드로 확정한 변형을 하나 더 두면(창작) 표에 충돌 · 고르지 않으면 confirm이 멈춘다
+# 같은 헤더를 다른 필드로 읽는 변형 하나(창작) — B219 ⓐ 「둘과 일치는 멈춤」의 재료
 _x213 = registry.variant_adapter(DT190, "X213")
 _P.ensure(_P.registry(_x213)).write_text(_src190.replace('"설비": "E"', '"설비": "F"').replace('"관리항목": "F"', '"관리항목": "E"'),
                                           encoding="utf-8")
 registry.add_variant(DT190, "X213", adapter=_x213, adapter_version="1.0", approved_by="시험", approved_at="2026-11-18T00:00:00+00:00")
-_P.ensure(_FX.FIXTURE_ADAPTERS / f"{DT190}@CPG213.py").write_text(_vsrc190, encoding="utf-8")
-_gg213 = run("generate", DT190, "process", str(_B190), "--variant", "CPG213")
-_cg213 = run("confirm", f"{DT190}@CPG213", "--by", "시험")
-show("B213 ⓑ 충돌 — 같은 헤더가 두 변형에서 다른 필드 → 표에 충돌 · 고르지 않으면 confirm 멈춤(등재 0)",
-     re.search(r"충돌\s+2 ", _gg213.stdout) and _cg213.returncode != 0 and "헤더 충돌" in _cg213.stdout
-     and "CPG213" not in dict(registry.variants_of(DT190)), (_gg213.stdout + _cg213.stdout)[-700:])
-for _f213 in [*_FX.FIXTURE_ADAPTERS.glob(f"{DT190}@CP*213*.py"), *_FX.FIXTURE_SCHEMAS.glob(f"{DT190}@CP*213*.json")]:
+for _f213 in _FX.FIXTURE_ADAPTERS.glob(f"{DT190}@CP*"):
     _f213.unlink()
 # ── B214 시트가 여럿인 문서 — 읽을 시트를 먼저 정하고 그 시트로 형태를 본다(창작: CP01 + 「개정이력」)
 from cli import sheet_gate as _SG214                       # noqa: E402
@@ -731,23 +677,19 @@ show("B215 ⓒ 제목 행 — 범위에 1행을 넣으면 경고 재료(FAIL 아
 _src215 = re.sub(r'"columns": \{.*?\n        \},', '"columns": {"process_no": "공정번호", "process_ref": "공정명", "설비": "설비", '
                  '"관리항목": "관리항목 › 항목", "규격": "규격", "측정방법": "관리항목 › 측정방법", "대응계획": "대응 › 조치"},',
                  _src190, flags=re.S).replace('"header_row": 3,', '"header_row": [1, 3],').replace('"data_start_row": 4,', "")
-_P.ensure(_FX.FIXTURE_ADAPTERS / f"{DT190}@MH215.py").write_text(_src215, encoding="utf-8")
-_P.ensure(_FX.FIXTURE_ADAPTERS / f"{DT190}@MH215_rev1.py").write_text(_src215.replace("[1, 3]", "[2, 3]"), encoding="utf-8")
-_P.ensure(_FX.FIXTURE_ADAPTERS / f"{DT190}@MH215_rev2.py").write_text(_src215.replace("[1, 3]", "[2, 3]"), encoding="utf-8")
-_gm215 = run("generate", DT190, "process", str(_m215), "--variant", "MH215")     # 첫 초안 [1, 3] → G26 자동 재생성 → [2, 3]
-run("review", f"{DT190}@MH215", "--instruct", "'설비'는 설비로 읽는다")            # B213 충돌(X213)을 사람이 고른다
+_cm250(f"{DT190}@MH215", [("관리항목", "관리항목 › 항목", 0.9), ("규격", "관리항목 › 규격", 0.9), ("측정방법", "관리항목 › 측정방법", 0.9),
+                          ("대응계획", "대응 › 조치", 0.9)])
+_gm215 = run("generate", DT190, "process", str(_m215), "--variant", "MH215")     # 헤더 2~3행은 코드 후보 · 합친 이름은 대응표가
 _cm215 = run("confirm", f"{DT190}@MH215", "--by", "시험")
 _im215 = _ing213(_m215b, "--doc-type", DT190)
 _rec215 = (json.loads(_P.parsed("MH215B.json").read_text(encoding="utf-8")).get("records") or []) if _P.parsed("MH215B.json").exists() else []
 _ho215 = json.loads((REVIEW / f"{DT190}@MH215" / "state.json").read_text(encoding="utf-8")).get("harness_out", "")
-show("B215 ⓒⓓ 관문 — 1행을 넣은 초안은 제목 행 경고(FAIL 아님) · [2, 3] 판은 G24 ~ G26 PASS · 변형 확정 → 같은 꼴 다른 문서 인입 PASS · "
+show("B215 ⓒⓓ 관문 — 헤더 두 단 표본은 대응표(헤더 2~3행 · 합친 이름)로 G24 ~ G26 PASS · 변형 확정 → 같은 꼴 다른 문서 인입 PASS · "   # 고침(B250)
      "데이터 첫 행 = 범위 끝 + 1",
-     "⚠ 1행은 제목 행으로 보인다" in _gm215.stdout and "header_row [2, 3]" in _gm215.stdout
-     and all(f"[PASS] {g}" in _ho215 for g in ("G24", "G25", "G26")) and "header_row 2~3행" in _ho215
+     "헤더 2~3행 · 데이터 4행부터" in _gm215.stdout and all(f"[PASS] {g}" in _ho215 for g in ("G24", "G25", "G26")) and "header_row 2~3행" in _ho215
      and _cm215.returncode == 0 and "[성공]" in _im215.stdout and str((_rec215 or [{}])[0].get("source_locator", "")).endswith("R4"),
-     str(["⚠ 1행은 제목 행으로 보인다" in _gm215.stdout, "header_row [2, 3]" in _gm215.stdout,
-          [f"[PASS] {g}" in _ho215 for g in ("G24", "G25", "G26")], "header_row 2~3행" in _ho215, _cm215.returncode, "[성공]" in _im215.stdout,
-          (_rec215 or [{}])[0].get("source_locator")]) + (_gm215.stdout[-300:] + _cm215.stdout[-300:] + _im215.stdout[-300:]))
+     str([[f"[PASS] {g}" in _ho215 for g in ("G24", "G25", "G26")], _cm215.returncode, "[성공]" in _im215.stdout,
+          (_rec215 or [{}])[0].get("source_locator")]) + (_gm215.stdout[-600:] + _cm215.stdout[-300:] + _im215.stdout[-300:]))
 _mem215 = _RIV215.memory(DT190, [str(_m215b)])
 _ans215 = iter(["설비 열은 행마다 맥락이다", "진행"])                 # 고침(B217 ① — 질문은 늘 건너뛴다 · 코드의 어긋남 질문이 더해졌다)
 _IV215._ask, _ask0 = (lambda p="", *_a: "" if p.strip().startswith("Q") else next(_ans215)), _IV215._ask
@@ -794,12 +736,12 @@ _rows221 = {r["field"]: r for r in _IV215.matching(_mem221, _IV215._mock_match(_
 _dec221 = [d["decision"] for d in _IV215.match_decisions(_hist221[-1]["match"])]
 _q221 = [q for q in _hist221[0]["questions"] if "기억과 어긋남" not in q["q"]]
 show("B221 ⓑ ⓒ 매칭 — 읽지 않음 열(대응 › 담당) 질문 · 줄 0 · 같은 헤더 그대로 · 띄어쓰기만 다른 헤더 ✔ · 값이 다른 다른 말 헤더 ? · 필드 질문 0 · "
-     "문장 답(비고는 H열 · context 없음 · ?인 측정방법은 F열)이 확정 · 새 필드는 멈춤 줄 · 확정이 「<필드>는 <열문자>열」 결정",
+     "문장 답(context 없음 · ?인 측정방법은 F열)이 확정 · 새 필드는 멈춤 줄 · 확정이 「<필드>는 <열문자>열」 결정",   # 고침(B250 — 칸 더하기 지움: 비고는 필드가 아니다)
      # 고침(B238 ② — 필드마다 질문(`match_questions`) · 명령 꼴(`match_commands`) 지움: 질문은 어긋남만 · 사람 문장은 `from_answer`로 확정)
      "대응 › 담당" not in _o221 and _rows221["설비"]["how"] == "그대로" and _rows221["process_ref"]["how"] == "✔"
      and _rows221["측정방법"]["how"] == "?" and not _q221
      and "새필드는 X열 — 멈춤: 새 필드는 스키마 개정이다" in _o221 and "--schema-only" in _o221
-     and {"process_ref는 B열", "측정방법는 F열", "비고는 H열", "context는 이 양식에 없음"} <= set(_dec221),
+     and {"process_ref는 B열", "측정방법는 F열", "context는 이 양식에 없음"} <= set(_dec221),
      " / ".join(ln.strip() for ln in _o221.splitlines() if "매칭 —" in ln or "←" in ln or "적용" in ln or "멈춤" in ln)[:1500] + f" · 결정 {_dec221}")
 show("B221 ⓓ 열쇠 — LLM 후보가 헤더로 와도 열문자로 와도 같은 매칭 표 · 열 확인을 다시 묻는 일 0(열문자 답이 맞춰진다)",
      _IV215.matching(_mem221, [{"field": "측정방법", "column": "관리항목 › 검사방법"}]) == _IV215.matching(_mem221, [{"field": "측정방법", "column": "F"}])
@@ -851,35 +793,9 @@ show("B238 ⓒ 문장 답 — 라운드 1 질문 = 어긋남 질문(필드 질�
          {}, [{"round": 1, "answers": [], "answer": "교정: 측정방법은 F열"}]))), _r2_238[:900])
 _few238 = _IV215.match_lines(_IV215.matching(_mem238, []), _mem238)
 show("B238 ⓓ 신호 — 이어지는 필드가 절반 미만이면 머리 아래 신호 줄(--as 다음 줄 · 멈춤 0) · 절반 이상이면 0",
-     "이어지는 필드 3/11 — 같은 종류의 다른 양식이 아닐 수 있다" in _few238[1] and "--as <새 이름> --interview" in _few238[1]
+     "이어지는 필드 3/10 — 같은 종류의 다른 양식이 아닐 수 있다" in _few238[1] and "--as <새 이름> --interview" in _few238[1]
      and "이어지는 필드" not in _o238, _few238[1])
 
-_P.ensure(_FX.FIXTURE_ADAPTERS / f"{DT190}@MH221.py").write_text(_src215.replace("[1, 3]", "[2, 3]"), encoding="utf-8")   # 옛 헤더로 읽는 초안
-_said221g = iter(["", "측정방법은 F열", "'설비'는 설비로 읽는다", "진행"])   # 고침(B238 ② — 매칭 질문 답 → 교정 문장)
-_SC221, _scs = __import__("cli._screen", fromlist=["x"]), None
-_scs = (_SC221.ask, _SC221.interactive)
-_SC221.ask = lambda p: "1" if p.strip().startswith("Q") else "y" if "[Y" in p else next(_said221g, "진행")
-_SC221.interactive = lambda: True
-with contextlib.redirect_stdout(io.StringIO()) as _buf221g:
-    try:
-        Rmain.main(["generate", DT190, "process", str(_d190 / "MH221.xlsx"), "--interview", "--no-basic", "--allow-mock"])
-    except SystemExit:
-        pass
-    finally:
-        _SC221.ask, _SC221.interactive = _scs
-(_FX.FIXTURE_ADAPTERS / f"{DT190}@MH221.py").unlink()
-_cf221 = run("confirm", f"{DT190}@MH221", "--by", "시험")
-_ws221.delete_rows(1)
-_ws221["D5"] = "적층 정렬도 2"
-_wb221.save(_d190 / "MH221B.xlsx")
-_in221 = _ing213(_d190 / "MH221B.xlsx", "--doc-type", DT190)
-_g221 = _buf221g.getvalue()
-show("B221 ⓒ 확정 매칭 → 생성 초안에 코드가 씀(process_ref B · 측정방법 F) → 관문 PASS → confirm → 같은 양식 다른 문서 인입 PASS",
-     "columns.process_ref 'B' — 근거 'process_ref는 B열' · 사실 ✔ → 적용('공정명' → 'B')" in _g221   # 고침(B239 ② — 되보임 줄)
-     and re.search(r"columns.측정방법 'F' — 근거 '측정방법[은는] F열' · 사실 ✔ → 적용\('관리항목 › 측정방법' → 'F'\)", _g221)   # 고침(B240 — 같은 값이면 앞의 근거)
-     and _cf221.returncode == 0 and "[성공]" in _in221.stdout,
-     " / ".join(ln.strip() for ln in _g221.splitlines() if "이렇게 읽었다" in ln or "기계 관문(하네스)" in ln) + f" · confirm {_cf221.returncode} "
-     + (_cf221.stdout + _cf221.stderr)[-300:] + f" · 인입 {_in221.stdout[-300:]}")
 
 # ── B217 기억은 제안 · 검증은 전 열 · 좌표 빈 칸은 같은 상위 안에서 이어받기(창작 화성형 — 열 위치 다름 · 2 · 3행 병합 헤더)
 from kit import run_adapter as _KR217                       # noqa: E402
@@ -982,6 +898,7 @@ _got219, _cc219, _sp219 = [], _CF219.cmd_confirm, _V219.spots
 _CF219.cmd_confirm = lambda dt, by: (_got219.append(dt), 0)[1]
 with contextlib.redirect_stdout(io.StringIO()) as _b219:
     try:
+        _V219.spots = lambda dt: [{"name": n, "work": f"{DT190}@{n}", "busy": True, "st": {}} for n in ("HS219", "HT219")]   # 고침(B250 — 남은 작업 자리에 기대지 않는다)
         _many219 = _CF219.cmd_confirm_named(DT190, "시험")                            # 작업 중이 여럿 — 목록 · 멈춤
         _V219.spots = lambda dt: [{"name": "HS219", "work": f"{DT190}@HS219", "busy": True, "st": {}}]
         [_CF219.cmd_confirm_named(*x) for x in ((DT190, "시험"), (f"{DT190}@MH215", "시험"), (DT190, "시험", "MH215"))]
@@ -999,7 +916,7 @@ show("B219 ⓓ list — 변형 줄 · 작업 중 줄 · 확정한 변형에 거�
      re.search(r"\n      변형 MH215\s+adapter ✓ · 승인=", _ls219.stdout) and "      작업 중 " in _ls219.stdout
      and f"'{DT190}@MH215'" not in _ls219.stdout and f"누락(옮기다 빠짐) — 변형 '{DT190}@유령219'" in _ls219.stdout,
      " / ".join(ln for ln in _ls219.stdout.splitlines() if DT190 in ln or "변형" in ln or "작업 중" in ln)[:700])
-for _f215 in _FX.FIXTURE_ADAPTERS.glob(f"{DT190}@MH215*.py"):
+for _f215 in _FX.FIXTURE_ADAPTERS.glob(f"{DT190}@MH215*"):
     _f215.unlink()
 registry.unregister(DT190)                                 # 다른 구획의 지문 대조에 끼지 않게(어댑터 · 변형 · 스키마를 함께 걷는다)
 _P.ensure(_P.adapters("b217cp.py")).write_text(_up217.replace(repr(DT190), "'b217cp'"), encoding="utf-8")   # 「상위로 붙임」 판의 등록(창작)
@@ -1045,7 +962,7 @@ show("B217 ⓒ 상위로 — 사람이 고른 판: 파싱 보고 · 인입 [5/7]
 
 # ── B220 ⓪ 다른 양식 등록 끝까지(창작 조립형 기본 b220cp · 화성형 — 1행 제목 · 2~3행 병합 헤더 · 좌표 열 이동 · 이름 바뀐 열 · 기본에만 있는 열 ·
 #    화성에만 있는 안 읽는 열 · 공정명 빈 칸) — 옵션 없는 generate --interview → 새 양식 · 변형 → status PASS → confirm → 인입 둘
-print("\n■ B220 ⓪ 다른 양식 등록 끝까지 — mock 문답 · mock 초안(header_row 1 · 공정구분을 상위로 읽는 판)")
+print("\n■ B220 ⓪ 다른 양식 등록 끝까지 — 대응표(고침 줄 1=LV3) · 가장 가까운 읽기 코드로 못 읽음(공정명 빈 칸) → 예외 길(mock 초안)")
 DT220, _d220 = "b220cp", _TMP / "b220"
 _d220.mkdir()
 _base220 = (_FX.ADAPTERS / "cp.py").read_text(encoding="utf-8").replace('"doc_type": "cp"', f'"doc_type": {DT220!r}')
@@ -1059,6 +976,7 @@ registry.register(DT220, layer="process", adapter=f"adapters/{DT220}.py", schema
 def _hs220(name, rows, heads=("공정구분", "LV3", "공정명", "설비", "관리 항목명", "규격", "측정방법", "비고")):
     wb = _ox.Workbook()
     (ws := wb.active).title, ws["A1"] = "관리계획서", "창작 화성 관리계획서"
+    ws.merge_cells(f"A1:{_c213(len(heads))}1")                                   # 제목 한 줄(사용 열 전부) — 고침(B250 — 헤더 후보 2~3행)
     for i, h in enumerate(heads, 1):
         ws[f"{_c213(i)}2"] = h
         ws.merge_cells(f"{_c213(i)}2:{_c213(i)}3")
@@ -1070,19 +988,17 @@ def _hs220(name, rows, heads=("공정구분", "LV3", "공정명", "설비", "관
 _h220 = _hs220("HS220", [["화성", "조립", "노칭", "노칭 프레스", "노칭 정밀도", "±0.1mm", "비전 측정기", "창작 비고"],
                          ["화성", "조립", "", "노칭 프레스", "버 높이", "30㎛", "현미경", ""],
                          ["화성", "조립", "스태킹", "스태커", "적층 정렬도", "±0.2mm", "인라인 비전", ""]])
-_cols220 = '{"process_group": "A", "process_ref": "C", "설비": "D", "관리항목": "E", "규격": "F", "측정방법": "G"}'
+_cols220 = '{"process_group": "B", "process_ref": "C", "설비": "D", "관리항목": "E", "규격": "F", "측정방법": "G"}'
 _a220 = (re.sub(r'"columns": \{.*?\n        \},', f'"columns": {_cols220},', _base220, flags=re.S)
-         .replace('"header_row": 3,', '"header_row": 1,').replace('"data_start_row": 4,', '"data_start_row": 2, "fill_down": '
+         .replace('"header_row": 3,', '"header_row": [2, 3],').replace('"data_start_row": 4,', '"data_start_row": 4, "fill_down": '
                                                                     '{"fields": ["process_ref"], "scope": ["process_group"]},')
          .replace('"multi_value_fields": ["설비", "관리항목"]', '"multi_value_fields": []')
          .replace('marks={exp["ditto_mark"]})', 'marks={exp["ditto_mark"]}, blank=exp["fill_down"]["fields"], scope=exp["fill_down"]["scope"])'))
-_P.ensure(_FX.FIXTURE_ADAPTERS / f"{DT220}@HS220.py").write_text(_a220, encoding="utf-8")
-_P.ensure(_FX.FIXTURE_SCHEMAS / f"{DT220}@HS220.json").write_text(json.dumps({**_sc220, "unmappable": [
-    {"field": "공정구분", "kind": "excluded", "reason": "이 양식은 대분류 — 상위는 LV3"}, {"field": "비고", "kind": "excluded", "reason": "메모"}]},
-    ensure_ascii=False), encoding="utf-8")
+_P.ensure(_FX.FIXTURE_ADAPTERS / f"{DT220}@HS220_rev1.py").write_text(_a220, encoding="utf-8")       # 예외 길의 LLM 초안(빈 칸 이어받기)
+_cm250(f"{DT220}@HS220", [("관리항목", "관리 항목명", 0.9)])
 from cli import _screen as _SC220                           # noqa: E402
-from cli.register import variant as _V220                  # noqa: E402
-_q220, _said220 = [], iter(["", "process_group은 'LV3' · 헤더는 2~3행", "진행"])
+from cli.register import colmap as _CM250, variant as _V220   # noqa: E402
+_q220, _said220 = [], iter(["", "1=LV3", ""])        # 변형 이름 Enter · 대응표 고침 줄 · Enter(확정)
 
 
 def _ask220(prompt):
@@ -1115,7 +1031,7 @@ _sp220.write_text(json.dumps(_hst220, ensure_ascii=False), encoding="utf-8")
 with contextlib.redirect_stdout(io.StringIO()) as _b220s:
     _rs220 = Rview.cmd_status(_W220)
 _cf220 = run("confirm", DT220, "--by", "시험")
-for _x in (_FX.FIXTURE_ADAPTERS / f"{DT220}@HS220.py", _FX.FIXTURE_SCHEMAS / f"{DT220}@HS220.json"):
+for _x in _FX.FIXTURE_ADAPTERS.glob(f"{DT220}@HS220*"):
     _x.unlink()
 _A220 = _d220 / "CPA220.xlsx"
 shutil.copy2(RAW / "CP01.xlsx", _A220)
@@ -1123,20 +1039,21 @@ _in220 = [_ing213(f, "--doc-type", DT220) for f in (_h220, _A220)]
 _rec220 = json.loads(_P.parsed("HS220.json").read_text(encoding="utf-8")).get("records") if _P.parsed("HS220.json").exists() else []
 _st220 = (store.read(store.DOC_REGISTRY, {}).get("CPA220") or {}).get("routing") or {}
 _line220 = lambda t, k: next((ln.strip() for ln in t.splitlines() if k in ln), "")                     # noqa: E731
-show("B220 ⓐ ⓪ 끝까지 — 「새 양식 · 변형」 → 고침 줄 header_row [2, 3] · process_group 'LV3' → G4V PASS + 옮김 → status PASS → confirm "
-     "「변형 'HS220' 확정」 → 화성형 인입(좌표 맞음 · 이어받기 · 상위로 붙음 0) · 조립형 인입은 기본 변형 그대로",
-     "새 양식이다" in " ".join(_q220) and re.search(r"header_row \[2, 3\] — 근거 '[^']*' · 사실 ✔ → 적용\(1 → \[2, 3\]\)", _g220)   # 고침(B239 ②)
-     and "columns.process_group 'LV3' — 근거 \"process_group은 'LV3'\" · 사실 ✔ → 적용('A' → 'LV3')" in _g220 and "[PASS] G4V" in _hst220.get("harness_out", "")
-     and "'공정구분' 이 양식에서 읽지 않음 · process_group는 'LV3'로 옮김" in _g220
+show("B220 ⓐ ⓪ 끝까지 — 「새 양식 · 변형」 → 대응표(헤더 2~3행 코드 후보 · 고침 줄 1=LV3 · 공정구분 · 비고는 안 읽음) → 가장 가까운 읽기 코드로 "   # 고침(B250)
+     "못 읽음(사람 말 한 줄) → 예외 길(고정 문단이 지시에) → G4V PASS → status PASS → confirm → 화성형 인입(이어받기 · 상위로 붙음 0) · 조립형은 기본 변형",
+     "새 양식이다" in " ".join(_q220) and "헤더 2~3행 · 데이터 4행부터" in _g220
+     and {(x["field"], x["이번 헤더"], x["근거"]) for x in json.loads((REVIEW / _W220 / "column_map.json").read_text(encoding="utf-8"))["rows"]}
+     >= {("process_group", "LV3", "사람"), ("관리항목", "관리 항목명", "LLM")}
+     and "가장 가까운 양식의 읽기 코드로 이 표를 읽지 못했다 — G31" in _g220 and _CM250.EXCEPT[:30] in _g220
+     and "[PASS] G4V" in _hst220.get("harness_out", "") and _hst220.get("instructions", [{}])[0].get("by") == "자동(예외 길)"
      and "■ 기계 관문 PASS" in _b220s.getvalue() and _cf220.returncode == 0 and "변형 'HS220' 확정" in _cf220.stdout
      and [x.returncode for x in _in220] == [0, 0] and [(r.get("process_group"), r.get("process_ref")) for r in _rec220]
      == [("조립", "노칭"), ("조립", "노칭"), ("조립", "스태킹")] and not re.search(r"상위로 붙음 [1-9]", _in220[0].stdout)
      and _st220.get("variant") in (None, registry.BASE_VARIANT),
-     " / ".join(ln.strip() for ln in _g220.splitlines() if "이렇게 읽었다" in ln) + " / "
-     + " / ".join(_line220(_hst220.get("harness_out", ""), k) for k in ("G4V", "G4G", "없는 필드")) + f" · rc {_rc220} · status "
-     + _line220(_b220s.getvalue(), "■") + f" · confirm {_cf220.returncode} {_line220(_cf220.stdout + _cf220.stderr, '■')} · 인입 "
+     " / ".join(_line220(_g220, k) for k in ("LV3", "읽지 못했다", "G4V")) + f" · rc {_rc220} · status " + _line220(_b220s.getvalue(), "■")
+     + f" · confirm {_cf220.returncode} {_line220(_cf220.stdout + _cf220.stderr, '■')} · 인입 "
      + str([(x.returncode, (x.stdout + x.stderr)[-300:] if x.returncode else "") for x in _in220])
-     + f" · 기록 {[(r.get('process_group'), r.get('process_ref')) for r in _rec220]} · 기본 {_st220} · 붙음 {_line220(_in220[0].stdout, '상위로')}")
+     + f" · 기록 {[(r.get('process_group'), r.get('process_ref')) for r in _rec220]} · 기본 {_st220}" + _g220[-1500:])
 _reg220 = (store.read(store.DOC_TYPES, {}).get(DT220) or {}).get("variants", {}).get("HS220") or {}
 show("B220 ⓑ G4G — 화성형은 「없는 필드 1 — 비어 들어온다」 · G4G FAIL 0(기본 첫 등록의 대장 빠짐 FAIL은 test_p3_flow G4G 그대로)",
      "없는 필드 1 — 비어 들어온다(이 양식에 열이 없다): 대응계획" in _hst220.get("harness_out", "")
@@ -1147,12 +1064,6 @@ _orp220.append([u["field"] for u in _V220.orphans(_W220, _hst220)])
 show("B220 ⓒ 안 읽은 열 — 관문 · 뷰 · status가 한 함수(variant.orphans) · 화성에만 있는 「비고」는 변형 제외 목록에서 PASS(확정이 등록부 그 변형에) · "
      "빠뜨린 열은 orphan",
      _orp220 == [[], ["비고"]] and [u["field"] for u in _reg220.get("unmappable") or []] == ["공정구분", "비고"], f"{_orp220} · 등록부 {_reg220.get('unmappable')}")
-_P.ensure(REVIEW / f"{DT220}@NODEC" / "input_package.json").write_text(json.dumps({"human": {"hint": {"variant": {
-    "doc_type": DT220, "name": "NODEC", "inherit": _V220.inherit(DT220)}}}}, ensure_ascii=False), encoding="utf-8")
-_ok220, _lk220 = _V220.lock(f"{DT220}@NODEC", _hst220, True, "")
-show("B220 ⓓ 옮김 — 결정이 없는 자리에서는 G4V FAIL(문면 「문답에서 정하거나 --instruct로」) · ⓔ 꼴을 못 읽는 결정이면 고침 0",
-     not _ok220 and "'공정구분'는" in _lk220 and "문답에서 정하거나 --instruct로" in _lk220 and _V220.enforce(f"{DT220}@NODEC", _hst220) == [],
-     _lk220.strip()[-300:])
 show("B220 ⓕ 안내 — 뷰 FAIL인 판의 status는 confirm 안내 0(FAIL 줄 + 고칠 다음 줄)",
      _rf220 == 1 and "confirm" not in _b220f.getvalue() and "뷰 판정 FAIL" in _b220f.getvalue(),
      f"rc {_rf220} · " + " / ".join(ln.strip() for ln in _b220f.getvalue().splitlines() if "confirm" in ln or "뷰 판정" in ln or "■" in ln))
@@ -1390,11 +1301,9 @@ Rivlog.apply_instruction_to_decisions(DT241, "머리글은 2~4행이다", 9)
 _dc242 = _say242("머리글은 2~4행이다")
 _lv242 = [(d["topic"], d["decision"]) for d in Rivlog.live(DT241)]
 Rgate.stamp_system_fields(dict(_st242), _smp242)                               # 관문 차례 그대로 — 적용 뒤 스탬프 뒤 잠금
-_ul242 = _V213.match(DT241, REVIEW / DT241 / "adapter.py", {**_st242, "instructions": [{"by": "사람", "instruction": "「비고」는 이 양식에서 다르게 읽는다"}]})["told"]
-show("B242 ⓒ ⓓ 결정 · 잠금 — 「머리글은 2~4행이다」가 결정 「헤더 행」을 갈아 옛 결정 0 · 그 지시의 새 항목도 걷힘 · 「비고」로 부른 헤더가 '구분 › 비고'여도 잠금 해제",
+show("B242 ⓒ 결정 — 「머리글은 2~4행이다」가 결정 「헤더 행」을 갈아 옛 결정 0 · 그 지시의 새 항목도 걷힘",   # 고침(B250 — ⓓ 잠금 해제는 대응표가 대신 · 지움)
      "decision.1 '머리글은 2~4행이다' — 근거 '머리글은 2~4행이다' · 사실 ✔ → 적용('헤더는 2~7행' → '머리글은 2~4행이다')" in _dc242[0]
-     and ("헤더 행", "머리글은 2~4행이다") in _lv242 and not [d for d in _lv242 if "2~7행" in d[1] or d[0] == "지시 (rev 9)"]
-     and "구분 › 비고" in _ul242, f"{_dc242} · {_lv242} · {_ul242}")
+     and ("헤더 행", "머리글은 2~4행이다") in _lv242 and not [d for d in _lv242 if "2~7행" in d[1] or d[0] == "지시 (rev 9)"], f"{_dc242} · {_lv242}")
 _wb242 = _ox.load_workbook(_d241 / "B241.xlsx")
 _wb242.active["H2"], _wb242.active["H3"], _wb242.active["I2"] = "NG 유형", None, "PM 주기"
 _wb242.save(_d241 / "B242.xlsx")
@@ -1427,6 +1336,53 @@ show("B249 ⓐ 날짜 칸 — generate가 TypeError 없이 입력 패키지를 �
      and store._dumps({"n": [1, "가"]}) == _js249.dumps({"n": [1, "가"]}, ensure_ascii=False, indent=2).encode("utf-8"),
      (_g249.stdout + _g249.stderr).strip().splitlines()[-1:])
 reset("b249d")
+
+# B250 ⓑⓒⓔ 컬럼 대응표 — 고칠 줄(번호=이름 · 번호=없음 · 가=번호 · 못 알아들은 조각) · LLM 확신이 문턱 아래면 「← 확인」 + 표본 값 ·
+# 비대화형은 확정하지 않고 다음 줄 · n은 다른 종류의 문서 줄 · G4L 줄을 맞다고 하면 세 갈래 물음(③ 그 컬럼 안 읽음) · 후보 벡터 저장은 1회
+from cli.register import colmap as _CM                                        # noqa: E402
+from cli import _screen as _SC250                                           # noqa: E402
+from core import matcher as _MT250                                          # noqa: E402
+from core.state import gate_judge as _GJ250                                 # noqa: E402
+from core.llm import narrow as _NW250                                       # noqa: E402
+def _m250():
+    r = lambda f, h, by, c, req=False: {"field": f, "기존 헤더": f, "role": "attribute", "category": None, "attr_name": None, "required": req, "이번 헤더": h, "근거": by, "확신": c,  # noqa: E731
+                                        "까닭": "", "기존 값": ["a1"]}
+    return {"doc_type": "b250t", "work": "b250t@V", "기존": "기본", "기존 헤더 수": 3, "표본": "V.xlsx", "header_row": 3, "data_start_row": 4,
+            "rows": [r("공정명", "공정 명칭", "LLM", 0.5, True), r("규격", "규격", "이름 같음", 1.0), r("비고", "메모", "LLM", 0.95)],
+            "이번 헤더": {"공정 명칭": ["노칭"], "규격": ["1"], "메모": ["x"], "개정일": ["d"]}, "extra": [{"헤더": "개정일", "처분": _CM.SKIP}], "cells": {}}
+_m = _m250()
+_scr250 = "\n".join(_CM.screen(_m))
+_bad250 = _CM.fix(_m, "3=없음 · 가=3 · 9=규격 · 2=없는이름")
+_said250, _out250 = iter(["n"]), io.StringIO()
+_keep250 = (_SC250.interactive, _SC250.answer, _CM.save)
+_SC250.interactive, _CM.save = (lambda: False), (lambda m: None)
+with contextlib.redirect_stdout(_out250):
+    _rc250a = _CM._confirm(_m250())
+    _SC250.interactive, _SC250.answer = (lambda: True), (lambda *a, **k: next(_said250))
+    _rc250n = _CM._confirm(_m250())
+    _mt = _m250(); _mt["rows"][1]["주의"] = "← 이번 컬럼 '규격'은 한 대상에 값이 여럿(대상 2개 중 2) — 대응이 맞나?"; _mt["rows"][0]["확신"] = 0.95
+    _said250 = iter(["", "3", ""])
+    _rc250t = _CM._confirm(_mt)
+_SC250.interactive, _SC250.answer, _CM.save = _keep250
+_calls250, _vk250, _nk250 = [], _MT250._vec, _NW250.narrow_choice
+_MT250._vec = lambda t, cand=False: _calls250.append(cand) or _vk250(t, cand)
+_NW250.narrow_choice = lambda: ("embed", "시험")
+try:
+    _nb250 = _GJ250.nearby("레이저 노칭", nodes=[{"name": n, "aliases": [], "canonical": n} for n in ("노칭", "적층", "권취")])
+finally:
+    _MT250._vec, _NW250.narrow_choice = _vk250, _nk250
+_o250 = _out250.getvalue()
+show("B250 ⓑⓒⓔ 대응표 — 확신 문턱 아래 「← 확인」 + 표본 값 줄 · 고칠 줄 세 꼴이 그 줄을 바꾼다(번호=없음 · 가=번호 → 근거 사람) · 못 알아들은 조각은 "
+     "이름으로 · 비대화형은 확정하지 않고 다음 줄 · n은 다른 종류의 문서 줄(rc 0) · G4L 줄을 맞다고 하면 세 갈래 · ③은 그 줄을 비우고 다시 확정 · "
+     "후보 벡터 저장 1회(질의 1)",
+     "← 확인" in _scr250.splitlines()[2] and "기존 표본: a1" in _scr250 and "← 확인" not in _scr250.splitlines()[5]
+     and _m["rows"][2]["이번 헤더"] == "개정일" and _m["rows"][2]["근거"] == "사람" and {e["헤더"] for e in _m["extra"]} == {"메모"}
+     and _bad250 == ["9=규격", "2=없는이름"]
+     and _rc250a == 1 and "확인 필요 1줄 · 필수 비어 있음 0줄 — 확정하지 않았다" in _o250 and "▶ 다음 줄" in _o250
+     and _rc250n == 0 and "다른 종류의 문서" in _o250
+     and "① 새 doc_type ② 스키마 판 ③ 그 컬럼을 안 읽음" in _o250 and _rc250t is True and _mt["rows"][1]["이번 헤더"] is None
+     and _calls250 == [False, True] and _nb250 and _nb250[0]["name"] == "노칭",
+     f"{_bad250} · {_calls250} · {_o250[-300:]}")
 
 # ============================================================ B25 골격 확정
 

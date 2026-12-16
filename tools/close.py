@@ -16,7 +16,8 @@
     지시문에 층 config의 카테고리 이름 · 층 폴더 이름 0 · B121 ①) · 레포 쓰기 정적 점검(`tools/repo_writes.py` — 시험 소스에서
     레포 경로로 쓰기 0 · B133 ①) · 문서 검사 일곱(`점검_*.py` — 모양 포함)
   2 마감 doctor 1회 — 회귀 명령(`doctor.py --regress` — B133 ③) · 전체 · 클린 단독 · 병렬(스위트마다 제 임시 자리 — `--serial`이면 직렬) · 완료판정 4(클린 2회 동일 그래프)
-  3 네 벌 — `tools/four_way.py --base <커밋>`(0 같다 · 1 다르다 · 2 못 돌았다)
+  3 네 벌 — `tools/four_way.py --base <커밋>`(0 같다 · 1 다르다 · 2 못 돌았다) · 연기 시험(`tests/smoke_live.py` — 실호출 갈래 일곱 길 ·
+    `gateway._post`만 가짜 · 후보 추림 임베딩 · 죽지 않았다 · 호출 수가 기대와 같다 · B250 ⑥)
   4 §7 상한 — 코드 지도 ⓔ의 파일 · 함수 상한 위반 수
   5 자산 해시 — 레포 정본 자산(`prompts/` · `kit/` · `schemas/blocks.json` · `layers/`)이 기록과 같은가(0단계가 다시 쓴 뒤)
   6 기대 수 기록 — doctor가 초록이면 스위트마다 PASS 수를 `docs/회귀스위트/기대_수.json`에 쓴다 · 바뀐 스위트마다 「+n」 · 「−n 사유」
@@ -239,6 +240,8 @@ def main(argv):
     # 3 네 벌
     rc, t = _run([sys.executable, str(ROOT / "tools" / "four_way.py"), "--base", base], logs / "3_four_way.txt", env)
     row(rc == 0, "네 벌", f"{(t.strip().splitlines() or [''])[-1].strip()} (rc {rc})")
+    rc, t = _run([sys.executable, str(ROOT / "tests" / "smoke_live.py")], logs / "3_smoke_live.txt", env)
+    row(rc == 0, "연기 시험(실호출 갈래)", f"{(t.strip().splitlines() or [''])[-1].strip()[:120]} (rc {rc})")
 
     # 4 §7 상한 — 코드 지도 ⓔ
     m = re.search(r"파일 상한 위반 (\d+)\*\* · \*\*함수 상한 위반 (\d+)", _map.read_text(encoding="utf-8")) \

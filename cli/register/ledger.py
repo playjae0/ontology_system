@@ -295,7 +295,8 @@ def sync_ledger(doc_type, st, samples=None):
             prof.setdefault(col, item)
     try:
         mod = _load(draft_mod._at(st["adapter"]), f"led_{doc_type}")
-        schema = json.loads((draft_mod._at(st["schema"])).read_text(encoding="utf-8"))
+        from cli.register import variant as variant_mod
+        schema = variant_mod.own(doc_type, json.loads((draft_mod._at(st["schema"])).read_text(encoding="utf-8")))
     except Exception:
         return read_ledger(doc_type)        # 못 읽으면 관문 ①단이 말한다
     a = getattr(mod, "ADAPTER", {}) or {}
