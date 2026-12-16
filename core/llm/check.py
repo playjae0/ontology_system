@@ -10,10 +10,11 @@ from __future__ import annotations
 
 import json
 import os
+import time
 import urllib.error
 import urllib.request
 
-from core.llm import gateway
+from core.llm import gateway, route
 from core.state import log
 
 _LOG = log.get(__name__)
@@ -188,8 +189,9 @@ def _probe_points(cfg, points, add):
     # 지시문 파일이 있는 지점은 그것을 실어 보낸다 — 프롬프트가 게이트웨이를
     # 통과하는지까지 봐야 «붙었다»가 실전 의미를 갖는다. 파일이 없는 지점
     # (⑤생성·⑦구조지도)은 지시문 없이 왕복만 시험한다 · ⑨좌표는 판정 지시문(`PROMPT_OF`).
+    secs = []
     for pt in (points or []):
-        label = f"지점 {gateway.POINTS.get(pt, pt)}"
+        label, rl = f"지점 {gateway.POINTS.get(pt, pt)}", f"{route.model(cfg, pt)} · 강도 {route.effort(cfg, pt) or '안 싣는다'}"   # 실제로 싣는 값(B252)
         try:
             if pt == "embed":
                 if not cfg["embed_model"]:
@@ -203,12 +205,23 @@ def _probe_points(cfg, points, add):
             msgs = ([{"role": "system", "content": gateway.prompt(pn)}]
                     if gateway.has_prompt(pn) else [])
             msgs.append({"role": "user", "content": PING})
+            t0 = time.perf_counter()
             out = gateway.chat(msgs, point=pt)
+            secs.append((time.perf_counter() - t0, pt))
             add("·", label, True,
-                f"응답 앞 40자: {str(out.get('text'))[:40]!r}"
+                f"{rl} · 왕복 {secs[-1][0]:.1f}초 · 응답 앞 40자: {str(out.get('text'))[:40]!r}"
                 + ("" if gateway.has_prompt(pn) else "  (지시문 파일 없는 지점 — 왕복만)"))
         except Exception as e:
-            add("·", label, False, f"{type(e).__name__}: {e}")
+            add("·", label, False, f"{rl} · {type(e).__name__}: {e}")
+    if secs:                                                # 지점마다 호출 한 번의 시간 — 느린 셋(B252 ②)
+        add("·", "가장 느린 지점 셋", True, " · ".join(f"{gateway.POINTS[p][0]}{p} {t:.1f}초" for t, p in sorted(secs, reverse=True)[:3]))
+
+
+def route_lines(cfg):
+    """`llm-check` 머리 한 덩이 — 기본 모델 · 기본 강도 · 지점별로 다르게 적은 것(B252 ②)."""
+    by_m, by_e = cfg.get("model_by") or {}, cfg.get("effort_by") or {}
+    out = [f"모델 · 추론 강도 — 기본 {cfg.get('model') or '(미설정)'} · 강도 {cfg.get('effort') or '안 싣는다(모델 기본)'}" + ("" if by_m or by_e else " · 지점별로 다르게 적은 것 없음")]
+    return out + [f"   {k} → {by_m.get(k, '(기본 모델)')} · 강도 {by_e.get(k, '(기본)')}" for k in sorted({*by_m, *by_e})]
 
 
 def chat_roundtrip(cfg, add):
@@ -221,10 +234,10 @@ def chat_roundtrip(cfg, add):
     # **조립은 `gateway._payload` 하나다**(B80 ①) — 탐침이 따로 짜면 손잡이를 더해도
     # 점검은 옛 모양을 보내고 인입만 400이 난다.
     payload = gateway._payload(cfg, [{"role": "user", "content": PING}])
-    raw = None
+    raw, t0 = None, time.perf_counter()
     try:
         raw = gateway._post(url, payload, cfg["key"], cfg["timeout"])
-        add("②", "도달", True, f"{cfg['url']} — 응답 받음")
+        add("②", "도달", True, f"{cfg['url']} — 응답 받음 · 기본 왕복 {time.perf_counter() - t0:.1f}초")
         add("③", "인증", True, f"LLM_API_KEY {key_state()}")
     except gateway.GatewayError as e:
         # **`gateway._post`가 `HTTPError`를 `GatewayError`로 바꿔 던진다**(:352) — 구판은

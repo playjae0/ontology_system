@@ -40,8 +40,13 @@ def main(argv):
     print(f"  {check.mock_state()} (이 명령은 값과 무관하게 실호출을 시도한다)")
     print(f"  API 키 {check.key_state()}")
     from core.llm import fanout, gateway
-    print(f"  LLM 동시 수 {gateway.config().get('concurrency') or f'{fanout.DEFAULT}(기본)'} — LLM_CONCURRENCY · 산문 추출 · 좌표 태깅 · "
-          "그림 요약 · 임베딩이 동시에 부른다(결과는 차례대로 · 1이면 차례대로)\n")
+    try:
+        cfg = gateway.config()
+    except gateway.NotConfigured:
+        cfg = {}                                        # 설정이 깨졌다 — 아래 ① 설정 단계가 문면으로 말한다
+    print(f"  LLM 동시 수 {cfg.get('concurrency') or f'{fanout.DEFAULT}(기본)'} — LLM_CONCURRENCY · 산문 추출 · 좌표 태깅 · "
+          "그림 요약 · 임베딩이 동시에 부른다(결과는 차례대로 · 1이면 차례대로)")
+    print("".join(f"  {ln}\n" for ln in check.route_lines(cfg)))     # 지점별 모델 · 강도(B252 ②)
 
     points = list(gateway.POINTS) if every else []
     if every:

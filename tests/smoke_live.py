@@ -39,8 +39,11 @@ def _child(code, answers, log, argv):
         name = next((n for n, h in heads.items() if h in sm), "ping" if not sm else "?")
         with open(log, "a", encoding="utf-8") as f:
             f.write(name + "\n")
+        users = [m["content"] for m in payload["messages"] if m["role"] == "user"]
         with open(log + ".in", "a", encoding="utf-8") as f:    # 입력 덤프(B251 — 길의 `in_has`가 잰다)
-            f.write(json.dumps([m["content"] for m in payload["messages"] if m["role"] == "user"], ensure_ascii=False) + "\n")
+            f.write(json.dumps(users, ensure_ascii=False) + "\n")
+        text = "".join(c for c in users if isinstance(c, str))
+        name = next((k for k in answers if k.startswith(name + "@") and k.split("@", 1)[1] in text), name)   # 「지점@입력 글」 — 그 입력만 다른 답(B252)
         body = json.dumps(answers.get(name, {}), ensure_ascii=False) if payload.get("response_format") else "pong"
         return {"choices": [{"message": {"content": body}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 10, "completion_tokens": 5}}
     G._post = _post
@@ -118,8 +121,10 @@ def main(argv):
         if p.get("args"):
             log.write_text("", encoding="utf-8")
             Path(f"{log}.in").write_text("", encoding="utf-8")
-            args = [a.replace("{s}", str(smp)).replace("{raw}", str(code / "tests/fixtures/raw")) for a in p["args"]]
-            r = sub(["--child", str(code), json.dumps(p.get("answers", {}), ensure_ascii=False), str(log), *args], _env(home))
+            args = [a.replace("{s}", str(smp)).replace("{raw}", str(code / "tests/fixtures/raw")).replace("{homeB}", str(tmp / "B" / MOCK_HOME))
+                    .replace("{home}", str(home)) for a in p["args"]]
+            r = sub(["--child", str(code), json.dumps(p.get("answers", {}), ensure_ascii=False), str(log), *args],
+                    _env(tmp / "B" / MOCK_HOME if p.get("home") == "B" else home))        # 둘째 상태 폴더(B252 — 두 실행 비교)
             out, rc = r.stdout + r.stderr, r.returncode
             got = collections.Counter(n for n in log.read_text(encoding="utf-8").split() if n != "ping")
             inp = Path(f"{log}.in").read_text(encoding="utf-8")

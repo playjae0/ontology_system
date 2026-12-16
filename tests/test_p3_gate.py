@@ -57,8 +57,16 @@ show("① 한글 키 `근거`가 `reason`으로 바뀌었다 (소비처 포함)"
 show("② GatewayError가 상태 코드와 본문을 지닌다",
      hasattr(gateway, "GatewayError") and hasattr(gateway, "LAST_ERROR")
      and "e.read()" in (ROOT / "core/llm/gateway.py").read_text(encoding="utf-8"))
-show("② 4xx는 재시도하지 않는다 (같은 400을 세 번 받지 않는다)",
-     "except GatewayError:" in (ROOT / "core/llm/gateway.py").read_text(encoding="utf-8"))
+_calls400, _saved400 = [], (gateway.require, gateway._post)       # 실행으로 잰다(B252 — 글자 대조였다)
+gateway.require = lambda point: {"url": "u", "key": "", "timeout": 1, "retry": 2, "model": "m"}
+gateway._post = lambda url, payload, key, timeout: _calls400.append(1) or (_ for _ in ()).throw(gateway.GatewayError(400, "bad", url))
+try:
+    gateway.chat([{"role": "user", "content": "x"}])
+    _r400 = "올리지 않음"
+except gateway.GatewayError as _e400:
+    _r400 = _e400.status
+gateway.require, gateway._post = _saved400
+show("② 4xx는 재시도하지 않는다 (같은 400을 세 번 받지 않는다)", _r400 == 400 and len(_calls400) == 1, f"{_r400} · 전송 {len(_calls400)}회")
 show("② 본문은 길이 상한으로 자른다", isinstance(gateway.ERR_BODY_MAX, int))
 
 # ③ 분할 레벨 — 결정적이고 근거가 지도에 남는다
