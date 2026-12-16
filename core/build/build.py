@@ -25,8 +25,6 @@ from core.state import alias_book
 from core.state.ids import norm
 from core.matcher import MATCH, NEW, UNCERTAIN, gated, resolve
 
-#: 골격 밖 반복 판정 기억(B100 ⑤) — 한 실행(프로세스) 안 · 열쇠에 골격·사전의 판이 들어 있다.
-_MEMO = {}
 #: 이번 문서 실행이 사전·노드에 더한 **LLM 매칭** 별칭(B101 ④ — 결과표의 수) · 문서 시작에 비운다.
 ADDED = []
 #: 값 싣기의 결과(`put_attribute` — 표 · 산문 한 함수 · B120 ①): 새 항목 · 같은 값(출처만 더함) · 같은 맥락 다른 값(spec_conflict)
@@ -254,46 +252,44 @@ class Builder(CoordMixin):
         return self._pmaps[key]
 
     # ---------------------------------------------------------------- entity
-    def _judge(self, surface, category, canonical, scoped, parent_canonical, at, row, place=None, where=None,
-               field=None):
+    def _judge(self, surface, category, canonical, scoped, parent_canonical, at, place=None, where=None):
         """판정 한 번 — `((분기, node_id, 점수, 판정 dict), 재생하지 못한 사유)`.
 
         **판정 재생**(B106 ②) — 판정 없이 붙지 않는 값만(사전 · 경로 호환 같은 이름이 답하지 않았다 — `matcher.gated` ·
         후보 조립과 같은 함수) · `at`(위치 · 열)의 지난 판정이 있으면 그 결과를 바꿔 끼우고
-        좁히기 + LLM을 건너뛴다. 아니면 `matcher.resolve` — `row`(그 값이 나온 청크 · 행)의 원문이 2차 판정의
-        문장이다(B123 ③ — 1차가 불확실일 때만 · 청크는 그 표기 앞뒤 · 표는 같은 행의 다른 칸 — B181 ③ `extract_ctx.source_of`) ·
+        좁히기 + LLM을 건너뛴다. 아니면 판정 표(실호출 — 구축 전 묶음 판정이 지었다 · B257) 또는 mock 판정 ·
         `where`는 값의 경로(B181 ② — 이름 규칙 카테고리 밖). 그 뒤(노드 · 사전 · 큐 · 대장)는 호출부 그대로다.
         판정에 오른 값은 **근거 지문**(B167 ② — `replay.basis`)을 판정 dict에 싣는다 — 대장 행이 옮기고 재생이 다시 잰 것과 견준다."""
         rp = why = fp = None
         pre = gated(canonical, category, self.layer, self.g, self.dict, scoped=scoped,
                     parent=parent_canonical, cfg=self.cfg, place=place)
         if not pre[0]:
-            from core.build import replay as _rp
-            fp = _rp.basis(canonical, pre, self.cfg)
+            from core.build import batch_judge, replay as _rp
+            fp = _rp.basis(canonical, pre, self.cfg)          # 묶음 판정이 본 근거(구축 전 — 모으기가 잰 지문)가 있으면 그것(B257 ①)
+            fp = (batch_judge.TABLE.get(batch_judge.key(canonical, category, parent_canonical, self.layer)) or {}).get("basis", fp)
             rp, why = _rp.pick(self, at, surface, category, canonical, basis_now=fp)
-        got = self._judged(surface, category, canonical, scoped, parent_canonical, row, place, pre, rp, where, field)
+        got = self._judged(surface, category, canonical, scoped, parent_canonical, place, pre, rp, where)
         if fp is not None:
             got[3]["basis"] = fp
         return got, why
 
-    def _judged(self, surface, category, canonical, scoped, parent_canonical, row, place, pre, rp, where=None,
-                field=None):
-        """재생(`rp`) 또는 판정 — `(분기, node_id, 점수, 판정 dict)`(위 `_judge`의 몸)."""
-        sent = None
-        if row and (rp is None or rp[3].get("second_due")):
-            from core.build.extract_ctx import source_of
-            sent = source_of(row, surface, field, _matcher.context_chars())
-        if rp is not None:
-            if rp[3].get("second_due") and sent:       # 재생의 불확실 · 2차 기록 없음 → 2차 한 번(B127 ①)
-                got = _matcher.second_at(canonical, category, self.layer, self.g, self.dict, rp[3], scoped=scoped,
-                                         parent=parent_canonical, sentence=sent, place=place, pre=pre)
-                if got is not None:
-                    from core.build import replay as _rp
-                    _rp.note_second(got[0] == "match")
-                    return got
+    def _judged(self, surface, category, canonical, scoped, parent_canonical, place, pre, rp, where=None):
+        """재생(`rp`) · 판정 표(실호출 — `batch_judge.take` · 재생의 애매 + 다시 본 기록 없음도 표가 답한다) · mock 판정
+        (`matcher.resolve`) — `(분기, node_id, 점수, 판정 dict)`(위 `_judge`의 몸 · B257 ②)."""
+        if rp is not None and not rp[3].get("second_due"):
             return rp
-        return resolve(canonical, category, self.layer, self.g, self.dict, scoped=scoped,
-                       parent=parent_canonical, sentence=sent, place=place, pre=pre, where=where)
+        from core.llm import gateway
+        if pre[0] and not gateway.use_mock():          # 사전 · 경로 호환이 답했다(LLM 0 — 좁히기도 건너뛴다)
+            v = dict(_matcher.match(canonical, pre[0], category), candidates_n=len(pre[0]))
+            return v["type"], v["matched_id"], v["confidence"], v
+        if not gateway.use_mock():
+            from core.build import batch_judge
+            got = batch_judge.take(self, batch_judge.key(canonical, category, parent_canonical, self.layer), pre, rp)
+            if place is not None:                     # 같은 이름 · 다른 소유자 — 구축 때의 관문이 잰 사실(대장 · B142 ⑥)
+                got[3]["apart"] = sorted(set(place.apart))[:5] or None
+            return got
+        return rp or resolve(canonical, category, self.layer, self.g, self.dict, scoped=scoped,
+                             parent=parent_canonical, place=place, pre=pre, where=where)
 
     def resolve_entity(self, surface, category, prov, *, electrode_type=None,
                        parent_canonical=None, coord_surface=None,
@@ -301,8 +297,8 @@ class Builder(CoordMixin):
         """3분기 — 매칭 / 신규 / 불확실(신규+표시). `coord` · `owner`(산문 소속 대상 · 표 행의 소유 엣지 개체 · 위 제목 개체)는
         판정의 **자리**다(B142 — `scope_path.place` · 관문은 카테고리 · 공정 줄기 · 경로는 증거 · 이름 부모는 호출부가 `naming.name_parent`로 · B144 ②).
 
-        `row`(그 표기가 나온 청크 · 표의 행 — B181 ②)는 판단 재료다 — 값의 경로(이름 규칙 카테고리 밖 — `extract_ctx.value_path`) ·
-        1차가 불확실이면 그 원문으로 2차를 묻는다(B123 ③ — `matcher.second` · 청크는 그 표기 앞뒤 글).
+        `row`(그 표기가 나온 청크 · 표의 행 — B181 ②)는 값의 경로 재료다(이름 규칙 카테고리 밖 — `extract_ctx.value_path` · 원문은
+        묶음 판정이 모을 때 싣는다 — B257).
 
         **극성은 이름 · 후보 · 판정 기억에 들지 않는다**(B198) — `electrode_type`은 자리 추정의 재료로만 넘기고, 극성은 문서 끝
         한 자리(`polarity.stamp_graphs`)가 노드 · 엣지의 출처별 칸에 옮겨 적는다.
@@ -315,30 +311,19 @@ class Builder(CoordMixin):
             return self._no_coord(surface, category, prov, coord_surface, belongs,
                                   guess=dict(electrode_type=electrode_type, row=row, field=field, at=at))
         canonical, scoped, scoped_category = entity_key(surface, category, self.cfg, parent_canonical=parent_canonical)
-        # **부모 좌표를 넘긴다**(B73 ①) — 후보를 상한 안으로 좁힐 때 「같은 공정
-        # 아래」가 첫 기준이고, 그 정보는 여기에만 있다.
-        # **골격 밖 반복 판정 기억**(B100 ⑤) — 노드를 만들지 않고 끝난 판정은 한 실행 안에서
-        # 같은 열쇠면 다시 묻지 않는다(후보·LLM 0) · 대장 행은 매 행 남는다(경로 `memo`).
         from core.build import also_gate
         gate_at = also_gate.pre(self, surface, category, prov, coord)     # 골격 단의 문(B197 ① — 겸 값은 골격 노드로만)
         if isinstance(gate_at, tuple):
             return gate_at[1]
-        mkey = self._memo_key(surface, canonical, category, parent_canonical)
-        if mkey in _MEMO:
-            return self._memo_replay(surface, category, canonical, prov, _MEMO[mkey], coord=coord)
-        from core.llm import gateway as _llm
         from core.build import scope_path
-        _u0 = _llm.usage_total()
         place = scope_path.place(self, category, coord, owner, surface, parent_canonical)
         where = None
         if place is None:                       # 값의 경로(B181 ② — 이름 규칙 카테고리는 `place.names()` 그대로)
             from core.build.extract_ctx import value_path
             where = value_path(row, field, self.doc_coord, coord=_name_of(coord), owner=_name_of(owner))
         (verdict, nid, conf, v), why = self._judge(surface, category, canonical, scoped,
-                                                   parent_canonical, at, row, place=place, where=where, field=field)
-        _u1 = _llm.usage_total()
-        # **이 값 하나가 얼마를 썼나** — 대장이 적는다(B74 ②). 재는 자리가 쓰는
-        # 자리와 같아야 화면과 실물이 갈리지 않는다(B73 ①과 같은 결).
+                                                   parent_canonical, at, place=place, where=where)
+        # **이 값이 얼마를 썼나** — 대장이 적는다(B74 ②) · 묶음 판정의 사용량은 묶음 첫 값 하나에 · 나머지는 묶음 id로 잇는다(B257 ③)
         self.last = {"canonical": canonical, "verdict": verdict,
                      "path": v.get("path"), "confidence": conf,
                      # 판정 근거(B99 ⑨) — 좁힘 · 임베딩 최고 점수 · 불확실의 가장 가까운 후보
@@ -351,15 +336,12 @@ class Builder(CoordMixin):
                      "replay": why,                       # 재생하지 못한 사유 — 재판정 행의 표지(B106 ②)
                      "judge2": v.get("second"), "basis": v.get("basis"),   # 2차 판정(B123 ③ · 불렀을 때만) · 근거 지문(B167 ② — 판정에 오른 값만)
                      "apart": v.get("apart"),             # 같은 이름 · 같은 공정 줄기 · 다른 소유자 아래 노드(B142 ⑥)
-                     "llm": {"calls": _u1["calls"] - _u0["calls"],
-                             "in_tokens": _u1["prompt_tokens"] - _u0["prompt_tokens"],
-                             "out_tokens": (_u1["completion_tokens"]
-                                            - _u0["completion_tokens"])}}
+                     "llm": v.get("llm") or {"calls": 0, "in_tokens": 0, "out_tokens": 0}}
         if gate_at is not None and not also_gate.same(gate_at, verdict, nid):
             return also_gate.miss(self, surface, category, prov, gate_at, verdict, v, nid)   # 문(B197 ①) — 세우지 않는다
         if verdict == MATCH:
             # 판정으로 붙은 표기는 **출처 LLM 매칭**으로 남는다(B101 ④) — 사전 히트·기억은 아니다
-            _by = (None if (v.get("replayed_path") or v.get("path")) in ("dictionary", "memo", "self_coord", "path_compat",
+            _by = (None if (v.get("replayed_path") or v.get("path")) in ("dictionary", "self_coord", "path_compat",
                                                                          "none")
                    else {"by": "LLM 매칭", "confidence": round(float(conf or 0), 4),
                          "doc": self.doc_id})
@@ -370,7 +352,6 @@ class Builder(CoordMixin):
             self.last["node_id"] = nid
             return nid
         if self._skeleton_category(category):
-            _MEMO[mkey] = verdict
             return self._skeleton_miss(surface, category, canonical, prov, verdict, coord=coord)
 
         extra = {"_scoped": True} if scoped and category in scope_categories(self.cfg) else {}
@@ -380,6 +361,9 @@ class Builder(CoordMixin):
         extra["scope"] = parent_canonical if scoped_category else None
         extra["base_name"] = norm(surface)
         nid = self.g.add_node(canonical, category, "auto", provenance=[prov], **extra)
+        if v.get("group"):                       # 같은 무리의 새것 — 처음 것이 만든 노드에 나머지가 붙는다(B257 ②)
+            from core.build import batch_judge
+            batch_judge.MADE.setdefault(v["group"], nid)
         self._register(surface, nid, prov, key=canonical)
         self.last["queue_kind"] = "auto_node" if verdict == NEW else "uncertain_match"
         store.enqueue("auto_node" if verdict == NEW else "uncertain_match",
@@ -455,22 +439,6 @@ class Builder(CoordMixin):
             from core.state.catalog_sync import skeleton_layers
             self._sk_cats = set(skeleton_layers())
         return category in self._sk_cats
-
-    def _memo_key(self, surface, canonical, category, parent):
-        """기억의 열쇠 — (표기 · 카테고리 · 부모 스코프) + **판정 재료의 판**(골격 스냅샷 · 이 표기의 사전 항목) · 극성은 들지
-        않는다(B198). 골격·사전이 바뀌면 열쇠가 달라져 기억을 쓰지 않는다(B100 ⑤)."""
-        from core.state import store as _st
-        sk = _st.path(_st.SKELETON_LIST)
-        return (norm(canonical), category, parent, self.layer,
-                sk.stat().st_mtime_ns if sk.exists() else None,
-                tuple(sorted(set(self.dict.lookup(surface)) | set(self.dict.lookup(canonical)))))
-
-    def _memo_replay(self, surface, category, canonical, prov, verdict, coord=None):
-        """기억한 판정을 그대로 낸다 — 큐는 지금처럼 문서 × 표기 1건(행만 붙는다) · 대장 경로 `memo`."""
-        self.last = {"canonical": canonical, "verdict": verdict, "path": "memo",
-                     "confidence": 0.0, "layer": self.layer, "queue_kind": None,
-                     "candidates_n": 0, "llm": {"calls": 0, "in_tokens": 0, "out_tokens": 0}}
-        return self._skeleton_miss(surface, category, canonical, prov, verdict, coord=coord)
 
     def _skeleton_miss(self, surface, category, canonical, prov, verdict, coord=None):
         """**골격 카테고리 개체가 매칭이 아니다**(B94 ③ · B182 ①) — 좌표 골격 카테고리면 잠정 골격 노드(`provisional.from_entity` —

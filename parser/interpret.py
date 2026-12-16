@@ -1,12 +1,12 @@
 # -*- coding: utf-8 -*-
 """칸 2.4 — **쪽 해석 훅**(B233 — 「PPT · PDF 해석 먼저 길」 R1 · 시험 운행 · `ingest-file … --split-only --interpret` 전용) — PPT 슬라이드 ·
-PDF 쪽마다 캡처(주 입력) · 상자 목록(판독 입력과 같은 고르기 + 화살촉 · 회전 칸) · 덱 칸(공정 표기 칸 0) · 바로 앞에 읽은 쪽의 머리와
-요약 · 다음 쪽 제목을 주입된 해석(`ASK` — 코어 지점 ④ 태그 `interpret`)에 보내고, 보존 · 사람의 고침과 합쳐 **봉투의 해석 블록**으로
-돌려준다. 다 읽은 뒤 파일 전체 요약 한 번. 파서는 LLM을 부르지 않는다(판독 훅과 같은 결 — 판독의 `boxes` · `_rows` · `_slot` ·
+PDF 쪽마다 캡처(주 입력) · 상자 목록(판독 입력과 같은 고르기 + 화살촉 · 회전 칸) · 덱 칸(공정 표기 칸 0) · 바로 앞에 읽는 쪽의 원문 ·
+다음 쪽 제목을 주입된 해석(`ASK` — 코어 지점 ④ 태그 `interpret`)에 보내고, 보존 · 사람의 고침과 합쳐 **봉투의 해석 블록**으로
+돌려준다(1차 동시 · 이어진 쪽 사슬마다 2차 한 번 — B257 ④). 다 읽은 뒤 파일 전체 요약 한 번. 파서는 LLM을 부르지 않는다(판독 훅과 같은 결 — 판독의 `boxes` · `_rows` · `_slot` ·
 `reading_pick.pick`을 그대로 쓴다).
 
-    hook(ask, doc_id, path, raw, …)  쪽마다 1회(부분 보기는 해석 함수 안에서 한 번 더) · 쪽 열쇠(재료 · 판 · 힌트 · 자세히)가 같고 앞 쪽에
-                                     기댄 답이면 앞 쪽 요약도 같을 때 LLM 0 · 덱이 개체 없음으로 정한 장 · 빈 쪽 · `@판독 지움` 쪽은 건너뜀
+    hook(ask, doc_id, path, raw, …)  쪽마다 1회(부분 보기는 해석 함수 안에서 한 번 더) · 쪽 열쇠(재료 — 앞 쪽 원문 포함 · 판 · 힌트 ·
+                                     자세히)가 같으면 LLM 0 · 덱이 개체 없음으로 정한 장 · 빈 쪽 · `@판독 지움` 쪽은 건너뜀
 
 **판독 블록(`reading`) · 판독 보존분 · `@판독` 기록은 읽기만 한다**(지움만 존중) — 추출 · 그래프 · 연결은 해석을 쓰지 않는다(R2 · R3).
 사람의 고침은 `@해석` 프레임(`<쪽> 다시 <말>` · `<쪽> 자세히 <상자 id>` — 등록 단 고침 기록 · 덱 고침과 같은 파일).
@@ -24,8 +24,6 @@ AGAIN, DETAIL = RD.AGAIN, RD.DETAIL
 ASK = None
 #: 해석 입력에만 더 싣는 표시 칸(B233 ② — 판독 입력은 그대로) · 다음 쪽 제목이 없을 때 쪽 글 첫 줄 앞 글자 수
 EXTRA, NEXT_CHARS = ("arrow", "rot"), 60
-#: 앞 쪽에 기댄 답(이 칸이면 앞 쪽 요약이 열쇠에 든다)
-PREV = "앞 쪽"
 
 
 def _slot(d, overview):
@@ -47,12 +45,6 @@ def _next_title(nxt):
     return t or first[:NEXT_CHARS] or None
 
 
-def leaned(ans):
-    """그 답이 앞 쪽에 기댔나 — 이어짐이 참이거나 물려받은 맥락에 「앞 쪽」."""
-    head = (ans or {}).get("head") or {}
-    return bool(head.get("continues")) or any(i.get("from") == PREV for i in head.get("inherited") or [])
-
-
 def _rows(raw, bx, dec, overview, rfixes, live, caps, sel):
     """쪽마다 판독 훅의 행(건너뜀 · `@판독 지움` 존중) — 덱 칸은 공정 표기 0 · 상자는 해석 갈래의 고르기(원본 표지 칸은 뺀다)."""
     rows = RD._rows(raw, bx, dec, overview, rfixes, live, caps)
@@ -62,17 +54,14 @@ def _rows(raw, bx, dec, overview, rfixes, live, caps, sel):
         r["boxes"] = [{k: v for k, v in b.items() if k != "image"} for b in sel[r["pg"]["page"]]["boxes"]]
     for i, r in enumerate(rows):
         r["next"] = _next_title(rows[i + 1] if i + 1 < len(rows) else None)
+        r["prev_text"] = next((x["text"] or None for x in reversed(rows[:i]) if not x["skip"]), None)   # 바로 앞에 읽는 쪽의 원문(B257 ④)
     return rows
 
 
 def _material(r):
     pg = r["pg"]
-    return {"page": pg["page"], "slide": pg["slide"], "boxes": r["boxes"], "deck": r["slot"], "next_title": r["next"]}
-
-
-def _reuse(k, key0, prev):
-    """보존분 — 열쇠(재료 · 판 · 힌트 · 자세히)가 같고, 앞 쪽에 기댄 답이면 앞 쪽 요약 해시도 같을 때만."""
-    return bool(k.get("answer")) and k.get("key") == key0 and (not k.get("leaned") or k.get("prev") == _h(prev))
+    return {"page": pg["page"], "slide": pg["slide"], "boxes": r["boxes"], "deck": r["slot"], "next_title": r["next"],
+            "previous": r["prev_text"]}
 
 
 def _counts(out):
@@ -103,41 +92,53 @@ def hook(ask, doc_id, path, raw, deck_tally=None, *, kept=None, kept_file=None, 
         fx = fixes.get(r["pg"]["page"]) or {}
         return _h([_material(r), RD._h(caps.get(r["pg"]["page"])), base, fx.get("hint") if fx.get("action") == AGAIN else None,
                    sorted(fx.get(DETAIL) or [])])
-    n, prev = {"쪽": len(rows), "부름": 0, "재사용": 0, "건너뜀": 0, "지움": 0}, None
-    for r in rows:                                          # 예고(LLM 0) — 앞 쪽은 보존분의 머리 · 요약으로 어림한다
-        k = kept.get(str(r["pg"]["page"])) or {}
+    n, todo, got = {"쪽": len(rows), "부름": 0, "재사용": 0, "건너뜀": 0, "지움": 0, "사슬": 0}, {}, {}
+    for r in rows:                                          # 예고(LLM 0) — 재사용은 열쇠가 같을 때 · 사슬은 한 쪽이라도 부르는 사슬
+        p, k = r["pg"]["page"], kept.get(str(r["pg"]["page"])) or {}
         if r["skip"]:
             n["지움" if r["skip"] == RD.SKIP_DELETED else "건너뜀"] += 1
             continue
-        n["재사용" if _reuse(k, key0(r), prev) else "부름"] += 1
-        prev = k.get("answer") and {"page": r["pg"]["page"], "head": k["answer"].get("head"), "summary": k["answer"].get("summary")}
+        fx = fixes.get(p) or {}
+        got[p] = {"r": r, "key": key0(r), "hint": fx.get("hint") if fx.get("action") == AGAIN else None, "detail": sorted(fx.get(DETAIL) or [])}
+        got[p].update(ans=k["answer"] if k.get("answer") and k.get("key") == got[p]["key"] else None, calls=0)
+        if got[p]["ans"] is None:
+            todo[p] = got[p]
+    n.update(부름=len(todo), 재사용=len(got) - len(todo), 사슬=sum(1 for c in RD.chains(rows) if set(c) & set(todo)))
     if callable(getattr(ask, "notice", None)):
         ask.notice(n)
-    n.update({"부름": 0, "재사용": 0, "호출": 0, "버림": 0})
-    out, prev = [], None
+    n.update({"부름": 0, "재사용": 0, "호출": 0, "버림": 0, "사슬": 0})
+
+    def one(t):                                             # 1차 — 쪽마다 동시(B257 ④ — 앞 쪽은 원문)
+        pg = t["r"]["pg"]
+        return ask(doc_id, _material(t["r"]), capture=caps.get(pg["page"]), hint=t["hint"], detail=t["detail"], text=t["r"]["text"],
+                   path=path, images={b["id"]: images[b["id"]] for b in t["r"]["boxes"] if b["id"] in images})
+    for t, a in zip(todo.values(), RD.many(ask, one, todo.values())):
+        t.update(ans=a, calls=(a or {}).get("calls", 0), fresh=True)
+    jobs = [[{"page": p, "input": _material(got[p]["r"]), "capture": caps.get(p), "text": got[p]["r"]["text"], "first": got[p]["ans"]}
+             for p in c if got[p]["ans"] and not got[p]["ans"].get("failed")]
+            for c in RD.chains(rows) if set(c) & set(todo) and callable(getattr(ask, "chain", None))]
+    for c, fin in zip([c for c in jobs if len(c) > 1], RD.many(ask, lambda c: ask.chain(doc_id, c), [c for c in jobs if len(c) > 1])):
+        n["사슬"], n["호출"] = n["사슬"] + 1, n["호출"] + fin.get("calls", 0)          # 2차 — 사슬마다 1회 · 같은 기준으로 다시
+        for it, a in zip(c, fin["pages"]):
+            if a:
+                got[it["page"]].update(ans={**a, "chain": [x["page"] for x in c]}, fresh=True)
+    out = []
     for r in rows:
         pg = r["pg"]
         e = {"page": pg["page"], "slide": pg["slide"]}
         if r["skip"]:
             out.append({**e, "skipped": r["skip"], **({"deleted": True} if r["skip"] == RD.SKIP_DELETED else {})})
             continue
-        fx, k = fixes.get(pg["page"]) or {}, kept.get(str(pg["page"])) or {}
-        hint, detail = (fx.get("hint") if fx.get("action") == AGAIN else None), sorted(fx.get(DETAIL) or [])
-        reused = _reuse(k, key0(r), prev)
-        if reused:
-            ans = k["answer"]
-        else:
-            ans = ask(doc_id, {**_material(r), "previous": prev}, capture=caps.get(pg["page"]), hint=hint, detail=detail, text=r["text"],
-                      path=path, images={b["id"]: images[b["id"]] for b in r["boxes"] if b["id"] in images})
-            if ans is None:
-                out.append({**e, "skipped": "해석 없음"})
-                continue
-            if made is not None and not ans.get("failed"):
-                made[str(pg["page"])] = {"key": key0(r), "leaned": leaned(ans), "prev": _h(prev), "answer": ans}
+        t = got[pg["page"]]
+        ans, reused, hint, detail = t["ans"], not t.get("fresh"), t["hint"], t["detail"]
+        if ans is None:
+            out.append({**e, "skipped": "해석 없음"})
+            continue
+        if not reused and made is not None and not ans.get("failed"):
+            made[str(pg["page"])] = {"key": t["key"], "answer": ans}
         n["재사용" if reused else "부름"] += 1
-        n["호출"] += 0 if reused else ans.get("calls", 0)
+        n["호출"] += t["calls"]
         n["버림"] += sum((ans.get("dropped") or {}).values())
-        prev = {"page": pg["page"], "head": ans.get("head"), "summary": ans.get("summary")}
         cref = ask.capture_ref(doc_id, pg["page"]) if caps.get(pg["page"]) and callable(getattr(ask, "capture_ref", None)) else None
         out.append({**e, "reused": reused, **{k2: v for k2, v in ans.items() if k2 not in ("calls", "prompt_text")},
                     **({"capture": cref} if cref else {}), **({"hint": hint} if hint else {}), **({"zoom": detail} if detail else {})})

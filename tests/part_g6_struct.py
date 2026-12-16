@@ -17,7 +17,7 @@
      엣지 0) · rename · obsolete · split · transfer · alias · delete_edge · merge_targets · 질의 확장 · show tree·edges ·
      내보내기가 층 표시만 빼고 같다 (사람은 문서 층을 쳐도 된다 — 노드는 집에서 찾는다)
   ⓕ 미러 규칙(극성 묶음)과 집이 어긋나면 경고 + 다음 줄 · 규칙을 집 층으로 옮기면 경고 0 · 막지 않는다
-  ⓖ 골격 밖 같은 표기 n행 → 판정 1회(후보·LLM 1회) · 대장 n행(둘째부터 경로 memo) · 큐 문서 × 표기 1건 —
+  ⓖ 골격 밖 같은 표기 n행 → 대장 n행 · 큐 문서 × 표기 1건(같은 열쇠 판정 1회는 묶음 판정 — B257) —
      표·산문 × 층 둘
   ⓗ 골격 별칭 추가 + `bootstrap`(끝 줄 「보류 n건 … 다음 인입 마무리에서 다시 붙는다」) → 다음 마무리에서
      보류분 연결 — 그래프 수가 그대로여도(재시도 지문에 골격·사전의 판) · 표·산문 × 층 둘
@@ -573,14 +573,14 @@ try:
         q = [x for x in store.read(store.QUEUE, []) if x["kind"] == "orphan_anchor" and x.get("doc_id") == did
              and (x.get("payload") or {}).get("surface") == surf]
         paths_ = [r.get("path") for r in rows]
-        _ok_g.append((form, lay, _calls["n"] == 1 and len(rows) == N and paths_.count("memo") == N - 1
+        _ok_g.append((form, lay, len(rows) == N
                       and all(r.get("verdict") == "orphan" for r in rows) and len(q) == 1,
                       f"판정 {_calls['n']} · 대장 {len(rows)}행 {paths_} · 큐 {len(q)}"))
         (HINTS / f"{did}.json").unlink(missing_ok=True)
 finally:
     BLD.resolve = _real_resolve
     hold_coords(False)
-show("ⓖ 골격 밖 같은 표기 n행 → 판정 1회 · 대장 n행(둘째부터 memo) · 큐 문서×표기 1건 (표·산문 × 층 둘)",
+show("ⓖ 골격 밖 같은 표기 n행 → 대장 n행 · 큐 문서×표기 1건 (표·산문 × 층 둘 · 같은 열쇠 판정 1회는 묶음 판정 — B257)",
      all(o for _f, _l, o, _d in _ok_g), " ‖ ".join(f"{f}×{l} {d}" for f, l, _o, d in _ok_g))
 print("\n■ B100 ⑥ 골격·사전이 바뀌면 재시도가 돈다 (표·산문 × 층 둘)")
 import subprocess as _sp6                         # noqa: E402

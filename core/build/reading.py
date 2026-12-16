@@ -2,7 +2,7 @@
 """칸 2.4 · ④ — **쪽 판독**(B156 ② ④ — 지점 ④ 그림 · 쪽 판독의 판독 몫 · 호출 태그 `reading` · 지시문 `2.4_reading.md`) — 쪽 문서(PPT ·
 PDF)의 한 쪽을 캡처 · 그림 원본 · 상자 목록 · 덱 판단의 그 장 칸으로 읽어 그림마다 · 배치 관계 · 쪽 요약을 낸다.
 
-    입력  쪽 캡처(주 입력) + 그 쪽 그림 원본 + 상자 목록 + 덱 판단의 그 장 칸(PPT) + 앞 장 쪽 요약(이어진 장) + 읽기 지식 + 사람 힌트
+    입력  쪽 캡처(주 입력) + 그 쪽 그림 원본 + 상자 목록 + 덱 판단의 그 장 칸(PPT) + 앞 장 원문(이어진 장) + 읽기 지식 + 사람 힌트
           — **층 config · 골격 목록 0**(메타는 층과 무관하다 — B148 대전제)
     출력  {figures: [{box, what, certainty, grounds, kind, labels, seen: [{text, basis}], meaning, unreadable}], relations: [{from, to, relation}],
            summary: [{text, boxes}]}
@@ -19,7 +19,7 @@ from __future__ import annotations
 import hashlib
 import json
 
-from core.llm import gateway
+from core.llm import fanout, gateway
 from core.state import fixtures as _fx
 from core.state import log, store
 from core.state.ids import norm
@@ -150,11 +150,13 @@ def check(doc_id, inp, ans, text=""):
 
 
 # ---------------------------------------------------------------- 실호출 · mock
-def _live(doc_id, inp, capture, images, hint):
-    sys_ = gateway.prompt(PROMPT)
+def _system():
     kt, _kh = knowledge()
-    if kt:
-        sys_ += "\n\n## 읽기 지식(사내)\n" + kt.strip()
+    return gateway.prompt(PROMPT) + ("\n\n## 읽기 지식(사내)\n" + kt.strip() if kt else "")
+
+
+def _live(doc_id, inp, capture, images, hint):
+    sys_ = _system()
     parts = [{"type": "text", "text": json.dumps({"page": inp, **({"hint": hint} if hint else {})}, ensure_ascii=False)}]
     if capture:
         parts.append(gateway._image_part(capture, where=f"{doc_id} 캡처"))
@@ -163,6 +165,34 @@ def _live(doc_id, inp, capture, images, hint):
     parts = [p for p in parts if p]                        # 못 보내는 그림은 빠진다(그 쪽은 글로 계속)
     return gateway.chat([{"role": "system", "content": sys_}, {"role": "user", "content": parts}],
                         json_schema=SCHEMA, point="reading")      # 호출 지점 이름은 글자로(칸 대장 L칸 대조 — TAG와 같다)
+
+
+def chain_schema(page):
+    """사슬 2차의 답 꼴 — 쪽마다 `page` + 그 쪽 답(같은 엄격 스키마)."""
+    item = {**page, "properties": {"page": {"type": "integer"}, **page["properties"]}, "required": ["page", *page["required"]]}
+    return {"type": "object", "properties": {"pages": {"type": "array", "items": item}}, "required": ["pages"], "additionalProperties": False}
+
+
+CHAIN_SCHEMA = chain_schema(SCHEMA)
+
+
+def _chain_call(msgs):
+    return gateway.chat(msgs, json_schema=CHAIN_SCHEMA, point="reading")
+
+
+def chain_ask(doc_id, items, system, page_schema, call, check_one):
+    """사슬 2차 한 호출(B257 ④ — 판독 · 해석이 같은 길 · `call`은 모듈마다의 게이트웨이 자리) — 사슬 쪽마다 입력(원문 · 상자) + 1차 답 →
+    쪽마다 같은 꼴의 최종 답(`check_one`이 검사) · 실패하면 쪽마다 None(1차 그대로 · 결함 로그). 그림은 싣지 않는다(1차 답이 말했다)."""
+    body = {"chain": [{"page": it["input"], "first": {k: v for k, v in it["first"].items() if k in page_schema["properties"]}} for it in items]}
+    try:
+        got = call([{"role": "system", "content": system}, {"role": "user", "content": json.dumps(body, ensure_ascii=False)}])
+    except gateway.NotConfigured:
+        raise
+    except Exception as e:                                       # noqa: BLE001 — 사슬은 1차 그대로
+        store.append_defect(f"{doc_id}: 사슬 다시 읽기 실패 — 쪽 {[it['page'] for it in items]} {type(e).__name__}: {e}")
+        got = {}
+    by = {a.get("page"): a for a in got.get("pages") or []}
+    return {"pages": [check_one(it, by[it["page"]]) if it["page"] in by else None for it in items], "calls": 1}
 
 
 def hint_answer(doc_id):
@@ -205,6 +235,11 @@ def reader(notice=None):
     fn.capture_ref = captures.ref
     fn.notice = notice
     fn.drift = lambda rec: gateway.prompt_drift(PROMPT, rec)
+    fn.run = lambda f, xs, on_done=None: fanout.run(f, xs, on_done=on_done)
+    if live:                                                     # 사슬 2차(B257 ④ — mock은 1차 그대로)
+        fn.chain = lambda doc_id, items: chain_ask(
+            doc_id, items, _system(), SCHEMA, _chain_call,
+            lambda it, a: {**check(doc_id, it["input"], a, it["text"]), "source": "live", **gateway.prompt_stamp(PROMPT)})
     return fn
 
 

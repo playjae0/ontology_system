@@ -82,10 +82,11 @@ _dk = json.loads((_FX.EXTRACT_HINTS / "B233S@deck.json").read_text(encoding="utf
 PI.hook(_rec, "B233S", str(PPT), read(str(PPT)), {"결정": {s["slide"]: s for s in _dk["slides"]}, "개요": _dk["overview"]})
 _in = {i["page"]: i for i, _k in _seen}
 _m5 = [b for b in _in[5]["boxes"] if b["kind"] == "표시"]
-show("B233 ⓑ 재료 — 첫 부름 원본 0(자세히 없음) · 표시에 arrow(end) · 덱 칸에 processes 0 · 앞 쪽 머리 + 요약(이어짐과 무관) · 다음 쪽 제목",
+show("B233 ⓑ 재료 — 첫 부름 원본 0(자세히 없음) · 표시에 arrow(end) · 덱 칸에 processes 0 · 앞 쪽 원문(이어짐과 무관 · B257) · 다음 쪽 제목",
      all(not k["detail"] for _i, k in _seen) and all(not e.get("attached") for e in E1.values()) and len(_m5) == 3
      and {b.get("arrow") for b in _m5} == {"end"} and all("processes" not in (i["deck"] or {}) for i in _in.values())
-     and _in[1]["previous"] is None and _in[3]["previous"]["summary"][0]["text"] == "요약 2" and _in[2]["next_title"] == "B라인 증설 투자 지연 이슈"
+     and _in[1]["previous"] is None and all(b["text"] in _in[3]["previous"] for b in _in[2]["boxes"] if b.get("text"))
+     and _in[2]["next_title"] == "B라인 증설 투자 지연 이슈"
      and _in[5]["next_title"] is None, [(b["id"], b.get("arrow")) for b in _m5])
 
 _md = _P.export("split_B233S@interpret.md").read_text(encoding="utf-8")
@@ -117,10 +118,10 @@ E3 = pages("B233S")
 IT.record_fix("B233S", 5, {"action": "자세히", "box": "S5-P3"})
 _run(*S, "--split-only", "--interpret")
 E4 = pages("B233S")
-show("B233 ⓔ 보존 — 같은 입력 재실행 LLM 0(쪽 · 부분 보기 · 파일 요약) · 1쪽 다시 → 1쪽 · 앞 쪽에 기댄 2쪽만 다시(3~5 재사용) · "
+show("B233 ⓔ 보존 — 같은 입력 재실행 LLM 0(쪽 · 부분 보기 · 파일 요약) · 1쪽 다시 → 1쪽만(다음 쪽은 앞 쪽 원문을 받아 재사용 — B257) · "
      "5쪽 자세히 → 그 쪽만 · 첫 부름에 원본",
      "해석 — 쪽 5 · 부름 0 · 재사용 5" in _o2 and _c2["파일 요약"] == "재사용" and _c2["부분"] == 2
-     and [E3[p]["reused"] for p in range(1, 6)] == [False, False, True, True, True] and E3[1]["hint"]
+     and [E3[p]["reused"] for p in range(1, 6)] == [False, True, True, True, True] and E3[1]["hint"]
      and [E4[p]["reused"] for p in range(1, 6)] == [True, True, True, True, False] and E4[5]["attached"] == ["원본"],
      [E3[p]["reused"] for p in range(1, 6)])
 

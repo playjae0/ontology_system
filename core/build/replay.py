@@ -14,8 +14,8 @@ canonical(조회 키) = 지금 조립한 조회 키」로 잰다(스코프 카�
 
   · `match` → 그 행이 붙었던 노드(`target` canonical)가 지금 살아 있으면 그 노드(LLM 0 · 별칭 출처는 그때 경로대로)
   · `new` → 지금처럼 새 노드(LLM 0 — 같은 canonical이 이미 있으면 사전 단에서 이미 붙었다)
-  · `uncertain` → 지금처럼 불확실(새 노드 + 큐 — LLM 0 · 가장 가까운 후보는 이름으로 다시 찾는다) · **2차 기록(`judge2`)이
-    없고 산문 문장이 있으면 2차를 한 번**(B127 ① — 불확실은 내린 판정이 아니다 · 매칭이면 그 노드 · 기록이 남아 다음은 LLM 0)
+  · `uncertain` → 지금처럼 불확실(새 노드 + 큐 — LLM 0 · 가장 가까운 후보는 이름으로 다시 찾는다) · **다시 본 기록(`judge2`)이
+    없으면 묶음 판정이 원문과 함께 한 번 더**(B127 ① · B257 ① — 불확실은 내린 판정이 아니다 · 매칭이면 그 노드 · 기록이 남아 다음은 LLM 0)
   · 그 밖(골격 밖 · 보류)은 재생하지 않는다 — 코드가 다시 판정한다
   · **후보 0으로 끝난 새 노드**(경로 `none`)도 재생하지 않는다(B142) — 부른 판정이 없어 아낄 것이 없고, 관문(공정 줄기 ·
     경로 호환)이 넓어지면 그때 없던 후보가 선다 · 세지도 적지도 않는다
@@ -168,7 +168,7 @@ def _near(b, near, category):
     return out
 
 
-def pick(b, at, surface, category, canonical, basis_now=None):
+def pick(b, at, surface, category, canonical, basis_now=None, quiet=False):
     """재생 판정 — `(결과, 사유)`. 결과는 `(분기, node_id, 점수, 판정 dict)`(`matcher.resolve`와 같은 모양) 또는 None
     (지금처럼 판정) · 사유는 재생하지 못한 까닭(`키 없음` · `대상 없음` · `끔` — 대장 행 `replay`에 남는다).
 
@@ -177,48 +177,59 @@ def pick(b, at, surface, category, canonical, basis_now=None):
     재생하지 않는다(재판정 — 수가 보인다). 사전이 이미 답한 값에는 부르지 않는다(호출부가 사전 히트를 먼저 본다).
     재생 대상이 아닌 문서(처음 인입 — `LIVE` 거짓)와 자리(`at`) 없는 판정(orphan 재시도 — 그 문서의 표가 아니다)은
     `(None, None)` — 세지도 적지도 않는다. `basis_now`(지금 다시 잰 근거 지문)가 행의 지문과 다르면 **근거 바뀜**(B167 ②) ·
-    지문 없는 옛 행은 지금처럼."""
+    지문 없는 옛 행은 지금처럼. `quiet`이면 세지 않는다(묶음 판정의 모으기가 미리 본다 — 셈은 구축이 한 번 · B257 ①)."""
+    count = (lambda _w: None) if quiet else _count
     if not LIVE or not at:
         return None, None              # 자리 없는 판정(재시도 — B107 ③은 그 판정을 대장에 적는다)은 재생 대상이 아니다
     if OFF:
-        return _miss("끔")
+        return _miss("끔", count)
     rows = [x for x in TABLE.get(key(at[0], at[1], surface, b.layer)) or ()
             if x.get("category") in (None, category)]
     if not rows:
-        return _miss("키 없음")
+        return _miss("키 없음", count)
     r = next((x for x in rows if norm(x.get("canonical") or "") == norm(canonical or "")), None)
     if r is None:
-        return _miss("대상 없음")
+        return _miss("대상 없음", count)
     if r.get("path") == "none" and r["verdict"] == "new":
         return None, None              # 후보 0으로 끝난 새 노드 — 재생할 판정이 없다(다시 잰다 · 관문이 넓어지면 후보가 선다 · B142)
     if basis_now is not None and r.get("basis") not in (None, basis_now):
-        return _miss("근거 바뀜")       # 판정과 지금 사이에 후보 · 지시문 판 · 임계가 바뀌었다 — 그 값만 다시 묻는다(B167 ②)
+        return _miss("근거 바뀜", count)       # 판정과 지금 사이에 후보 · 지시문 판 · 임계가 바뀌었다 — 그 값만 다시 묻는다(B167 ②)
     v = {"path": "replay", "replayed_path": r.get("path"), "candidates_n": 0,
          "confidence": r.get("confidence") or 0.0}
     if r["verdict"] == "match":
         nid = _find(b, r.get("target") or r.get("canonical"), category)
         if nid is None:
-            return _miss("대상 없음")
-        _count("재생")
+            return _miss("대상 없음", count)
+        count("재생")
         return ("match", nid, v["confidence"], v), None
     if r.get("judge2"):
         v["second"] = {k: x for k, x in r["judge2"].items() if k != "replay"}   # 2차 기록은 행에 남는다(다음 재생도 LLM 0)
     if r["verdict"] == "uncertain":
         v["nearest"] = _near(b, r.get("nearest"), category)
-        v["second_due"] = not r.get("judge2")      # 2차를 안 거친 불확실 — 호출부가 문장이 있으면 2차를 한 번(B127 ①)
-        DOC["불확실"] += 1
-        STATS["불확실"] += 1
-    _count("재생")
+        v["second_due"] = not r.get("judge2") and r.get("path") not in ("batch+judge", "replay")   # 원문과 함께 본 적 없는 불확실 → 묶음 판정(B257 ①)
+        if not quiet:
+            DOC["불확실"] += 1
+            STATS["불확실"] += 1
+    count("재생")
     return (r["verdict"], None, v["confidence"], v), None
 
 
+def made_here(b, at, surface, canonical):
+    """그 자리의 지난 판정이 같다이고 그 대상이 이 문서가 앞서 새로 만든 노드인가(묶음 판정의 모으기는 구축 전이라 대상이 아직
+    없다 — 구축이 차례대로 만들면 재생이 붙는다 · B257 ①)."""
+    rows = TABLE.get(key(at[0], at[1], surface, b.layer)) if at else None
+    t = norm(next((x.get("target") or "" for x in rows or () if x["verdict"] == "match"
+                   and norm(x.get("canonical") or "") == norm(canonical or "")), ""))
+    return bool(t) and any(norm(x.get("canonical") or "") == t and x["verdict"] != "match" for rs in TABLE.values() for x in rs)
+
+
 def note_second(changed):
-    """재생의 불확실에 2차를 불렀다(B127 ①) — 문서 · 실행 수(`재생 불확실 n → 2차 m → 바뀜 k`)."""
+    """재생의 불확실을 묶음 판정이 다시 봤다(B127 ① · B257 ①) — 문서 · 실행 수(`재생 불확실 n → 다시 m → 바뀜 k`)."""
     for d in (DOC, STATS):
         d["2차"] += 1
         d["2차 바뀜"] += int(bool(changed))
 
 
-def _miss(why):
-    _count(why)
+def _miss(why, count=_count):
+    count(why)
     return None, why

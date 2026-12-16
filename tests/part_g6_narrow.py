@@ -62,10 +62,12 @@ _cs73 = _MT73.candidates("노칭::설비XX", "Unit", "process", _g73, _dic73,
 show("① 같은 부모 아래 후보가 있으면 다른 부모는 먼저 오지 않는다 (스코프 근처)",
      _cs73 and all(c.get("parent") == "노칭" for c in _cs73),
      f"{len(_cs73)}건 · 부모 {sorted({c.get('parent') for c in _cs73})}")
+_s73 = dict(_MT73.STATS)                  # 고침(B257 — 앞 조각이 남긴 수에 기대지 않는다 · 제 호출의 차이만)
+_MT73.candidates("노칭::금형 클리어런스XX", "Property", "process", _g73, _dic73, parent="노칭", cfg=_cfg73,
+                 place=_place73("노칭", "금형 클리어런스XX"))
+_d73 = {k: _MT73.STATS.get(k, 0) - _s73.get(k, 0) for k in ("스코프", "스코프+", "임베딩")}
 show("① 스코프 단계는 임베딩을 부르지 않는다 (LLM·임베딩 0)",
-     (_MT73.STATS.get("스코프", 0) + _MT73.STATS.get("스코프+", 0)) >= 1
-     and _MT73.STATS.get("임베딩", 0) == 0,
-     str({k: v for k, v in _MT73.STATS.items() if v}))
+     _d73["스코프"] + _d73["스코프+"] >= 1 and _d73["임베딩"] == 0, str(_d73))
 # **입력 크기가 노드 수와 무관하다** — 판정에 올라가는 후보 JSON의 바이트.
 _b1 = len(json.dumps(_MT73.candidates("노칭::설비XX", "Unit", "process", _g73, _dic73),
                      ensure_ascii=False).encode())
@@ -219,8 +221,8 @@ show("① 예고의 사전 히트 == 판정의 사전 경로 수 (같은 키·�
      _b74["판정예고"]["사전_히트"] == _s2["사전"],
      f"예고 {_b74['판정예고']['사전_히트']} · 판정 {_s2['사전']}")
 show("① 예고의 상한이 실제 호출을 덮는다 (처음 인입 — 사전이 도는 중에 찬다)",
-     _a74["판정예고"]["예상_호출"] >= _s1["판정"],
-     f"예고 ≤{_a74['판정예고']['예상_호출']} · 실제 {_s1['판정']}")
+     _a74["판정예고"]["언급"] >= _s1["판정"],
+     f"예고 언급 {_a74['판정예고']['언급']} · 실제 {_s1['판정']}")
 
 _g74 = open_graph("process")
 _cfg74 = load_config("process")

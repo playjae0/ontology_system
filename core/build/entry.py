@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import json
+from collections import Counter
 from pathlib import Path
 
 from core import matcher
@@ -109,7 +110,7 @@ def _entity_surfaces(env, schema):
                 continue
             m = plan_mention(rec, f, fields, owners)
             if m:
-                out.append(m)
+                out.append({**m, "at": (rec.get("source_locator"), f), "row": rec})   # 판정 재생의 자리 · 원문(묶음 판정 — B257 ①)
     return out
 
 
@@ -158,9 +159,10 @@ def _plan_hit(b, m, layer):
     return bool(r and r[0])
 
 
-def plan_resolve(b, m):
+def plan_resolve(b, m, settle=None, detail=False):
     """한 값의 **판정 없는 해소** — `(판정 없이 붙는 후보, 조회 키, home 층)` · 판정에 오르지 않는 값(표기 · 카테고리 없음 · 좌표
-    없는 스코프 개체)이면 None. 예고(`_plan_hit`)와 등록 관문의 기수(G4L — `core/build/cardinality` · B166)가 같은 길이다."""
+    없는 스코프 개체)이면 None. 예고(`_plan_hit`) · 등록 관문의 기수(G4L — `core/build/cardinality` · B166) · 묶음 판정의 모으기
+    (`batch_judge` — `detail`이면 판정 재료 dict · `settle`이 판정 없는 소유자를 단계 1의 표로 푼다 — B257 ①)가 같은 길이다."""
     surface, category = m.get("surface"), m.get("category")
     if not surface or not category:
         return None
@@ -181,24 +183,30 @@ def plan_resolve(b, m):
     from core.build.naming import name_parent
     owner, o = None, m.get("owner")
     if o and parent:
-        hit, okey = _plan_key(b, o["surface"], o["category"], ref_id, ref_g, parent)
+        hit, okey = _plan_key(b, o["surface"], o["category"], ref_id, ref_g, parent)[:2]
         owner = (hit[0]["id"], b.for_layer(b.home_of(o["category"])).g) if hit else None
+        if owner is None and settle is not None:
+            owner, okey = settle(o["category"], okey, parent, b.home_of(o["category"]))
         parent = (scope_path.owner_parent(eb.cfg, category, owner, parent) if owner
                   else name_parent(category, okey, parent, eb.cfg))
-    hits, key = _plan_key(b, surface, category, ref_id, ref_g, parent, owner=owner)
+    hits, key, pre, place, scoped = _plan_key(b, surface, category, ref_id, ref_g, parent, owner=owner)
+    if detail:
+        return {"pre": pre, "key": key, "layer": lay, "eb": eb, "parent": parent, "place": place, "scoped": scoped,
+                "coord": (ref_id, ref_g), "owner": owner}
     return hits, key, lay
 
 
 def _plan_key(b, surface, category, ref_id, ref_g, parent, owner=None):
-    """예고 한 값 — `(판정 없이 붙는 후보, 조회 키)` · 판정과 같은 키(`entity_key`) · 같은 관문(`matcher.gated` · B142)."""
+    """예고 한 값 — `(판정 없이 붙는 후보, 조회 키, 관문의 답, 자리, 이름 규칙)` · 판정과 같은 키(`entity_key`) · 같은 관문
+    (`matcher.gated` · B142)."""
     from core.build import scope_path
     from core.build.build import entity_key
     lay = b.home_of(category)
     eb = b.for_layer(lay)
     key, scoped, _sc = entity_key(surface, category, eb.cfg, parent_canonical=parent)
     place = scope_path.place(eb, category, (ref_id, ref_g), owner, surface, parent)
-    return matcher.gated(key, category, lay, eb.g, b.dict, scoped=scoped,
-                         parent=parent, cfg=eb.cfg, place=place)[0], key
+    pre = matcher.gated(key, category, lay, eb.g, b.dict, scoped=scoped, parent=parent, cfg=eb.cfg, place=place)
+    return pre[0], key, pre, place, scoped
 
 
 def decision_plan(mentions, refs, layer, closed=()):
@@ -234,11 +242,11 @@ def decision_plan(mentions, refs, layer, closed=()):
         n = norm(s)
         if n not in kinds:
             kinds.append(n)
-        r = plan_resolve(b, m)
-        if r and r[0]:
+        r = plan_resolve(b, m, detail=True)
+        if r and r["pre"][0]:
             hits += 1
-        elif r:                     # 묻는 단위는 판정 키(B209 ④ — 같은 공정 줄기 · 이름 규칙 밖은 층 전체) · 첫 판단 뒤는 사전 히트
-            ask.add((m.get("category"), r[1]))
+        elif r:                     # 묻는 단위는 판정 키(B209 ④) · 묶음은 (카테고리 · 부모 범위 · 층)마다(B257 ①)
+            ask.add((m.get("category"), r["parent"], r["layer"], norm(r["key"])))
     from parser.normalizer import coord_refs
     from core.state.bootstrap import coord_layer
     from core.state.status import is_skeleton
@@ -261,8 +269,11 @@ def decision_plan(mentions, refs, layer, closed=()):
         if not [nid for nid in dic.lookup(s) if (hg.get(nid) or {}).get("category") == cat
                 and is_skeleton(hg.get(nid))]:
             closed_ask.add((cat, _fold(s)))
-    return {"단계": "판정예고", "값_수": vals, "표기_종수": len(kinds),
-            "사전_히트": hits, "예상_호출": len(ask),
+    from core.state import knobs
+    size, scopes = max(1, int(knobs.get("judge_batch_size"))), Counter(k[:3] for k in ask)
+    batches, across = sum(-(-n // size) for n in scopes.values()), sum(1 for n in scopes.values() if n > size)
+    return {"단계": "판정예고", "값_수": vals, "표기_종수": len(kinds), "사전_히트": hits,
+            "언급": len(ask), "묶음": batches, "묶음사이": across, "예상_호출": batches + across,
             "목록밖_좌표": len(out_of_list), "닫힌_분류": len(closed_ask)}
 
 
@@ -429,11 +440,12 @@ def _build_document(env, kind, schema, cfg, layer, graph, doc_id,
     extracted = False
     builder = None
     if kind == "table":
+        ments = _entity_surfaces(env, schema)
         if notice is not None:
             # **판정 전에** 예고한다 — 쓰고 나서 알면 결정할 것이 없다(B22).
-            notice(decision_plan(_entity_surfaces(env, schema),
-                                 [r.get("process_ref") for r in env.get("records") or []
-                                  if r.get("process_ref")], layer, closed=_closed_surfaces(env, schema)))
+            notice(decision_plan(ments, [r.get("process_ref") for r in env.get("records") or []
+                                         if r.get("process_ref")], layer, closed=_closed_surfaces(env, schema)))
+        prejudge(env, layer, ments)
         builder = table_mod.build_table(env, cfg, schema, graph, defer_save=True)
     else:
         _land_hierarchy(env)
@@ -482,23 +494,56 @@ def prose_gate(env, ck, loc2id, layer, notice, lens=None, *, cfg=None, graph=Non
         _notice_plan(env, ck, loc2id, layer, notice, lens,
                      human.Board(env, ck["candidates"], cfg, graph, layer, loc2id, outline) if cfg is not None else None,
                      outline)
-    return human.apply(env, ck["candidates"], cfg or {}, loc2id)
+    cands = human.apply(env, ck["candidates"], cfg or {}, loc2id)
+    prejudge(env, layer, _prose_mentions(env, cands, loc2id, outline))
+    return cands
+
+
+def prejudge(env, layer, mentions):
+    """**구축 전 묶음 판정**(B257 ① — 표 · 산문 · 렌즈 한 자리) — 판정 예고와 같은 언급으로 판정 표를 짓는다(실호출만 · mock 0)."""
+    from core.build import batch_judge
+    b = Builder(open_graph(layer), load_config(layer), None, env["doc_id"], layer)
+    b.doc_coord = env.get("doc_coord")
+    return batch_judge.prepare(b, mentions)
+
+
+def _prose_mentions(env, cands, loc2id, outline=None):
+    """산문의 언급 — 개체(소속이 있으면 그 소유자 · 부모가 있으면 그 좌표) · 소속 이름 · 제목 개체 · 판정 예고와 묶음 판정이 같이 쓴다."""
+    from core.build import belongs
+    from core.state.ids import norm
+    by_loc, loc_of, out = {c["source_locator"]: c for c in env.get("chunks") or []}, {cid: loc for loc, cid in loc2id.items()}, []
+    for c in cands:
+        src = by_loc.get(loc_of.get(c["chunk_id"])) or {}
+        at, bmap = src.get("source_locator") or c["chunk_id"], belongs.belongs_of(c)
+        base = {"ref": src.get("process_ref"), "electrode_type": src.get("electrode_type"), "row": src}
+        for e in c.get("entities") or []:
+            bel = bmap.get(norm(e.get("surface") or "")) or {}
+            own = {"surface": bel["name"], "category": bel["category"]} if bel.get("name") and bel.get("category") else None
+            out += ([{**base, **own, "at": (at, belongs.FIELD)}] if own else []) + [
+                {**base, "surface": e.get("surface"), "category": e.get("category"), "at": (at, e.get("category")),
+                 **({"owner": own} if own else {}), **({"ref": e["parent"]} if e.get("parent") else {})}]
+    by = {h["id"]: h for h in (outline or {}).get("headings") or []}
+    from core.build.heading import _first_chunks
+    first = _first_chunks(env, outline) if by else {}
+    for h in by.values():
+        if not h.get("target") or h.get("coord"):
+            continue
+        up, src = by.get(h.get("parent")), first.get(h["id"]) or {}
+        while up is not None and not up.get("target"):
+            up = by.get(up.get("parent"))
+        t = (up or {}).get("target") or {}
+        out.append({"surface": h["target"]["name"], "category": h["target"]["category"], "electrode_type": src.get("electrode_type"),
+                    "ref": t["name"] if up and up.get("coord") else src.get("process_ref"), "at": (h["path"], h["target"]["category"]),
+                    "row": src, **({"owner": {"surface": t["name"], "category": t["category"]}} if t and not up.get("coord") else {})})
+    return out
 
 
 def _notice_plan(env, ck, loc2id, layer, notice, lens, board, outline=None):
     """추출 뒤 판정 예고 — `False`면 멈춘다(위 `prose_gate`) · 쌍별 예고(B197 ③) · 본문 값의 골격 단 문(B197 ② — 판단은 여기서 한 번)."""
     from core.build import also_stage
     also = also_stage.plan_extra(env, ck["candidates"], loc2id, outline, _RUN)
-    _by_loc = {c["source_locator"]: c for c in env.get("chunks") or []}
-    _loc_of = {cid: loc for loc, cid in loc2id.items()}
-    plan = decision_plan(
-        [{"surface": e.get("surface"), "category": e.get("category"),
-          "ref": (_by_loc.get(_loc_of.get(c["chunk_id"])) or {}).get("process_ref"),
-          "electrode_type": (_by_loc.get(_loc_of.get(c["chunk_id"])) or {})
-          .get("electrode_type")}
-         for c in ck["candidates"]
-         for e in (c.get("entities") or []) if e.get("surface")],
-        [c.get("process_ref") for c in env.get("chunks") or [] if c.get("process_ref")], layer)
+    plan = decision_plan(_prose_mentions(env, ck["candidates"], loc2id, outline),
+                         [c.get("process_ref") for c in env.get("chunks") or [] if c.get("process_ref")], layer)
     if notice({**plan, **also, "추출뒤": True, "렌즈": lens, "사람후보": board}) is False:
         raise StepStop("사람이 멈췄다 — 추출 뒤 판정 예고까지 (그래프 쓰기 0 · 추출 체크포인트는 "
                        "완료로 남는다 — 다시 치면 추출 재사용으로 구축만 간다)")

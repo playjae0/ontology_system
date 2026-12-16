@@ -126,6 +126,10 @@ KNOBS = {
                         "같다고 받는 기준 — 같은지 판단의 「같다」 확실도가 이 값 아래면 애매(골격 칸 · 닫힌 분류 · 개체 "
                         "공통 · 옛 층 config 키는 bootstrap이 옮긴다)",
                         "인입 끝 「판단 수치」 곳별 줄(확실도 구간 · 기준 근처 짝) · python run.py show report <doc_id>"),
+    "judge_batch_size": ("core.build.batch_judge", ("BATCH",), "int",
+                         "개체 묶음 판정 한 호출의 언급 수 — 같은 카테고리 · 같은 부모 범위의 언급을 이만큼씩 한 번에 묻는다(호출 수 "
+                         "≈ 언급 ÷ 이 값 + 묶음 사이 확인)",
+                         "인입 [4/7] 판정 예고 「언급 n · 묶음 m」 · 끝 줄 「판정 — 묶음」"),
     "candidate_top_n": ("core.matcher", ("CANDIDATE_TOP_N",), "int",
                         "판정 후보 상한 — 개체 판정에 올리는 후보 수(같은 이름은 자르지 않는다 · 넘으면 임베딩 · 겹침으로 좁힌다)",
                         "인입 판정 끝 줄 「후보 평균 n(상한 N)」 · python run.py show report <doc_id>"),

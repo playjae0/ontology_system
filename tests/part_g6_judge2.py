@@ -5,9 +5,8 @@
   ⓐ md — 산문 표본(TW 꼴 · mock 힌트) 하나의 `export/report_<id>.md`: 값 표 행 수 = 대장 개체 행 · 잘린 칸 0 ·
      카테고리 쌍별 수의 합 = 그 문서 몫 엣지(`show summary`의 문서 줄과 같은 셈)
   ⓑ 칸 — 같은 표본: 붙은 자리 칸이 관계 이름으로 시작한다 · 연결이 하나인 행은 `└` 줄 0 · 둘 이상인 행만 연결마다 한 줄
-  ⓒ 2단 — 가짜 게이트웨이(실호출 갈래 · 판정 지시문 · 후보 · 계약은 실물): 1차 불확실 → 2차(청크 문장)로 매칭 · 2차도
-     불확실이면 지금 동작(신규 + `uncertain_match`) · 2차는 1차 불확실에만 · 재구축(기본 fresh → 다시 인입 · 재생) 판정 LLM 0
-네 벌(ⓓ)은 마감 한 줄의 네 벌 단계가 잰다(mock 판정은 문장을 읽지 않아 2차 0).
+  ⓒ 묶음 판정 — 가짜 게이트웨이(실호출 갈래): 한 문서의 언급이 한 호출(원문과 함께) · 같은 무리는 노드 하나 · 재구축(기본
+     fresh → 다시 인입 · 재생) 판정 LLM 0(B257 — 옛 2단 판정은 지웠다)
 B181(같은지 판단 한 계약 — 가짜 게이트웨이 · PFMEA 꼴 표 사본 셋 행) ⓐ 세 곳이 같은 함수 · 정의문 · 값의 경로 ⓑ 닫힌 분류 같다 → 해소 ·
 표기 대장 · 애매 → 보류 후보 ⓒ 표 개체의 다시 묻기 = 같은 행의 다른 칸 ⓓ 손잡이 둘 · 층 config 옛 키 ⓔ 곳별 수치 = 대장 행에서 센 수.
 """
@@ -44,7 +43,7 @@ def _quiet():
 
 
 # ────────────────────────────────────────────────────────────── ⓒ 2단 판정 (가짜 게이트웨이)
-print("\n■ ⓒ 2단 판정 — 불확실만 청크 문장을 보고 다시")
+print("\n■ ⓒ 묶음 판정 — 원문과 함께 한 호출 · 재구축 LLM 0")
 _TEXT = {"S1": "노칭 정밀도는 금형 클리어런스로 정한다.", "S2": "앞서 말한 노칭 정밀도, 줄여서 정밀도는 매일 잰다.",
          "S3": "피치는 2mm로 둔다."}
 _ENTS = {_TEXT["S1"]: "노칭 정밀도", _TEXT["S2"]: "정밀도", _TEXT["S3"]: "피치"}
@@ -61,19 +60,22 @@ def _extract(body):
                           "value": None}], "relations": [], "about": []}
 
 
-def _judge(body):
-    """가짜 판정(창작): 1차는 늘 불확실 · 2차는 문장이 후보 이름(접두 뺀)을 글로 말하면 그 후보."""
-    cands = body["candidates"]
-    if "context" in body:
-        hit = next((c for c in cands if c["canonical"].split("::")[-1] in body["context"]
-                    and c["canonical"].split("::")[-1] != body["mention"].split("::")[-1]), None)
-        if hit:
-            return {"type": "match", "matched_id": hit["id"], "confidence": 0.95}
-    return {"type": "uncertain", "matched_id": cands[0]["id"] if cands else None, "confidence": 0.5}
+def _jb(body):
+    """가짜 묶음 판정(창작): 한 표기가 다른 표기를 품으면 같은 무리의 새것 · 나머지는 애매."""
+    ms = body["mentions"]
+    grp = {m["no"]: min((o["no"] for o in ms if o["surface"] in m["surface"] or m["surface"] in o["surface"]), default=m["no"]) for m in ms}
+    return {"mentions": [{"no": m["no"], "판단": "새것" if sum(1 for g in grp.values() if g == grp[m["no"]]) > 1 else "애매",
+                          "후보": None, "무리": grp[m["no"]], "확신": 0.9, "까닭": "가짜"} for m in ms]}
 
 
-def _live():
-    return Live(by={"extract": _extract, "judge": _judge, "outline": lambda b: {"headings": []},
+def _jb1(body):
+    """묶음 하나에 언급 하나일 때(창작) — 「정밀도」가 든 표기는 새것 · 무리는 `_jb` 그대로."""
+    return {"mentions": [dict(r, 판단="새것" if "정밀도" in m["surface"] else r["판단"])
+                         for m, r in zip(body["mentions"], _jb(body)["mentions"])]}
+
+
+def _live(jb=_jb):
+    return Live(by={"extract": _extract, "judge_batch": jb, "outline": lambda b: {"headings": []},
                     "reinforce": lambda b: {"pick": None}})
 
 
@@ -88,18 +90,13 @@ with _quiet():
 _register("process", "b123_live")                         # 실호출 갈래에서는 내장(mock) 종류가 숨는다 — 등록 단에
 with _live(), _quiet():
     run_document(dict(ENV))
-_judged = [b for p, b in CALLS if p == "judge"]
+_jbs = [b for p, b in CALLS if p == "judge_batch"]
 _r2, _r3 = _row("정밀도"), _row("피치")
-_sp = (_r2.get("judge2") or {}).get("span") or [0, 0]
-show("ⓒ 1차 불확실 → 2차(그 표기가 나온 청크 문장)로 매칭 · 2차도 불확실이면 신규 + uncertain_match · 2차는 불확실에만",
-     _r2.get("verdict") == "match" and _r2.get("target") == "노칭::노칭 정밀도"
-     and _r2["judge2"]["was"] == "uncertain" and _r2["judge2"]["now"] == "match"
-     and "정밀도" in _TEXT["S2"][_sp[0]:_sp[1]]
-     and _r3.get("verdict") == "uncertain" and (_r3.get("judge2") or {}).get("now") == "uncertain"
-     and q_of("uncertain_match", "B123J")
-     and sum(1 for b in _judged if "context" in b) == 2 and not (_row("노칭 정밀도").get("judge2")),
-     f"정밀도 {_r2.get('verdict')} → {_r2.get('target')} · 2차 {_r2.get('judge2')} · 피치 {_r3.get('verdict')} · "
-     f"판정 호출 {len(_judged)}(문장 {sum(1 for b in _judged if 'context' in b)})")
+_txt = {m["surface"]: m["text"] for b in _jbs for m in b["mentions"]}
+show("ⓑ 묶음 판정 — 한 문서의 언급이 한 호출(언급마다 원문) · 같은 무리의 새것은 처음 것이 만든 노드 하나에 붙는다 · 애매는 신규(B257)",
+     len(_jbs) == 1 and _txt.get("정밀도") == _TEXT["S2"] and _r2.get("verdict") == "match" and _r2.get("target") == "노칭::노칭 정밀도"
+     and _r2.get("path") == "batch+judge" and _r3.get("verdict") == "uncertain",
+     f"호출 {len(_jbs)} · 정밀도 {_r2.get('verdict')} → {_r2.get('target')} ({_r2.get('path')}) · 피치 {_r3.get('verdict')} · 원문 {_txt}")
 
 with _quiet():
     init.init(fresh_=True)                                # 시험 대상: 기본 fresh — 재구축의 바닥(추출 · 판정 대장이 남는다)
@@ -107,11 +104,35 @@ with _quiet():
 RP.reset()
 with _live(), _quiet():
     run_document(dict(ENV))
-_again = [p for p, _b in CALLS if p in ("judge", "extract")]
+_again = [p for p, _b in CALLS if p in ("judge", "judge_batch", "extract")]
 show("ⓒ 재구축(기본 fresh → 다시 인입) — 최종 판정을 재생(판정 · 추출 LLM 0 · 같은 붙음)",
      not _again and _row("정밀도").get("target") == "노칭::노칭 정밀도" and _row("피치").get("verdict") == "uncertain",
      f"호출 {_again} · 정밀도 → {_row('정밀도').get('target')} · 재생 {dict(RP.DOC)}")
 RP.OFF, RP.COUNT_ALL = None, False
+with _quiet():                                            # 묶음 크기 1(창작 손잡이) — 무리가 묶음 사이로 나뉜다
+    init.init(fresh_=True, all_=True)
+    RUN.cmd_bootstrap([])
+from core.state import knobs as KN257                     # noqa: E402
+_P.knobs().write_text('{"judge_batch_size": 1}', encoding="utf-8")
+KN257.apply()
+with _live(_jb1), _quiet():
+    run_document(dict(ENV))
+_P.knobs().unlink()
+KN257.apply()
+_x257 = [b for p, b in CALLS if p == "judge_batch" and b.get("across")]
+from core.build import batch_judge as BJ                  # noqa: E402
+from core.state import store as STO257                    # noqa: E402
+_b257, _k257 = type("B", (), {"doc_id": "B257X"})(), ("x", "Property", None, "process")
+_it257 = {"surface": "엑스", "g": None, "cands": [], "narrow": {}, "basis": None}
+BJ._check(_b257, {"id": "B9", "keys": [_k257], "items": [_it257], "cands": []},
+          {1: {"no": 1, "판단": "같다", "후보": 7, "무리": None, "확신": 0.9}}, {})
+_miss = BJ.take(_b257, ("없음", "Property", None, "process"), (None, [{"id": "n"}]))
+_dl = STO257.path(STO257.DEFECTS).read_text(encoding="utf-8") if STO257.path(STO257.DEFECTS).exists() else ""
+show("ⓓ 묶음 사이 — 무리가 두 묶음으로 나뉘면 확인 1회로 한 노드(정밀도 → 노칭 정밀도) · 후보 밖 번호는 애매 + 결함 줄 · 판정 표에 없는 "
+     "언급은 「판정 표 누락」 결함 + 애매(B257)",
+     len(_x257) == 1 and _row("정밀도").get("target") == "노칭::노칭 정밀도" and BJ.TABLE[_k257]["type"] == "uncertain"
+     and "후보 밖 번호" in _dl and _miss[0] == "uncertain" and "판정 표 누락 — '없음'" in _dl,
+     f"묶음 사이 {len(_x257)} · 정밀도 → {_row('정밀도').get('target')} · 표 {BJ.TABLE[_k257]['type']} · 누락 {_miss[0]}")
 _unregister("b123_live")
 
 # ────────────────────────────────────────────────────────────── ⓐ md · ⓑ 칸 (mock 힌트)
@@ -265,10 +286,10 @@ try:
 finally:
     MT.judge = _judge0
 _bodies = {(pt, b["category"]): b for pt, b in CALLS if "category" in b and "context" not in b}
-_three = [("coord_tag", COORD_CATEGORY), ("judge", "FailureEffect"), ("judge", "Failure")]
-show("ⓐ 세 곳(골격 칸 · 닫힌 분류 · 개체)의 판단 입력에 정의문 · 값의 경로가 있고 같은 판단 함수(matcher.judge)를 지난다",
-     all(k in _bodies and _bodies[k].get("definition") and _bodies[k].get("path") for k in _three)
-     and set(_three) <= set(_SEEN),
+_three = [("coord_tag", COORD_CATEGORY), ("judge", "FailureEffect"), ("judge_batch", "Failure")]
+show("ⓐ 세 곳(골격 칸 · 닫힌 분류 · 개체)의 판단 입력에 정의문 · 값의 경로가 있다 · 골격 칸 · 닫힌 분류는 matcher.judge · 개체는 묶음 판정(B257)",
+     all(k in _bodies and _bodies[k].get("definition") and (_bodies[k].get("path") or _bodies[k]["mentions"][0].get("path")) for k in _three)
+     and set(_three[:2]) <= set(_SEEN),
      " · ".join(f"{pt}/{c} 경로 {(_bodies.get((pt, c)) or {}).get('path')}" for pt, c in _three))
 _rows181 = (LG.read("B181P") or {}).get("rows") or []
 _q181 = {(x.get("payload") or {}).get("surface"): x["payload"] for x in STO.read(STO.QUEUE, [])
@@ -282,12 +303,13 @@ show("ⓑ 사전에 없는 닫힌 분류 표기 — 같다면 해소 · 표기 �
      and ((_q181.get("발화") or {}).get("judge") or {}).get("candidates")
      and not [x for x in STO.read(STO.QUEUE, []) if x.get("doc_id") == "B181P" and x["kind"] == "unknown_field"],
      f"방전 불능 → {_r1.get('canonical')} · 대장 {[(e['곳'], e['지위']) for e in _bk]} · 발화 {(_q181.get('발화') or {}).get('judge')}")
-_ctx = [b for pt, b in CALLS if pt == "judge" and b.get("category") == "Failure" and "context" in b]
-show("ⓒ 표 개체가 애매면 같은 행의 다른 칸(판단하는 칸은 뺀다)을 원문으로 한 번 더 묻는다 · mock은 원문을 읽지 않는다(0)",
-     len(_ctx) == 1 and "failure_mode: 탭 찢김" in _ctx[0]["context"] and "cause:" not in _ctx[0]["context"]
+_ctx = [m["text"] for pt, b in CALLS if pt == "judge_batch" and b.get("category") == "Failure" for m in b["mentions"]
+        if m["surface"] == "장력 과다"]
+show("ⓒ 표 개체의 묶음 판정은 같은 행의 다른 칸(판단하는 칸은 뺀다)을 원문으로 싣는다 · mock 다시 묻기는 원문을 읽지 않는다(0)",
+     _ctx and "failure_mode: 탭 찢김" in _ctx[0] and "cause:" not in _ctx[0]
      and "second" not in MT.second("x", [{"id": "a", "canonical": "a", "category": "Failure"}], "Failure", None,
                                    {"type": MT.UNCERTAIN, "matched_id": None, "confidence": 0.5}, {"text": "원문", "span": []}),
-     (_ctx[0]["context"] if _ctx else "다시 묻기 0"))
+     (_ctx[0] if _ctx else "원문 0"))
 _jc = RC.judge_counts(_rows181)
 _cl = [r for r in _rows181 if r.get("place") == SB.CLOSED]
 _cl1 = list({r["surface"]: r for r in _cl}.values())

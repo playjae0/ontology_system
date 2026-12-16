@@ -4,8 +4,9 @@
 부르지 않는다(덱 구조 훅과 같은 결).
 
     boxes(raw)                       상자 목록 — 쪽마다 상자(id · 종류 · 위치 · 크기 · 쪽 대비 비율 · 글 앞부분) · 봉투 `boxes`
-    hook(ask, doc_id, path, raw, …)  쪽마다 1회 · 보존 열쇠(입력 해시 · 지시문 판 · 읽기 지식 해시 · 힌트)가 같으면 LLM 0 ·
-                                     덱 판단이 개체 없음으로 정한 장 · 글 · 그림이 둘 다 없는 쪽 · 사람이 지운 장은 건너뜀
+    hook(ask, doc_id, path, raw, …)  1차 — 쪽마다 1회 · 동시(`ask.run`) · 이어진 장은 앞 장 원문을 함께 · 2차 — 이어진 쪽 사슬마다
+                                     1회(`ask.chain` · 같은 기준으로 다시 — B257 ④) · 보존 열쇠(입력 해시 · 지시문 판 · 읽기 지식
+                                     해시 · 힌트)가 같으면 LLM 0 · 개체 없음 · 빈 쪽 · 사람이 지운 장은 건너뜀
 
 **추출 · 그래프는 바꾸지 않는다**(B156 — 메타에 더하기만) — 청크 · 그림 요약 글 · 추출 입력은 판독과 무관하다(판독을 추출에 쓰는 일은
 다음 회차). 판독 입력의 상자 목록 · 그림 원본은 `parser/reading_pick`이 고른다(B168 — 표시 · 조각 그룹 · 같은 꼴 · 장식 · 예외 ·
@@ -95,10 +96,6 @@ def _reusable(k, key, inp, cap, imgs, base, hint):
     return None, False
 
 
-def _summary_text(ans):
-    return " ".join(s.get("text") or "" for s in (ans or {}).get("summary") or []) or None
-
-
 def _rows(raw, bx, dec, overview, fixes, live, caps):
     """쪽마다 `{pg, slot, fix, skip, prev_page, text}` — 건너뜀 사유는 부르기 전에 정한다."""
     slide_page = {pg["slide"]: pg["page"] for pg in bx["pages"] if pg["slide"] is not None}
@@ -127,6 +124,34 @@ def _input(r, prev):
     return {"page": pg["page"], "slide": pg["slide"], "boxes": pg["boxes"], "deck": r["slot"], "previous": prev}
 
 
+def _prev_text(rows, r):
+    """앞 장 원문(이어진 장이면 앞 장의 상자 글 전부 · B257 ④ — 앞 장의 LLM 답을 기다리지 않는다)."""
+    p = next((x for x in rows if x["pg"]["page"] == r["prev_page"]), None) if r["prev_page"] else None
+    return (p["text"] or None) if p else None
+
+
+def chains(rows):
+    """이어진 쪽 사슬 — 앞 장(`prev_page`)으로 이어진 읽는 쪽을 차례대로 묶는다 · 둘 이상만(B257 ④ — 2차는 사슬마다 1회)."""
+    head, out = {}, []
+    for r in (x for x in rows if not x["skip"]):
+        p, pp = r["pg"]["page"], r["prev_page"]
+        head[p] = head[pp] if pp in head else []
+        out += [] if head[p] else [head[p]]
+        head[p].append(p)
+    return [c for c in out if len(c) > 1]
+
+
+def many(ask, fn, items, on_done=None):
+    """주입된 동시 실행(`ask.run` — 코어의 `fanout.run` · 결과는 입력 차례) · 없으면 차례대로 · 항목의 예외는 올린다(지금 처분)."""
+    run = getattr(ask, "run", None) or (lambda f, xs, on_done=None: [(f(x), on_done and on_done(i, len(xs)))[0]
+                                                                     for i, x in enumerate(xs, 1)])
+    res = run(fn, list(items), on_done=on_done)
+    for x in res:
+        if isinstance(x, BaseException):
+            raise x
+    return res
+
+
 def _images(r, images):
     """그 쪽 그림 원본 `[(상자 id, 바이트, 형식)]` — 모델이 받는 형식(PNG · JPEG) · 고른 것(`image` 「원본」 — B168 ②)만."""
     out = []
@@ -139,27 +164,25 @@ def _images(r, images):
 
 
 def _plan(rows, kept, caps, images, base, bare):
-    """부르기 전의 셈(LLM 0) — 재사용은 보존분의 열쇠가 같을 때 · 이어진 장은 앞 장이 다시 불리면 부름으로 센다(부름 ≤ n)."""
-    n = {"쪽": len(rows), "부름": 0, "재사용": 0, "건너뜀": 0, "지움": 0, "지식바뀜": 0}
-    summ, called = {}, set()
+    """부르기 전의 셈(LLM 0) — 재사용은 보존분의 열쇠가 같을 때 · 사슬은 한 쪽이라도 부르는 사슬(B257 ④ — 부름 = 쪽 + 사슬)."""
+    n = {"쪽": len(rows), "부름": 0, "재사용": 0, "건너뜀": 0, "지움": 0, "지식바뀜": 0, "사슬": 0}
+    called = set()
     for r in rows:
         page = r["pg"]["page"]
         if r["skip"]:
             n["지움" if r["skip"] == SKIP_DELETED else "건너뜀"] += 1
-            summ[page] = None                               # 건너뛴 앞 장 — 앞 장 요약 없음(실행과 같다)
             continue
-        prev = summ.get(r["prev_page"]) if r["prev_page"] else None    # 앞 장은 보존분의 요약으로 어림한다
         hint = r["fix"].get("hint") if r["fix"].get("action") == AGAIN else None
-        inp, im = _input(r, prev), _images(r, images)
+        inp, im = _input(r, _prev_text(rows, r)), _images(r, images)
         k = kept.get(str(page)) or {}
-        summ[page] = _summary_text(k.get("answer"))
-        if r["prev_page"] not in called and _reusable(k, _key(inp, caps.get(page), im, base, hint), inp, caps.get(page), im, base, hint)[0]:
+        if _reusable(k, _key(inp, caps.get(page), im, base, hint), inp, caps.get(page), im, base, hint)[0]:
             n["재사용"] += 1
             continue
         n["부름"] += 1
         called.add(page)
         if k.get("base") and k.get("base") == _key(inp, caps.get(page), im, bare, hint):
             n["지식바뀜"] += 1
+    n["사슬"] = sum(1 for c in chains(rows) if called & set(c))
     return n
 
 
@@ -190,47 +213,67 @@ def hook(ask, doc_id, path, raw, deck_tally=None, *, kept=None, made=None, tally
         ask.notice({**plan, "읽기지식": bool(base.get("knowledge")), "캡처": len(caps), "캡처사유": cap_why})
     n = {**plan, "부름": 0, "재사용": 0, "버림": 0, "호출": 0, "실패": 0,
          "고침": sum(1 for r in rows if r["fix"].get("action") in (AGAIN, DELETE) or r["fix"].get(DETAIL) or r["fix"].get(DROP))}
-    out, summ = [], {}
-    for i, r in enumerate(rows, 1):
-        if callable(ev) and i > 1:                                 # 앞 쪽까지의 진행(B223 ②)
-            ev({"단계": "판독", "때": "진행", "i": i - 1, "n": len(rows), "호출": n["호출"], "재사용": n["재사용"]})
+    todo, got, out = {}, {}, []                       # 1차 — 부를 쪽을 모아 동시에(B257 ④ — 앞 장은 원문)
+    for r in (x for x in rows if not x["skip"]):
+        pg = r["pg"]
+        hint = r["fix"].get("hint") if r["fix"].get("action") == AGAIN else None
+        inp, im = _input(r, _prev_text(rows, r)), _images(r, images)
+        key, k = _key(inp, caps.get(pg["page"]), im, base, hint), kept.get(str(pg["page"])) or {}
+        ans, old = _reusable(k, key, inp, caps.get(pg["page"]), im, base, hint)
+        if ans and callable(getattr(ask, "drift", None)):
+            ask.drift(ans)
+        got[pg["page"]] = {"r": r, "inp": inp, "im": im, "hint": hint, "key": key, "ans": ans, "old": old, "reused": bool(ans)}
+        if not ans:
+            todo[pg["page"]] = got[pg["page"]]
+    done0 = len(rows) - len(todo)
+
+    def prog(i, _t):
+        if callable(ev):
+            ev({"단계": "판독", "때": "진행", "i": done0 + i, "n": len(rows), "호출": i, "재사용": n["재사용"]})
+    for t, a in zip(todo.values(), many(ask, lambda t: ask(doc_id, t["inp"], capture=caps.get(t["inp"]["page"]), images=t["im"],
+                                                             hint=t["hint"], text=t["r"]["text"]), todo.values(), prog)):
+        t["ans"], t["calls"], t["fresh"] = a, (a or {}).get("calls", 0), True
+    n["사슬"] = 0                                      # 2차 — 한 쪽이라도 부른 사슬마다 1회 · 같은 기준으로 다시(동시)
+    jobs = [[{"page": p, "input": got[p]["inp"], "capture": caps.get(p), "text": got[p]["r"]["text"], "first": got[p]["ans"]}
+             for p in c if got[p]["ans"] and not got[p]["ans"].get("failed")]
+            for c in chains(rows) if set(c) & set(todo) and callable(getattr(ask, "chain", None))]
+    jobs = [c for c in jobs if len(c) > 1]
+    for c, fin in zip(jobs, many(ask, lambda c: ask.chain(doc_id, c), jobs)):
+        if not fin:
+            continue
+        n["사슬"], n["호출"] = n["사슬"] + 1, n["호출"] + fin.get("calls", 0)
+        for it, a in zip(c, fin["pages"]):
+            if a:
+                got[it["page"]].update(ans={**a, "chain": [x["page"] for x in c]}, fresh=True)
+    for r in rows:
         pg = r["pg"]
         e = {"page": pg["page"], "slide": pg["slide"]}
         if r["skip"]:
             out.append({**e, "skipped": r["skip"], **({"deleted": True, "fixed": DELETE} if r["skip"] == SKIP_DELETED else {})})
             continue
-        hint = r["fix"].get("hint") if r["fix"].get("action") == AGAIN else None
-        inp, im = _input(r, summ.get(r["prev_page"]) if r["prev_page"] else None), _images(r, images)
-        key, k = _key(inp, caps.get(pg["page"]), im, base, hint), kept.get(str(pg["page"])) or {}
-        ans, old = _reusable(k, key, inp, caps.get(pg["page"]), im, base, hint)
-        if ans:
-            reused = True
-            if callable(getattr(ask, "drift", None)):
-                ask.drift(ans)
-        else:
-            ans, reused = ask(doc_id, inp, capture=caps.get(pg["page"]), images=im, hint=hint, text=r["text"]), False
-            if ans is None:
-                out.append({**e, "skipped": "판독 없음"})
-                continue
-            if made is not None and not ans.get("failed"):
-                made[str(pg["page"])] = {"key": key, "base": _key(inp, caps.get(pg["page"]), im, bare, hint), "answer": ans}
+        t = got[pg["page"]]
+        ans, reused, hint = t["ans"], t["reused"] and not t.get("fresh"), t["hint"]
+        if ans is None:
+            out.append({**e, "skipped": "판독 없음"})
+            continue
+        if t.get("fresh") and made is not None and not ans.get("failed"):
+            made[str(pg["page"])] = {"key": t["key"], "base": _key(t["inp"], caps.get(pg["page"]), t["im"], bare, hint), "answer": ans}
         n["재사용" if reused else "부름"] += 1
-        n["호출"] += 0 if reused else ans.get("calls", 0)
+        n["호출"] += t.get("calls", 0)
         n["실패"] += bool(ans.get("failed"))
         n["버림"] += sum((ans.get("dropped") or {}).values())
-        summ[pg["page"]] = _summary_text(ans)
         cref = ask.capture_ref(doc_id, pg["page"]) if caps.get(pg["page"]) and callable(getattr(ask, "capture_ref", None)) else None
-        out.append({**e, "source": ans.get("source"), "reused": reused, **({"old": ans.get("prompt_version")} if reused and old else {}),
+        out.append({**e, "source": ans.get("source"), "reused": reused, **({"old": ans.get("prompt_version")} if reused and t["old"] else {}),
                     **({"capture": cref} if cref else {}),
                     **({"images": sel[pg["page"]]["images"]} if sel[pg["page"]]["images"] else {}),
                     **{f: ans.get(f) or [] for f in ("figures", "relations", "summary")},
                     **({"objects": ans["objects"]} if "objects" in ans else {}),
+                    **({"chain": ans["chain"]} if ans.get("chain") else {}),
                     "dropped": dict(ans.get("dropped") or {}),
                     **({"failed": ans["failed"]} if ans.get("failed") else {}),
                     **({"hint": hint, "fixed": AGAIN} if hint else {})})
     if callable(ev) and rows:
-        ev({"단계": "판독", "때": "진행", "i": len(rows), "n": len(rows), "호출": n["호출"], "재사용": n["재사용"]})
-        ev({"단계": "판독", "때": "끝", "n": len(rows), "호출": n["호출"], "실패": n["실패"]})
+        ev({"단계": "판독", "때": "끝", "n": len(rows), "호출": n["호출"], "실패": n["실패"], "덧": [f"사슬 {n['사슬']:,}"]})
     if not any("source" in x or x.get("deleted") for x in out):
         return None
     if tally is not None:

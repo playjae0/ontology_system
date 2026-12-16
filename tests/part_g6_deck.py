@@ -638,6 +638,7 @@ ST.fixes_path().unlink(missing_ok=True)
 # ────────────────────────────────────────────────────────────── B156 쪽 판독
 print("\n■ B156 — 쪽 판독(메타 · 층 무관) · 상자 위치 · 크기 · 판독 표(다시 · 지움) · 추출 · 그래프 불변")
 from core.build import reading as RD156                  # noqa: E402
+from core.llm import fanout as FO156                     # noqa: E402
 from g6_common import _run as _pty156                    # noqa: E402 — pty 도우미(관문은 tty에서만 산다)
 with _quiet():
     init.init(fresh_=True, all_=True)
@@ -663,8 +664,8 @@ _rh156.write_text(json.dumps(R156, ensure_ascii=False), encoding="utf-8")
 _SEEN156, _NOTE156 = [], []
 
 
-def _p156(reading=True):
-    """mock 파싱(덱 · 판독 힌트) — 판독 함수에 들어간 입력(실물)을 모은다."""
+def _p156(reading=True, chain=None, workers=None):
+    """mock 파싱(덱 · 판독 힌트) — 판독 함수에 들어간 입력(실물)을 모은다 · `chain`이면 사슬 2차 대역 · 동시 `workers`(B257 ④)."""
     fn = RD156.reader(notice=_NOTE156.append) if reading else None
     if fn is not None:
         inner = fn
@@ -674,6 +675,8 @@ def _p156(reading=True):
             return inner(doc_id, inp, **kw)
         for k in ("key", "live", "pages", "capture_ref", "notice", "drift"):
             setattr(fn, k, getattr(inner, k))
+        if chain:
+            fn.chain, fn.run = chain, (lambda f, xs, on_done=None: FO156.run(f, xs, workers=workers, on_done=on_done))
     with _quiet():
         res = pipeline.parse(PX, DID, str(PATH), closed_list=TG.closed_list("process"), layer="process", deck=DK.decker(),
                              structure_fixes=ST.fixes_of(DID), reading=fn)
@@ -718,11 +721,34 @@ struct_map.invalidate(DID)
 del _SEEN156[:]
 _rl6, _el6 = _p156()                                    # 층 config가 바뀐 상태에서 처음부터 — 판독 입력이 같다
 show("B156 ⓑ 같은 덱 재파싱 → 판독 재사용(부름 0) · 읽기 지식을 고치면 다시 부름(예고에 「읽기 지식이 바뀌어 다시」 수) · 층 config를 바꿔도 "
-     "판독 입력(실물)이 같다 · 이어진 장은 앞 장 쪽 요약을 받는다",
+     "판독 입력(실물)이 같다 · 이어진 장은 앞 장 원문을 받는다(B257)",
      (_kb6["부름"], _kb6["재사용"]) == (0, 4) and _NOTE156 and _NOTE156[0]["지식바뀜"] == 4
      and _rk6.report["reading"]["수"]["부름"] == 4 and _ek6["reading"]["knowledge"]
-     and _SEEN156 == _in6 and next(x for x in _in6 if x["page"] == 3)["previous"] == "노칭 금형 마모와 클리어런스를 점검했다.",
+     and _SEEN156 == _in6 and all(b["text"] in next(x for x in _in6 if x["page"] == 3)["previous"]
+                                  for b in next(x for x in _in6 if x["page"] == 2)["boxes"] if b.get("text")),
      f"재파싱 {(_kb6['부름'], _kb6['재사용'])} · 예고 {_NOTE156[:1]} · 입력 같음 {_SEEN156 == _in6}")
+_CH156 = []
+
+
+def _chain156(doc_id, items):
+    """사슬 2차 대역 — 사슬마다 한 번 · 쪽마다 다시 읽은 답(B257 ④)."""
+    _CH156.append([it["page"] for it in items])
+    return {"calls": 1, "pages": [{**it["first"], "summary": [{"text": f"사슬 {it['page']}", "boxes": []}]} for it in items]}
+
+
+_ch6 = {}
+for _w in (1, 4):
+    struct_map.invalidate(DID)
+    _ch6[_w] = _p156(chain=_chain156, workers=_w)
+_c6 = {e["page"]: e for e in _ch6[4][1]["reading"]["pages"]}
+show("B257 ⓓ 쪽 판독 — 1차는 쪽마다(동시) · 이어진 쪽 사슬(2→3)만 사슬마다 2차 1회 · 사슬 밖 쪽은 1차 답 그대로 · 동시 1과 4가 같은 판독",
+     _CH156 == [[2, 3], [2, 3]] and [_ch6[w][0].report["reading"]["수"]["사슬"] for w in (1, 4)] == [1, 1]
+     and all(_c6[p]["chain"] == [2, 3] and _c6[p]["summary"][0]["text"] == f"사슬 {p}" for p in (2, 3))
+     and all("chain" not in _c6[p] and _c6[p]["summary"] == _rd6[p]["summary"] for p in (4, 5))
+     and _ch6[1][1]["reading"] == _ch6[4][1]["reading"],
+     f"사슬 부름 {_CH156} · 쪽 {[(p, e.get('chain')) for p, e in _c6.items()]}")
+struct_map.invalidate(DID)
+_p156()                                                 # 사슬 없는 보존분으로 되돌린다(아래 고침 시험의 바닥)
 RD156.record_fix(DID, 4, {"action": "다시", "hint": "도면의 치수를 읽어라"})
 _rx6, _ex6 = _p156()
 RD156.record_fix(DID, 5, {"action": "지움"})

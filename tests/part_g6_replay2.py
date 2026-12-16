@@ -1,13 +1,13 @@
 # -*- coding: utf-8 -*-
-"""G6 — **재생 때 불확실은 2차를 한 번** — 2차 기록이 없는 불확실 행만 청크 문장으로 다시 · 기록이 남으면 다음은 LLM 0 (B127 ①②).
+"""G6 — **재생 때 원문과 함께 본 적 없는 불확실은 묶음 판정에 한 번** — 다시 본 기록이 없는 옛 대장의 불확실 행만 원문과 함께 다시
+(묶음 판정 — B257 ①) · 기록이 남으면 다음은 LLM 0 (B127 ①② · 묶음 판정으로 고침 B257).
 
-대표 사례 하나(가벼운 회차 · 창작 표본 — 수치는 근거가 아니다 [정정] 50) · 가짜 게이트웨이(실호출 갈래 — 판정 지시문 · 후보 · 계약은
-실물). 「B123 전의 대장」은 2차를 끈 첫 인입(`judge_context_chars` 0)으로 만든다:
-  ⓐ 2차 기록이 없는 불확실 → 재생에서 2차 한 번 → 매칭이면 그 노드(새 노드 · 큐 0) · 기록이 남는다 · 수가 부른 수와 같다 ·
-     그 때문에 후보가 바뀐 값은 「근거 바뀜」(B167 고침)
-  ⓑ 2차 기록이 있는 불확실 → 재생 LLM 0 · 불확실 그대로
+대표 사례 하나(창작 표본 — 수치는 근거가 아니다 [정정] 50) · 가짜 게이트웨이(실호출 갈래). 「옛 대장」은 첫 인입(모두 애매)의 대장
+행을 옛 경로(`overlap+judge` · 다시 본 기록 없음)로 고쳐 만든다:
+  ⓐ 다시 본 기록 없는 불확실 → 재생에서 묶음 판정 한 번(원문과 함께) → 같은 무리면 처음 것이 만든 노드에 붙는다(새 노드 0 · 큐 0) ·
+     기록이 남는다 · 다시 본 수 = 묶음에 오른 언급 수
+  ⓑ 기록이 있는 불확실 → 재생 LLM 0 · 불확실 그대로
   ⓒ 같은 상태로 한 번 더 재구축 → 판정 LLM 0
-네 벌(ⓕ)은 마감 한 줄의 네 벌 단계가 잰다(mock 판정은 문장을 읽지 않아 2차 0).
 """
 from __future__ import annotations
 
@@ -23,8 +23,8 @@ from g65_common import _P, done   # noqa: F401
 from fake_gateway import CALLS, Live                     # noqa: E402
 from g6_common import _register, _unregister             # noqa: E402
 import run as RUN                                        # noqa: E402
-from core import matcher as M                            # noqa: E402
 from core.build import ledger as LG, replay as RP        # noqa: E402
+from core.state import store                             # noqa: E402
 
 DID = "B127J"
 _TEXT = {"S1": "노칭 정밀도는 금형 클리어런스로 정한다.", "S2": "앞서 말한 노칭 정밀도, 줄여서 정밀도는 매일 잰다.",
@@ -47,15 +47,17 @@ def _extract(body):
                           "value": None}], "relations": [], "about": []}
 
 
-def _judge(body):
-    """가짜 판정(창작): 1차는 늘 불확실 · 2차는 문장이 후보 이름(접두 뺀)을 글로 말하면 그 후보."""
-    cands = body["candidates"]
-    if "context" in body:
-        hit = next((c for c in cands if c["canonical"].split("::")[-1] in body["context"]
-                    and c["canonical"].split("::")[-1] != body["mention"].split("::")[-1]), None)
-        if hit:
-            return {"type": "match", "matched_id": hit["id"], "confidence": 0.95}
-    return {"type": "uncertain", "matched_id": cands[0]["id"] if cands else None, "confidence": 0.5}
+def _jb(body):
+    """가짜 묶음 판정(창작): 원문과 함께면(재생의 다시) 한 표기가 다른 표기를 품을 때 같은 무리의 새것 · 나머지 · 첫 인입은 애매."""
+    ms = body["mentions"]
+    grp = {m["no"]: min((o["no"] for o in ms if o["surface"] in m["surface"] or m["surface"] in o["surface"]), default=m["no"]) for m in ms}
+    pair = {m["no"]: STAGE["다시"] and sum(1 for g in grp.values() if g == grp[m["no"]]) > 1 for m in ms}
+    return {"mentions": [{"no": m["no"], "판단": "새것" if pair[m["no"]] else "애매", "후보": None, "무리": grp[m["no"]] if pair[m["no"]] else None,
+                          "확신": 0.9, "까닭": "가짜"} for m in ms]}
+
+
+STAGE = {"다시": False}
+_BY = {"extract": _extract, "judge_batch": _jb, "outline": lambda b: {"headings": []}, "reinforce": lambda b: {"pick": None}}
 
 
 def _run():
@@ -65,10 +67,9 @@ def _run():
         RUN.cmd_bootstrap([])
     RP.reset()
     CALLS.clear()
-    with Live(by={"extract": _extract, "judge": _judge, "outline": lambda b: {"headings": []},
-                  "reinforce": lambda b: {"pick": None}}), _quiet():
+    with Live(by=_BY), _quiet():
         run_document(dict(ENV))
-    return [b for p, b in CALLS if p == "judge"]
+    return [b for p, b in CALLS if p == "judge_batch"]
 
 
 def _row(surface):
@@ -80,32 +81,32 @@ with _quiet():
     init.init(fresh_=True, all_=True)
     RUN.cmd_bootstrap([])
 _register("process", "b127_live")
-_k0, M.JUDGE_CONTEXT_CHARS = M.JUDGE_CONTEXT_CHARS, 0     # B123 전의 대장 — 불확실 행에 2차 기록이 없다
-with Live(by={"extract": _extract, "judge": _judge, "outline": lambda b: {"headings": []},
-              "reinforce": lambda b: {"pick": None}}), _quiet():
+with Live(by=_BY), _quiet():
     run_document(dict(ENV))
-M.JUDGE_CONTEXT_CHARS = _k0
+_old = LG.read(DID)                                       # 옛 대장 — 옛 판정 경로 · 다시 본 기록 없음(B257 전)
+for _x in _old["rows"]:
+    _x.update(path="overlap+judge" if _x.get("path") == "batch+judge" else _x.get("path"), judge2=None)
+store.write(LG.name_of(DID), _old)
 _before = (_row("정밀도").get("verdict"), _row("정밀도").get("judge2"), _row("피치").get("verdict"))
+STAGE["다시"] = True
 
-print("\n■ ⓐ 재생의 불확실 — 2차 기록이 없으면 한 번")
+print("\n■ ⓐ 재생의 불확실 — 다시 본 기록이 없으면 묶음 판정에 한 번")
 _j1 = _run()
 _r = _row("정밀도")
 _q = [q for q in q_of("uncertain_match", DID) if (q.get("payload") or {}).get("surface") == "정밀도"]
-_j2nd = [b for b in _j1 if "context" in b and str(b.get("mention", "")).endswith("::정밀도")]
-show("ⓐ (B167 고침) 2차 기록 없는 불확실 → 재생에서 2차 한 번(문장 붙은 호출) → 매칭이면 그 노드(새 노드 · 큐 0) · 기록이 남는다 · "
-     "2차 수 = 부른 수 · 그 때문에 후보가 바뀐 값(피치 — 「정밀도」 노드가 서지 않는다)은 「근거 바뀜」으로 다시 묻는다",
+show("ⓐ 다시 본 기록 없는 불확실 → 재생에서 묶음 판정 한 번(원문과 함께) → 같은 무리면 처음 것이 만든 노드(새 노드 · 큐 0) · 기록이 "
+     "남는다 · 다시 본 수 = 묶음에 오른 언급 수",
      _before == ("uncertain", None, "uncertain") and _r.get("verdict") == "match" and _r.get("target") == "노칭::노칭 정밀도"
      and (_r.get("judge2") or {}).get("replay") and (_r.get("judge2") or {}).get("now") == "match"
-     and node_by("process", "노칭::정밀도") is None and not _q
-     and RP.DOC["2차"] == len(_j2nd) == 1 and RP.DOC["2차 바뀜"] == 1
-     and _row("피치").get("replay") == "근거 바뀜" and RP.DOC["근거 바뀜"] == 1,
+     and node_by("process", "노칭::정밀도") is None and not _q and len(_j1) == 1
+     and RP.DOC["2차"] == len(_j1[0]["mentions"]) == 3 and RP.DOC["2차 바뀜"] == 1 and all(m["text"] for m in _j1[0]["mentions"]),
      f"전 {_before} · 뒤 {_r.get('verdict')} → {_r.get('target')} · 2차 {_r.get('judge2')} · 호출 {len(_j1)} · 재생 {dict(RP.DOC)}")
 
-print("\n■ ⓑ 2차 기록이 있는 불확실 · ⓒ 한 번 더 재구축")
+print("\n■ ⓑ 다시 본 기록이 있는 불확실 · ⓒ 한 번 더 재구축")
 _j2 = _run()
-show("ⓑ 2차 기록이 있는 불확실(피치) → 재생 LLM 0 · 불확실 그대로 · 기록은 행에 남는다",
+show("ⓑ 다시 본 기록이 있는 불확실(피치) → 재생 LLM 0 · 불확실 그대로 · 기록은 행에 남는다",
      _row("피치").get("verdict") == "uncertain" and (_row("피치").get("judge2") or {}).get("now") == "uncertain"
-     and not [b for b in _j2 if b.get("mention", "").endswith("피치")],
+     and not _j2,
      f"피치 {_row('피치').get('verdict')} · 2차 {_row('피치').get('judge2')}")
 show("ⓒ 같은 상태로 한 번 더 재구축 → 판정 LLM 0 · 같은 붙음",
      not _j2 and _row("정밀도").get("target") == "노칭::노칭 정밀도" and RP.DOC["2차"] == 0,

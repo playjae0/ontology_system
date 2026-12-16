@@ -21,7 +21,7 @@ from core.build.result import hold_reason
 from parser.struct_rule import ROLES
 
 #: 판정 경로(`core.matcher.PATHS`) 중 **판정을 부른 길** — 후보를 좁혀 판정(LLM · mock)에 맡긴 것
-JUDGE_PATHS = ("scope+judge", "embedding+judge", "overlap+judge")
+JUDGE_PATHS = ("scope+judge", "embedding+judge", "overlap+judge", "batch+judge")
 #: 판정 → 결말 칸(닫힌 표 · 밖이면 `그 밖`)
 OUTCOME = {"match": "일치", "new": "새", "uncertain": "불확실", "lowres": "불확실"}
 #: 구조 역할 줄의 칸 순서(B119 ① — 닫힌 다섯 + 역할 없음)
@@ -103,7 +103,7 @@ def coord_line(env):
 
 # ---------------------------------------------------------------- 값(개체 행)
 def value_cell(r):
-    """개체 행 하나 → `(칸, 세부)` — **닫힌 표**(요청문 ①의 칸 순서): 사전 · 골격 · 재생(결말) · 기억(결말) ·
+    """개체 행 하나 → `(칸, 세부)` — **닫힌 표**(요청문 ①의 칸 순서): 사전 · 골격 · 재생(결말) ·
     LLM 일치 · 새 노드(LLM 판정 · 후보 없음) · 불확실 · 보류(사유) · 그 밖(경로:판정).
     보류가 먼저다(어느 경로로 왔든 노드가 서지 않았다). `LLM`은 판정 길(`JUDGE_PATHS` — mock에서는 mock 판정)."""
     why = hold_reason(r)
@@ -123,8 +123,6 @@ def value_cell(r):
         return "골격", out or verdict
     if path == "replay" and out:
         return "재생", out
-    if path == "memo" and out:
-        return "기억", out
     if path in JUDGE_PATHS and out:
         return {"일치": ("LLM 일치", ""), "새": ("새 노드", "LLM 판정")}.get(out, ("불확실", ""))
     if path == "none" and verdict == "new":
@@ -132,7 +130,7 @@ def value_cell(r):
     return "그 밖", f"{path}:{verdict}"
 
 
-VALUE_ORDER = ("사전", "골격", "경로", "자리 추정", "재생", "기억", "LLM 일치", "새 노드", "불확실", "다른 공정 언급", "빈칸 표시",
+VALUE_ORDER = ("사전", "골격", "경로", "자리 추정", "재생", "LLM 일치", "새 노드", "불확실", "다른 공정 언급", "빈칸 표시",
                "보류", "그 밖")
 
 
