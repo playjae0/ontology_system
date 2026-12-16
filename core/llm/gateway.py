@@ -81,7 +81,7 @@ POINTS = {
 # (문서 7 §7.6-B-2) — 한 지점 안에 호출이 여럿일 수 있고, 칸 대장이 칸마다 태그를
 # 준다(1.3 문답 · 1.4 생성). 화면·로그는 태그를 받아도 **어느 지점인가**를 답해야
 # 하므로 여기서 되돌린다: 태그를 POINTS에 넣으면 명세가 닫아 둔 9종이 흔들린다.
-CALL_TAGS = {"interview": "generate", "column_map": "generate",
+CALL_TAGS = {"interview": "generate", "column_map": "generate", "column_say": "generate",
              "structure": "outline",           # B119 ① — 시트마다의 문서 구조는 ⑪ 안의 호출이다(개요와 한 지시문)
              "deck": "outline",                # B125 ③ — 덱 구조(PPT 덱 한 벌)도 ⑪ 안의 호출이다(지시문은 `2.4_deck.md` — B135 ④)
              "reading": "image_summary", "interpret": "image_summary", "alias_review": "judge", "gate_judge": "judge", "gate_say": "judge"}   # B156 ② · B200 ② 동의어 검토(지시문 `0.3_alias_review.md`)       # B156 ② — 쪽 판독(PPT · PDF 쪽마다)은 ④ 그림 · 쪽 판독 안의 호출이다(지시문 `2.4_reading.md`)

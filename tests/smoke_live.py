@@ -110,8 +110,9 @@ def main(argv):
     from core.paths import MOCK_HOME                     # 층 seed는 mock 자리 이름에만 심긴다(`init.seed_layers`) — 실호출 자식도 같은 폴더를 연다
     home, smp, log = tmp / MOCK_HOME, tmp / "samples", tmp / "calls.log"
     smp.mkdir()
-    sub = lambda args, env: subprocess.run([sys.executable, str(Path(__file__).resolve()), *args], env=env, cwd=str(code),  # noqa: E731
-                                           capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=900)
+    sub = lambda args, env, inp=None: subprocess.run([sys.executable, str(Path(__file__).resolve()), *args], env=env, cwd=str(code),  # noqa: E731
+                                                     capture_output=True, text=True, timeout=900, input=inp,
+                                                     stdin=None if inp is not None else subprocess.DEVNULL)   # 길의 `say` — json 통로 답(B253)
     s = sub(["--setup", str(code), str(smp)], {**_env(home), "USE_MOCK": "1"})
     if s.returncode:
         print(f"  [FAIL] 준비 — rc {s.returncode}\n{(s.stdout + s.stderr)[-1500:]}")
@@ -124,7 +125,8 @@ def main(argv):
             args = [a.replace("{s}", str(smp)).replace("{raw}", str(code / "tests/fixtures/raw")).replace("{homeB}", str(tmp / "B" / MOCK_HOME))
                     .replace("{home}", str(home)) for a in p["args"]]
             r = sub(["--child", str(code), json.dumps(p.get("answers", {}), ensure_ascii=False), str(log), *args],
-                    _env(tmp / "B" / MOCK_HOME if p.get("home") == "B" else home))        # 둘째 상태 폴더(B252 — 두 실행 비교)
+                    _env(tmp / "B" / MOCK_HOME if p.get("home") == "B" else home),        # 둘째 상태 폴더(B252 — 두 실행 비교)
+                    "".join(json.dumps({"need": i, "by": "연기", "say": x}, ensure_ascii=False) + "\n" for i, x in enumerate(p["say"], 1)) if "say" in p else None)
             out, rc = r.stdout + r.stderr, r.returncode
             got = collections.Counter(n for n in log.read_text(encoding="utf-8").split() if n != "ping")
             inp = Path(f"{log}.in").read_text(encoding="utf-8")
