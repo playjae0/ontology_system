@@ -281,12 +281,11 @@ def _gate(doc, doc_id, kind, *, spec=None, dry_run=False, ask=True, retry=None,
         print(SCR.sheet_again_line(doc, rows, flag_cmd))
         return roles, None
     # 두 제안(B91 ②) — 로직(모양만)은 늘 · LLM은 **물을 때만** 부른다(보여만 주는
-    # dry-run과 거부 문면은 실호출 0 — mock 갈래는 호출이 없어 그대로 보인다).
+    # dry-run과 거부 문면은 호출 0 — mock도 같은 길 · B262).
     rows = suggest_read(doc, rows_of(doc), kind, adapters)
     asking = not dry_run and ask and SCR._screen.interactive()
-    from core.llm import gateway
     _u0 = _usage0()
-    by = judge(rows, _OPTS["llm"] and (asking or gateway.use_mock()))
+    by = judge(rows, _OPTS["llm"] and asking)
     if dry_run:                          # 보여만 준다 — 묻지 않고 기록도 쓰지 않는다
         print(SCR.sheet_table_block(rows, file=doc, rec=rec, pend=pend))
         _usage_end(_u0)

@@ -23,7 +23,7 @@ from core.state import store
 from core.dictionary import Dictionary
 from core.state import alias_book
 from core.state.ids import norm
-from core.matcher import MATCH, NEW, UNCERTAIN, gated, resolve
+from core.matcher import MATCH, NEW, UNCERTAIN, gated
 
 #: 이번 문서 실행이 사전·노드에 더한 **LLM 매칭** 별칭(B101 ④ — 결과표의 수) · 문서 시작에 비운다.
 ADDED = []
@@ -252,13 +252,13 @@ class Builder(CoordMixin):
         return self._pmaps[key]
 
     # ---------------------------------------------------------------- entity
-    def _judge(self, surface, category, canonical, scoped, parent_canonical, at, place=None, where=None):
+    def _judge(self, surface, category, canonical, scoped, parent_canonical, at, place=None):
         """판정 한 번 — `((분기, node_id, 점수, 판정 dict), 재생하지 못한 사유)`.
 
         **판정 재생**(B106 ②) — 판정 없이 붙지 않는 값만(사전 · 경로 호환 같은 이름이 답하지 않았다 — `matcher.gated` ·
         후보 조립과 같은 함수) · `at`(위치 · 열)의 지난 판정이 있으면 그 결과를 바꿔 끼우고
-        좁히기 + LLM을 건너뛴다. 아니면 판정 표(실호출 — 구축 전 묶음 판정이 지었다 · B257) 또는 mock 판정 ·
-        `where`는 값의 경로(B181 ② — 이름 규칙 카테고리 밖). 그 뒤(노드 · 사전 · 큐 · 대장)는 호출부 그대로다.
+        좁히기 + LLM을 건너뛴다. 아니면 판정 표(구축 전 묶음 판정이 지었다 · B257 · mock도 같은 길 — B262).
+        그 뒤(노드 · 사전 · 큐 · 대장)는 호출부 그대로다.
         판정에 오른 값은 **근거 지문**(B167 ② — `replay.basis`)을 판정 dict에 싣는다 — 대장 행이 옮기고 재생이 다시 잰 것과 견준다."""
         rp = why = fp = None
         pre = gated(canonical, category, self.layer, self.g, self.dict, scoped=scoped,
@@ -268,28 +268,24 @@ class Builder(CoordMixin):
             fp = _rp.basis(canonical, pre, self.cfg)          # 묶음 판정이 본 근거(구축 전 — 모으기가 잰 지문)가 있으면 그것(B257 ①)
             fp = (batch_judge.TABLE.get(batch_judge.key(canonical, category, parent_canonical, self.layer)) or {}).get("basis", fp)
             rp, why = _rp.pick(self, at, surface, category, canonical, basis_now=fp)
-        got = self._judged(surface, category, canonical, scoped, parent_canonical, place, pre, rp, where)
+        got = self._judged(category, canonical, parent_canonical, place, pre, rp)
         if fp is not None:
             got[3]["basis"] = fp
         return got, why
 
-    def _judged(self, surface, category, canonical, scoped, parent_canonical, place, pre, rp, where=None):
-        """재생(`rp`) · 판정 표(실호출 — `batch_judge.take` · 재생의 애매 + 다시 본 기록 없음도 표가 답한다) · mock 판정
-        (`matcher.resolve`) — `(분기, node_id, 점수, 판정 dict)`(위 `_judge`의 몸 · B257 ②)."""
+    def _judged(self, category, canonical, parent_canonical, place, pre, rp):
+        """재생(`rp`) · 판정 표(`batch_judge.take` · 재생의 애매 + 다시 본 기록 없음도 표가 답한다 · mock도 같은 길 — B262) —
+        `(분기, node_id, 점수, 판정 dict)`(위 `_judge`의 몸 · B257 ②)."""
         if rp is not None and not rp[3].get("second_due"):
             return rp
-        from core.llm import gateway
-        if pre[0] and not gateway.use_mock():          # 사전 · 경로 호환이 답했다(LLM 0 — 좁히기도 건너뛴다)
+        if pre[0]:                                    # 사전 · 경로 호환이 답했다(LLM 0 — 좁히기도 건너뛴다)
             v = dict(_matcher.match(canonical, pre[0], category), candidates_n=len(pre[0]))
             return v["type"], v["matched_id"], v["confidence"], v
-        if not gateway.use_mock():
-            from core.build import batch_judge
-            got = batch_judge.take(self, batch_judge.key(canonical, category, parent_canonical, self.layer), pre, rp)
-            if place is not None:                     # 같은 이름 · 다른 소유자 — 구축 때의 관문이 잰 사실(대장 · B142 ⑥)
-                got[3]["apart"] = sorted(set(place.apart))[:5] or None
-            return got
-        return rp or resolve(canonical, category, self.layer, self.g, self.dict, scoped=scoped,
-                             parent=parent_canonical, place=place, pre=pre, where=where)
+        from core.build import batch_judge
+        got = batch_judge.take(self, batch_judge.key(canonical, category, parent_canonical, self.layer), pre, rp)
+        if place is not None:                         # 같은 이름 · 다른 소유자 — 구축 때의 관문이 잰 사실(대장 · B142 ⑥)
+            got[3]["apart"] = sorted(set(place.apart))[:5] or None
+        return got
 
     def resolve_entity(self, surface, category, prov, *, electrode_type=None,
                        parent_canonical=None, coord_surface=None,
@@ -317,12 +313,7 @@ class Builder(CoordMixin):
             return gate_at[1]
         from core.build import scope_path
         place = scope_path.place(self, category, coord, owner, surface, parent_canonical)
-        where = None
-        if place is None:                       # 값의 경로(B181 ② — 이름 규칙 카테고리는 `place.names()` 그대로)
-            from core.build.extract_ctx import value_path
-            where = value_path(row, field, self.doc_coord, coord=_name_of(coord), owner=_name_of(owner))
-        (verdict, nid, conf, v), why = self._judge(surface, category, canonical, scoped,
-                                                   parent_canonical, at, place=place, where=where)
+        (verdict, nid, conf, v), why = self._judge(surface, category, canonical, scoped, parent_canonical, at, place=place)
         # **이 값이 얼마를 썼나** — 대장이 적는다(B74 ②) · 묶음 판정의 사용량은 묶음 첫 값 하나에 · 나머지는 묶음 id로 잇는다(B257 ③)
         self.last = {"canonical": canonical, "verdict": verdict,
                      "path": v.get("path"), "confidence": conf,

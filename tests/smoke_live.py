@@ -51,6 +51,8 @@ def _child(code, answers, log, argv):
         body = json.dumps(answers[name] if name in answers else minimal(rf), ensure_ascii=False) if rf else "pong"   # 답 없는 지점 = 꼴에 맞는 가장 작은 답(B258)
         return {"choices": [{"message": {"content": body}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 10, "completion_tokens": 5}}
     G._post = _post
+    _mock = G.mock
+    G.mock = lambda point, detail="": (open(log, "a", encoding="utf-8").write(point + "\n"), _mock(point, detail))[1]   # mock 갈래도 지점을 적는다(B262)
     os.chdir(code)
     if argv[0] == "-c":
         exec(compile(argv[1], "smoke", "exec"), {"__name__": "__main__"})
@@ -181,10 +183,10 @@ def main(argv):
         if p.get("args"):
             log.write_text("", encoding="utf-8")
             Path(f"{log}.in").write_text("", encoding="utf-8")
-            args = [a.replace("{s}", str(smp)).replace("{raw}", str(code / "tests/fixtures/raw")).replace("{homeB}", str(tmp / "B" / MOCK_HOME))
+            args = [re.sub(r"\{home([A-Z])\}", lambda m: str(tmp / m[1] / MOCK_HOME), a.replace("{s}", str(smp)).replace("{raw}", str(code / "tests/fixtures/raw")))
                     .replace("{home}", str(home)) for a in p["args"]]
             child = ["--child", str(code), json.dumps(p.get("answers", {}), ensure_ascii=False), str(log), *args]
-            env = _env(tmp / "B" / MOCK_HOME if p.get("home") == "B" else home)           # 둘째 상태 폴더(B252 — 두 실행 비교)
+            env = {**_env(tmp / p["home"] / MOCK_HOME if p.get("home") else home), **p.get("env", {})}   # 다른 상태 폴더(B252 — 두 실행 비교) · 모드(B262)
             if "pty" in p:                                                                # 화면 전문은 단계 전문 파일에(B259 ⑦)
                 out, rc = _pty([str(Path(__file__).resolve()), *child], env, p["pty"])
             else:

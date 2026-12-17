@@ -506,16 +506,6 @@ show("ⓔ 집 이동 동치 — merge·split 뒤 끝점 없는 엣지 0 · renam
 (HINTS / "B100MV.json").unlink(missing_ok=True)
 
 print("\n■ B100 ⑤ 골격 밖 반복 판정 기억 (표·산문 × 층 둘)")
-from core.build import build as BLD             # noqa: E402
-_calls = {"n": 0}
-_real_resolve = BLD.resolve
-
-
-def _counting(*a, **k):
-    _calls["n"] += 1
-    return _real_resolve(*a, **k)
-
-
 def _table_env(doc_id, dt, n, surface):
     env = load("CP01")
     recs = []
@@ -553,7 +543,6 @@ def _prose_env(doc_id, dt, n, surface, cat):
 
 N = 3
 _ok_g = []
-BLD.resolve = _counting
 try:
     for form, lay, cat in (("표", "process", "Process"), ("표", "quality", "FailureEffect"),
                            ("산문", "process", "Process"), ("산문", "quality", "FailureEffect")):
@@ -567,7 +556,6 @@ try:
         else:
             did = f"B100P{lay[0].upper()}"
             env = _prose_env(did, "ppt_process" if lay == "process" else "ppt_quality", N, surf, cat)
-        _calls["n"] = 0
         run_document(env)
         rows = [r for r in (LG.read(did) or {}).get("rows") or [] if r.get("surface") == surf]
         q = [x for x in store.read(store.QUEUE, []) if x["kind"] == "orphan_anchor" and x.get("doc_id") == did
@@ -575,10 +563,9 @@ try:
         paths_ = [r.get("path") for r in rows]
         _ok_g.append((form, lay, len(rows) == N
                       and all(r.get("verdict") == "orphan" for r in rows) and len(q) == 1,
-                      f"판정 {_calls['n']} · 대장 {len(rows)}행 {paths_} · 큐 {len(q)}"))
+                      f"대장 {len(rows)}행 {paths_} · 큐 {len(q)}"))
         (HINTS / f"{did}.json").unlink(missing_ok=True)
 finally:
-    BLD.resolve = _real_resolve
     hold_coords(False)
 show("ⓖ 골격 밖 같은 표기 n행 → 대장 n행 · 큐 문서×표기 1건 (표·산문 × 층 둘 · 같은 열쇠 판정 1회는 묶음 판정 — B257)",
      all(o for _f, _l, o, _d in _ok_g), " ‖ ".join(f"{f}×{l} {d}" for f, l, _o, d in _ok_g))

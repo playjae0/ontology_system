@@ -280,7 +280,7 @@ for ln in [x for x in OUT_A.splitlines() if x.startswith("  사람 판단 기록
     print(f"      {ln}")
 show("ⓑ 실호출 모양의 재구축 ⇒ 끝 보고 「태깅 0」(첫 인입은 목록 밖 표기마다 한 번 물었다 — 같은 판이라 기억) · 판정·추출 0",
      _endA.get("태깅") == 0 and not PICKED and set(MISS_CP) <= set(P_FIRST) and _endA.get("판정") == 0
-     and CALLS.get("judge", 0) == CALLS.get("extract", 0) == 0,
+     and CALLS.get("judge_batch", 0) == CALLS.get("extract", 0) == 0,
      f"첫 인입 태깅 {len(P_FIRST)}종 {P_FIRST} → 재구축 태깅 {_endA.get('태깅')}(가짜 실호출 {len(PICKED)}) · 끝 줄 {_endA}")
 for ln in OUT_A.splitlines():
     if "목록 밖(기억)" in ln:
@@ -408,18 +408,18 @@ with contextlib.redirect_stdout(io.StringIO()):
     RUN.cmd_bootstrap([])
 CALLS.clear()
 _fin, _ = _quiet(finalize)
-_judge_retry = CALLS.get("judge", 0)
 _after_c = {d: _rows(d, lambda r: r.get("by") == "retry") for d in _before}
 _keyed = all({(r["locator"], r["field"], r["surface"]) for r in _before[d]}
              <= {(r["locator"], r["field"], r["surface"]) for r in _after_c[d]} for d in _before)
 _bf = _after_c["B107CP"]
-show("ⓒ 좌표가 목록 밖이라 orphan이던 값 → 별칭 + bootstrap → 재시도가 붙인다(판정 호출 > 0) · 그 문서 대장의 같은 키 행이 그 판정으로 "
-     "갈린다(`by: retry` · 경로 · 결과 · 대상 canonical — 표 · 산문 × 층 둘) · 인입과 같은 이름(극성 마디 없음 · B198)",
-     _judge_retry > 0 and _keyed and all(_before[d] for d in _before)
+show("ⓒ 좌표가 목록 밖이라 orphan이던 값 → 별칭 + bootstrap → 재시도가 붙인다 · 그 문서 대장의 같은 키 행이 그 판정으로 "
+     "갈린다(`by: retry` · 경로 · 결과 · 대상 canonical — 표 · 산문 × 층 둘) · 인입과 같은 이름(극성 마디 없음 · B198) "
+     "(고침 B262 — 재시도의 개체는 판정 표를 읽는다 · 이름 하나씩 판정 호출은 mock에만 있던 길)",
+     _keyed and all(_before[d] for d in _before)
      and all(r["verdict"] in ("match", "new", "uncertain") and r.get("target") for d in _after_c for r in _after_c[d])
      and any(str(r.get("target")).startswith("노칭::") for r in _bf)
      and not any("::cathode" in str(r.get("target")) for d in _after_c for r in _after_c[d]),
-     f"판정 호출 {_judge_retry} · {_fin.get('retry_line')} ‖ "
+     f"{_fin.get('retry_line')} ‖ "
      + " · ".join(f"{d} {len(_before[d])}행 → " + ", ".join(f"{r['surface']}({r['field']}) {r['verdict']}·{r['path']}→{r.get('target')}"
                                                          for r in _after_c[d]) for d in _after_c))
 _rc, OUT_C = _rebuild()
@@ -431,9 +431,9 @@ _rp = {d: _rows(d, lambda r: (r["locator"], r["field"], r["surface"]) in
 show("ⓒ 재구축 ⇒ 재시도가 적은 대장 행이 재구축의 열쇠다(그 행 경로 replay 또는 「근거 바뀜」만 다시 묻기 · 끝 보고 「키 없음」 0 · "
      "「대상 없음」 0 · 판정 호출 ≤ 재판정) — 표",
      _rc == 0 and _endC.get("키 없음") == 0 and _endC.get("대상 없음") == 0 and _endC.get("판정") == 0
-     and CALLS.get("judge", 0) <= _endC.get("재판정", 0)
+     and CALLS.get("judge_batch", 0) <= _endC.get("재판정", 0)
      and all(_rp[d] and all(r.get("path") in ("replay", "none") or r.get("replay") == "근거 바뀜" for r in _rp[d]) for d in _rp),
-     f"끝 줄 {_endC} · mock 판정 {CALLS.get('judge', 0)} · " + " · ".join(
+     f"끝 줄 {_endC} · mock 판정 {CALLS.get('judge_batch', 0)} · " + " · ".join(
          f"{d} " + ", ".join(f"{r['surface']} {r.get('path')}" for r in _rp[d]) for d in _rp))
 for ln in _end_lines(OUT_C)[:3]:
     print(f"      {ln}")
@@ -444,7 +444,7 @@ for _env in PENVS.values():
         run_document(_env)
 _rpp = {e["doc_id"]: _rows(e["doc_id"], lambda r: r["surface"].startswith("B107 산문 속성")) for e in PENVS.values()}
 show("ⓒ 산문(층 둘) — 같은 함수로 다시 넣으면 재시도가 적은 행이 재생된다(키 없음 0 · 판정 호출 0)",
-     RP.STATS["키 없음"] == 0 and RP.STATS["대상 없음"] == 0 and CALLS.get("judge", 0) == 0
+     RP.STATS["키 없음"] == 0 and RP.STATS["대상 없음"] == 0 and CALLS.get("judge_batch", 0) == 0
      and all(rs and all(r.get("path") == "replay" for r in rs) for rs in _rpp.values()),
      f"재생 {RP.STATS['재생']} · 키 없음 {RP.STATS['키 없음']} · 대상 없음 {RP.STATS['대상 없음']} · mock 판정 {CALLS.get('judge', 0)} · "
      + " · ".join(f"{d} " + ", ".join(f"{r['surface']}→{r.get('target')} {r.get('path')}" for r in rs) for d, rs in _rpp.items()))

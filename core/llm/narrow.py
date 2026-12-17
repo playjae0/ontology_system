@@ -39,8 +39,4 @@ def narrow_choice():
         want = "auto"
     if want != "auto":
         return want, ("플래그" if _NARROW_OVERRIDE else "설정")
-    if gateway.use_mock():
-        # mock `embed()`는 sha256이라 유사도가 가짜다(D-152 ②) — 회귀 세계의
-        # 기본은 겹침이고, 그것이 `auto`의 답이다.
-        return "overlap", "mock"
     return ("embed", "설정") if gateway.config().get("embed_model") else ("overlap", "미설정")
