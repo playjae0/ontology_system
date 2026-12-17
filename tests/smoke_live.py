@@ -74,15 +74,16 @@ def _setup(code, out):
     registry.register(dt, layer=FIX["layers"][0], adapter=f"adapters/{dt}.py", schema=f"schemas/{dt}.json", adapter_version="1.0",
                       approved_by="연기 시험", approved_at="2026-12-16T00:00:00+00:00")
     P.ensure(P.schemas(f"{dt}.json")).write_text(json.dumps({**sc, "doc_type": dt}, ensure_ascii=False, indent=2), encoding="utf-8")
-    t2, src = FIX["table2"]["name"], (FX.ADAPTERS / "cp.py").read_text(encoding="utf-8")       # 사내 생성 꼴의 둘째 표(B259 ⑦)
-    for a, b in [('"doc_type": "cp"', f'"doc_type": {t2!r}'), ('"header_row": 3,', '"sheet": "관리계획서", "header_row": 3,'), *FIX["table2"]["fix"]]:
-        assert a in src, a
-        src = src.replace(a, b, 1)
-    P.ensure(P.adapters(f"{t2}.py")).write_text(src, encoding="utf-8")
-    registry.register(t2, layer=FIX["layers"][0], adapter=f"adapters/{t2}.py", schema=f"schemas/{t2}.json", adapter_version="1.0",
-                      approved_by="연기 시험", approved_at="2026-12-16T00:00:00+00:00")
-    P.ensure(P.schemas(f"{t2}.json")).write_text(json.dumps({**sc, "doc_type": t2, "fields": {k: {x: y for x, y in v.items() if x != "optional"}
-                                                                                          for k, v in sc["fields"].items()}}, ensure_ascii=False, indent=2), encoding="utf-8")
+    for t in FIX["table2"]:                                  # 읽기 코드를 고친 표(B259 ⑦ 사내 생성 꼴 · B260 ⓒ)
+        t2, src = t["name"], (FX.ADAPTERS / "cp.py").read_text(encoding="utf-8")
+        for a, b in [('"doc_type": "cp"', f'"doc_type": {t2!r}'), ('"header_row": 3,', '"sheet": "관리계획서", "header_row": 3,'), *t["fix"]]:
+            assert a in src, a
+            src = src.replace(a, b, 1)
+        P.ensure(P.adapters(f"{t2}.py")).write_text(src, encoding="utf-8")
+        registry.register(t2, layer=FIX["layers"][0], adapter=f"adapters/{t2}.py", schema=f"schemas/{t2}.json", adapter_version="1.0",
+                          approved_by="연기 시험", approved_at="2026-12-16T00:00:00+00:00")
+        P.ensure(P.schemas(f"{t2}.json")).write_text(json.dumps({**sc, "doc_type": t2, "fields": {k: {x: y for x, y in v.items() if x != "optional" or not t.get("plain")}
+                                                                                              for k, v in sc["fields"].items()}}, ensure_ascii=False, indent=2), encoding="utf-8")
     for name, spec in FIX["samples"].items():
         wb = openpyxl.load_workbook(code / "tests/fixtures/raw" / spec["from"])
         ws = wb.active
