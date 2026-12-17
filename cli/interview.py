@@ -109,7 +109,7 @@ UNMAPPABLE = "unmappable"
 MEMORY_BLANK_GAP = 0.1
 #: 이어지는 필드(그대로 · ✔ · 확정)가 필드 수의 이 비율 미만이면 새 doc_type 신호 줄(B238 ③ — 표시만)
 CONTINUE_MIN = 0.5
-#: 좌표 · 필수 열 빈 칸의 처분 셋(B217 ② — 앞의 둘은 코드가 빈 칸 꼴로 제안 · 셋째는 사람이 고를 때만)
+#: 좌표 · 필수 열 빈 칸의 처분 셋(B217 ② — 코드가 빈 칸 꼴로 제안 · 좌표 열에는 「필수」가 없다 — 문서 2 §2.3 · B263 ③)
 FILL = ("이어받기", "필수", "상위로 붙임")
 
 
@@ -210,7 +210,7 @@ def mismatch_questions(mem, bad):
     for h, why in bad.items():
         s = ((mem or {}).get("seen") or {}).get(h) or {}
         if s.get("fill"):
-            opts = [f"{s['fill']} (제안)"] + [x for x in FILL if x != s["fill"]]
+            opts = [f"{s['fill']} (제안)"] + [x for x in FILL if x != s["fill"] and not (s.get("coord") and x == "필수")]
             q = f"'{h}' — 기억과 어긋남: {why} · 빈 칸을 어떻게 하나(같은 상위 '{s.get('scope') or '시트 전체'}' 안)"
         else:
             opts, q = ["기억 그대로", "다르게 읽는다(교정에 적는다)", "읽지 않음"], f"'{h}' — 기억과 어긋남: {why} · 이 표본에서 어떻게 읽나"

@@ -95,7 +95,7 @@ def prepare(doc_type, layer, samples, name=None):
 
 
 def pairs(adapter_path):
-    """어댑터 하나의 `(원본 헤더 차례, {헤더: 필드})` — `expects.header_labels`(A열부터) × `columns`({필드: 열문자}) · 셀 수 없으면 None."""
+    """어댑터 하나의 `(원본 헤더 차례, {헤더: 필드})` — `expects.header_labels`(A열부터) × `columns`({필드: 열문자 · 열 여럿이면 목록}) · 셀 수 없으면 None."""
     from parser.reader import norm_label
     try:
         exp = _load(Path(adapter_path), f"pairs_{Path(adapter_path).stem}").ADAPTER.get("expects") or {}
@@ -104,7 +104,7 @@ def pairs(adapter_path):
     labels, cols = exp.get("header_labels"), exp.get("columns")
     if not isinstance(labels, list) or not isinstance(cols, dict):
         return None
-    at = {str(c): f for f, c in cols.items()}
+    at = {str(x): f for f, c in cols.items() for x in (c if isinstance(c, list) else [c])}
     hs = [norm_label(h) for h in labels]
     return hs, {h: at[_col(i)] for i, h in enumerate(hs, 1) if h and _col(i) in at}
 
@@ -357,7 +357,7 @@ def notes(name, st, samples):
     except Exception:
         return None
     from parser.normalizer import _col
-    used = {str(c) for c in cols.values()}
+    used = {str(x) for c in cols.values() for x in (c if isinstance(c, list) else [c])}
     absent = sorted(fields - set(cols))
     extra = [lab for i, lab in enumerate(labels, 1) if lab and _col(i) not in used]
     return (f"   변형 열 대조 — 스키마 필드 {len(fields)} 중 이 양식이 읽는 것 {len(fields & set(cols))} · "

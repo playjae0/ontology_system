@@ -77,8 +77,8 @@ def _setup(code, out):
     registry.register(dt, layer=FIX["layers"][0], adapter=f"adapters/{dt}.py", schema=f"schemas/{dt}.json", adapter_version="1.0",
                       approved_by="연기 시험", approved_at="2026-12-16T00:00:00+00:00")
     P.ensure(P.schemas(f"{dt}.json")).write_text(json.dumps({**sc, "doc_type": dt}, ensure_ascii=False, indent=2), encoding="utf-8")
-    for t in FIX["table2"]:                                  # 읽기 코드를 고친 표(B259 ⑦ 사내 생성 꼴 · B260 ⓒ)
-        t2, src = t["name"], (FX.ADAPTERS / "cp.py").read_text(encoding="utf-8")
+    for t, t2 in ((t, n) for t in FIX["table2"] for n in t.get("names") or [t["name"]]):   # 읽기 코드를 고친 표(B259 ⑦ 사내 생성 꼴 · B260 ⓒ · B263 같은 기본 넷)
+        src = (FX.ADAPTERS / "cp.py").read_text(encoding="utf-8")
         for a, b in [('"doc_type": "cp"', f'"doc_type": {t2!r}'), ('"header_row": 3,', '"sheet": "관리계획서", "header_row": 3,'), *t["fix"]]:
             assert a in src, a
             src = src.replace(a, b, 1)
@@ -90,6 +90,11 @@ def _setup(code, out):
     for name, spec in FIX["samples"].items():
         wb = openpyxl.load_workbook(code / "tests/fixtures/raw" / spec["from"])
         ws = wb.active
+        if spec.get("insert"):                               # 열 하나를 끼우고 짝수 행의 값을 그리로(B263 — 한 필드를 두 열이 나눠 읽는 표)
+            ws.insert_cols(c := spec["insert"])
+            for r in range(4, ws.max_row + 1, 2):
+                ws.cell(r, c).value, ws.cell(r, c - 1).value = ws.cell(r, c - 1).value, None
+        _ = [ws.unmerge_cells(m) for m in spec.get("unmerge", [])]
         for r in range(3, ws.max_row + 1):
             for a, b in spec.get("swap", []):
                 if ws.cell(r, a).coordinate not in ws.merged_cells:

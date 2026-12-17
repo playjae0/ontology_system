@@ -333,7 +333,7 @@ def memory(doc_type, samples, header_row=None):
 
 def _observe(dt, near, exp, raw, cols):
     """**기억 · 관찰**(B217 ①) — `old` 기억 열의 그 양식 표본 통계 · `seen` 이번 표본의 열마다 빈 칸 비율 · 고유값 수 · 값 예 2 · 빈 칸
-    꼴의 처분 제안(같은 상위 안에서 값 있는 행 뒤에만 → 이어받기 · 상위 첫 행부터 → 필수) · `base` 기준 양식(가장 가까운 변형)의 헤더 ·
+    꼴의 처분 제안(같은 상위 안에서 값 있는 행 뒤에만 → 이어받기 · 상위 첫 행부터 → 좌표는 상위로 붙임 · 그 밖은 필수 — B263) · `base` 기준 양식(가장 가까운 변형)의 헤더 ·
     `required`(그 어댑터). 양쪽 다 같은 함수(`_table` — 병합을 편 칸)로 잰다 · 그 양식의 표본 파일이 없으면 저장된 열 프로파일."""
     from core.state import registry
     from cli import scan as scan_mod
@@ -364,8 +364,10 @@ def _observe(dt, near, exp, raw, cols):
         up = next((g for g, m in cols.items() if m.get("field") == COORD_FIELDS[1] and g in at), None) \
             if (cols.get(h) or {}).get("field") == COORD_FIELDS[0] else \
             next((name_of[x] for x in reversed(full) if (len(x), x) < (len(c), c)), None)
-        seen[h] = {**_stat(xs, rs), "col": c, "scope": up,
-                   "fill": _fill_kind(rs, xs, vals.get(at[up]) if up else None) if len(xs) < len(rs) else None}
+        crd = (cols.get(h) or {}).get("field") == COORD_FIELDS[0]
+        k = set(_fill_kind(rs, xs, vals.get(at[up]) if up else None, crd).values())
+        seen[h] = {**_stat(xs, rs), "col": c, "scope": up, "coord": crd,       # 제안 — 값 뒤에만 비면 이어받기 · 아니면 좌표는 상위로 붙임 · 그 밖은 필수
+                   "fill": ("이어받기" if k == {"이어받기"} else "상위로 붙임" if crd else "필수") if k else None}
     return {"old": old, "seen": seen, "base": base, "required": list(exp.get("required") or []),
             "_vold": vold, "_vnew": {h: set((vals.get(c) or {}).values()) for h, c in at.items()}}
 
@@ -398,14 +400,15 @@ def _stat(xs, rows):
             "eg": list(dict.fromkeys(xs.values()))[:2]}
 
 
-def _fill_kind(rows, xs, ss):
-    """빈 칸 꼴 → 처분 제안 — 상위(`ss`) 안에서 값 있는 행 뒤에만 비면 「이어받기」 · 상위의 첫 행부터 비면 「필수」(원본 확인)."""
-    cur, have, first = object(), False, 0
+def _fill_kind(rows, xs, ss, coord=False):
+    """빈 칸 꼴 → **행마다 처분**(B263 ③ — 기본 문답 · 컬럼 대응표가 함께 부른다) `{빈 행: 처분}` — 상위(`ss`) 안에서 값 있는 행 뒤에만 비면
+    「이어받기」 · 상위의 첫 행부터 비면 좌표(`coord`)는 「상위로 붙임」(문서 2 §2.3) · 그 밖은 「큐」."""
+    cur, have, out = object(), False, {}
     for r in rows:
         if ss and r in ss and ss[r] != cur:
             cur, have = ss[r], False
         if r in xs:
             have = True
-        elif not have:
-            first += 1
-    return "필수" if first else "이어받기"
+        else:
+            out[r] = "이어받기" if have else "상위로 붙임" if coord else "큐"
+    return out

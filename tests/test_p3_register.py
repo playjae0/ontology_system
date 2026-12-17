@@ -479,13 +479,13 @@ _s0190 = _IG.select(str(_A190), doc_type=DT190)            # 변형을 더하기
 def _cm250(work, pairs, say=None):
     """컬럼 대응의 mock 답(B250 — 이름이 다른 열만 LLM 몫 · B253 `say` — 사람 말 → 읽은 것) — 픽스처 자리 `<작업 자리>@colmap.json`."""
     _P.ensure(_FX.FIXTURE_ADAPTERS / f"{work}@colmap.json").write_text(json.dumps({"rows": [
-        {"field": f, "header": h, "confidence": c, "reason": "시험"} for f, h, c in pairs], "checks": [], "extra": [], "say": say or {}}, ensure_ascii=False), encoding="utf-8")
+        {"field": f, "header": [h] if h else [], "confidence": c, "reason": "시험"} for f, h, c in pairs], "checks": [], "extra": [], "say": say or {}}, ensure_ascii=False), encoding="utf-8")
 
 
 def _say253(quote, changes=(), skip=(), rows=(), cells=(), unclear=(), confirm=False):
     """사람 말 mock 답 한 벌(B253) — changes `(field, header, quote)` · skip `(header, quote)`."""
-    return {"changes": [{"field": f, "header": h, "quote": q} for f, h, q in changes], "skip": [{"header": h, "quote": q} for h, q in skip],
-            "rows": list(rows), "cells": list(cells), "unclear": list(unclear), "confirm": confirm, "free": []}
+    return {"changes": [{"field": f, "header": [h] if h else [], "quote": q} for f, h, q in changes], "skip": [{"header": h, "quote": q} for h, q in skip],
+            "rows": list(rows), "cells": list(cells), "unclear": list(unclear), "confirm": confirm, "fill": []}       # 고침(B263 — 헤더는 목록 · 빈 칸 처분)
 
 
 _cm250(f"{DT190}@CPB190", [("규격", "규격치", 0.95)])
@@ -863,6 +863,7 @@ show("B217 ⓐ 문답 — 첫 라운드 열마다 기억 · 관찰 · 공정명�
      "「확인 없음」",
      # 고침(B221 ② — 열 확인 줄은 매칭 표로: 어긋남은 코드의 질문 · 다시 묻기는 열문자 열쇠로)
      "매칭 — 필드" in _o217 and "anchor 열에 빈 칸이 생겼다" in _q217["q"] and _q217["options"][0] == "이어받기 (제안)"
+     and "필수" not in _q217["options"]                     # 고침(B263 ⓔ — 좌표 열 처분은 이어받기 · 상위로 붙임 둘)
      and "'공정구분' 안" in _q217["q"] and _calls217[:2] == [None, _calls217[1]] and _calls217[1] and "설비" in _calls217[1],
      _o217[:1500])
 
@@ -1045,8 +1046,8 @@ show("B220 ⓐ ⓪ 끝까지 — 「새 양식 · 변형」 → 대응표(헤더
      "새 양식이다" in " ".join(_q220) and "헤더 2~3행 · 데이터 4행부터" in _gx220
      and "기계 관문(하네스): PASS" in _gx220 and "관문 FAIL" not in _gx220 and "새 doc_type" not in _gx220
      and _cx220 + _c220 == [] and not _hst220.get("instructions")
-     and {(x["field"], x["이번 헤더"], x["근거"]) for x in json.loads((REVIEW / _W220 / "column_map.json").read_text(encoding="utf-8"))["rows"]}
-     >= {("process_group", "LV3", "사람(이전)"), ("관리항목", "관리 항목명", "LLM")}
+     and {(x["field"], tuple(x["이번 헤더"]), x["근거"]) for x in json.loads((REVIEW / _W220 / "column_map.json").read_text(encoding="utf-8"))["rows"]}
+     >= {("process_group", ("LV3",), "사람(이전)"), ("관리항목", ("관리 항목명",), "LLM")}
      and "[PASS] G4V" in _hst220.get("harness_out", "") and _rc220 == 0
      and "■ 기계 관문 PASS" in _b220s.getvalue() and _cf220.returncode == 0 and "변형 'HS220' 확정" in _cf220.stdout
      and [x.returncode for x in _in220] == [0, 0] and [(r.get("process_group"), r.get("process_ref")) for r in _rec220]
@@ -1347,8 +1348,8 @@ from core import matcher as _MT250                                          # no
 from core.state import gate_judge as _GJ250                                 # noqa: E402
 from core.llm import narrow as _NW250                                       # noqa: E402
 def _m250():
-    r = lambda f, h, by, c, req=False: {"field": f, "기존 헤더": f, "role": "attribute", "category": None, "attr_name": None, "required": req, "이번 헤더": h, "근거": by, "확신": c,  # noqa: E731
-                                        "까닭": "", "기존 값": ["a1"], "기존 열": None}
+    r = lambda f, h, by, c, req=False: {"field": f, "기존 헤더": [f], "role": "attribute", "category": None, "attr_name": None, "required": req,  # noqa: E731
+                                        "이번 헤더": [h] if h else [], "근거": by, "확신": c, "까닭": "", "기존 값": ["a1"], "기존 열": []}   # 고침(B263 — 목록)
     return {"doc_type": "b250t", "work": "b250t@V", "기존": "기본", "sheet": None, "시트": "S", "header_row": 3, "data_start_row": 4, "후보": [], "줄": {},
             "열": {"공정 명칭": "A", "규격": "B", "메모": "C", "개정일": "D"},
             "rows": [r("공정명", "공정 명칭", "LLM", 0.5, True), r("규격", "규격", "이름 같음", 1.0), r("비고", "메모", "LLM", 0.95)],
@@ -1372,7 +1373,7 @@ _mx = _m250()
 _mx["extra"][0].update({"무엇": "개정 날짜", "판단": _CM.SAME, "field": "비고"})
 _scrx250 = _CM.screen(_mx)
 _said250, _out250 = iter(["n"]), io.StringIO()
-_mm = _m250(); _mm["rows"][0]["이번 헤더"] = None
+_mm = _m250(); _mm["rows"][0]["이번 헤더"] = []
 _mq = _m250(); _mq["rows"][0]["주의"] = "← 주의"; _mq["rows"][0]["확신"] = 0.95
 _keep250 = (_SC250.interactive, _SC250.answer, _CM.save)
 _SC250.interactive, _CM.save = (lambda: False), (lambda m: None)
@@ -1404,12 +1405,12 @@ show("B250 ⓑⓒⓔ · B253 ①② 대응표 — 확신 문턱 아래 「← �
      "대응표 밖 줄 · 말에 없는 인용은 버림 · 못 알아들은 조각 · B259 ① 새 컬럼 평가는 참고(Enter가 확정) · 필수가 비면 Enter 세 번에도 닫히지 않는다 · "
      "비대화형은 확정 조건 줄 · n = 그만(rc 0) · G4L은 Enter가 그 필드를 비우고 확정 · 필수는 못 비운다 · ③ 이름 · 열문자 · 정규화 · 후보 벡터 저장 1회(질의 1)",
      "← 확인" in _scr250.splitlines()[4] and "기존 표본: a1" in _scr250 and "← 확인" not in _scr250.splitlines()[7]   # 고침(B251 — 이번 문서 두 줄이 앞에)
-     and _m["rows"][2]["이번 헤더"] == "개정일" and _m["rows"][2]["근거"] == "사람" and {e["헤더"] for e in _m["extra"]} == {"메모"}
+     and _m["rows"][2]["이번 헤더"] == ["개정일"] and _m["rows"][2]["근거"] == "사람" and {e["헤더"] for e in _m["extra"]} == {"메모"}
      and _n250 == ["column_say"] and len(_rd250[0]) == 2 and len(_rd250[1]) == 3 and _rd250[2] == ["뭐"] and "「개정일은 3번」" in _echo250
      and not any("← 확인" in ln and "개정일" in ln for ln in _scrx250) and _rc250x is True
      and _rc250a == 1 and "확정 조건 — 필수 1개 중 1개 짝 · 확인 1줄" in _o250 and "▶ 다음 줄" in _o250
      and _rc250n == 0 and "그만 — 대응표" in _o250 and _rc250m == 0 and _n1 >= 4 and _rc250q == 0 and "필수라 비울 수 없다" in _o250
-     and _rc250t is True and _mt["rows"][1]["이번 헤더"] is None
+     and _rc250t is True and _mt["rows"][1]["이번 헤더"] == []
      and _CM._name({"규격 (1)": "G", "규격 (2)": "H"}, "h") == "규격 (2)" and _CM._name({"공정 명칭": "A"}, "공정명칭") == "공정 명칭"
      and _calls250 == [False, True] and _nb250 and _nb250[0]["name"] == "노칭",
      f"{_rd250[1:]} · {_echo250} · {_calls250} · {_rc250x} · {_o250[-300:]}")
