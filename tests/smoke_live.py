@@ -29,13 +29,15 @@ def _child(code, answers, log, argv):
     sys.path[:0] = [str(code), str(HERE)]
     from core.llm import gateway as G
     import fake_gateway as FG
+    from stub_gateway import minimal
     heads = {p.stem.split("_", 1)[1]: next((ln for ln in p.read_text(encoding="utf-8").splitlines() if ln.startswith("# ")), "\0")
              for p in (code / "prompts").glob("*.md")}
 
     def _post(url, payload, key, timeout):
         if url.endswith("/embeddings"):
             xs = payload["input"] if isinstance(payload["input"], list) else [payload["input"]]
-            return {"data": [{"index": i, "embedding": FG.vec(x)} for i, x in enumerate(xs)], "usage": {"prompt_tokens": len(xs)}}
+            cut = lambda x: next((v for k, v in answers.items() if k.startswith("embed@") and k[6:] in x), None)   # noqa: E731 — 그 글만 짧은 벡터(B258 ⓒ)
+            return {"data": [{"index": i, "embedding": FG.vec(x)[:cut(x)]} for i, x in enumerate(xs)], "usage": {"prompt_tokens": len(xs)}}
         sm = next((m["content"] for m in payload["messages"] if m["role"] == "system"), "")
         name = next((n for n, h in heads.items() if h in sm), "ping" if not sm else "?")
         with open(log, "a", encoding="utf-8") as f:
@@ -45,7 +47,8 @@ def _child(code, answers, log, argv):
             f.write(json.dumps(users, ensure_ascii=False) + "\n")
         text = "".join(c for c in users if isinstance(c, str))
         name = next((k for k in answers if k.startswith(name + "@") and k.split("@", 1)[1] in text), name)   # 「지점@입력 글」 — 그 입력만 다른 답(B252)
-        body = json.dumps(answers.get(name, {}), ensure_ascii=False) if payload.get("response_format") else "pong"
+        rf = (payload.get("response_format") or {}).get("json_schema", {}).get("schema")
+        body = json.dumps(answers[name] if name in answers else minimal(rf), ensure_ascii=False) if rf else "pong"   # 답 없는 지점 = 꼴에 맞는 가장 작은 답(B258)
         return {"choices": [{"message": {"content": body}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 10, "completion_tokens": 5}}
     G._post = _post
     os.chdir(code)
@@ -117,6 +120,12 @@ def _setup(code, out):
         if spec.get("extra"):                                # 앞에 다른 시트 하나(B251 — 읽음 시트는 등록 입구가 정한다)
             wb.create_sheet(spec["extra"], 0)["A1"] = "참고 메모"
         wb.save(Path(out) / f"{name}.xlsx")
+    from pptx import Presentation
+    for name, body in FIX.get("decks", {}).items():          # 긴 본문 한 장(B258 — 구조 지도가 불리는 쪽)
+        d = Presentation()
+        sl = d.slides.add_slide(d.slide_layouts[1])
+        sl.shapes.title.text, sl.placeholders[1].text = name, "\n".join(f"{i // 10 + 1}.{i % 10 + 1} {body} {i}" for i in range(100))
+        d.save(Path(out) / f"{name}.pptx")
 
 
 def _pty(argv, env, answers):
@@ -182,7 +191,8 @@ def main(argv):
         bad = ([f"rc {rc} (기대 {p['rc']})"] if "rc" in p and rc != p["rc"] else []) + \
               [f"{k} 호출 {got.get(k, 0)} (기대 {n})" for k, n in (p.get("calls") or {}).items() if got.get(k, 0) != n] + \
               [f"표지 없음: {h!r}" for h in p.get("has", []) if h not in out] + [f"있으면 안 됨: {h!r}" for h in p.get("not", []) if h in out] + \
-              [f"{h!r} {out.count(h)}번 (기대 {n} 이상)" for h, n in p.get("count", {}).items() if out.count(h) < n] + [f"입력에 없음: {h!r}" for h in p.get("in_has", []) if h not in inp] + \
+              [f"{h!r} {out.count(h)}번 (기대 {n} 이상)" for h, n in p.get("count", {}).items() if out.count(h) < n] + \
+              [f"{h!r} {out.count(h)}번 (기대 {n})" for h, n in p.get("once", {}).items() if out.count(h) != n] + [f"입력에 없음: {h!r}" for h in p.get("in_has", []) if h not in inp] + \
               (["Traceback"] if "Traceback" in out else [])
         fails += bool(bad)
         print(f"  [{'FAIL' if bad else 'PASS'}] {p['name']}" + (f"  — {' · '.join(bad)}" if bad else f"  — 호출 {dict(sorted(got.items()))}"))

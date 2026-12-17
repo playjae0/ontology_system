@@ -16,7 +16,7 @@ from cli.register import _load, _state, write_file
 
 
 # ================================================================ ③ 확정
-def cmd_confirm(doc_type, approved_by):
+def cmd_confirm(doc_type, approved_by, fresh=False):
     """③ 확정 — 승인 1회로 등록부에 등재한다.
 
     **기계 관문 통과가 승인의 전제**다. "무수정 = 자동 통과"는 금지이므로 승인자가
@@ -30,7 +30,7 @@ def cmd_confirm(doc_type, approved_by):
                          f"     python -m cli.register generate {doc_type} "
                          f"<층> <표본...>")
     # **저장된 PASS만으로 확정하지 않는다**(B60 ①) — 지금 코드의 관문을 지난다.
-    if gate.regate(doc_type, st) != "PASS":
+    if (st["machine_gate"] if fresh else gate.regate(doc_type, st)) != "PASS":     # `fresh` — 이 실행이 방금 지난 관문(화면 안 승인 · B258)
         # **막되 막다른 길로 두지 않는다**(B59 ①) — 이유와 칠 수 있는 다음 줄을 준다.
         gate.gate_block(doc_type, st)
         return 1

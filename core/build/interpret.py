@@ -257,7 +257,10 @@ def interpreter(notice=None):
         used = out["closer"]
         if used:                                             # 부분 보기 — 같은 쪽 한 번 더(초안 + 부분 그림) · 둘째 답의 closer는 버린다
             more = parts(inp, used, path, images, capture)
-            second = _live(doc_id, {**data, "draft": out}, capture, pics + more) if live else _mock(doc_id, inp["page"], hint, final=True)
+            try:
+                second = _live(doc_id, {**data, "draft": out}, capture, pics + more) if live else _mock(doc_id, inp["page"], hint, final=True)
+            except (gateway.Exhausted, gateway.GatewayError) as e:      # 부분 보기 답 실패 — 첫 답 그대로 · 결함 줄(B258)
+                second = store.append_defect(f"{doc_id}: 쪽 해석 부분 보기 실패 — 쪽 {inp.get('page')} {e}")
             calls += int(live)
             if second is not None:
                 fin = check(doc_id, inp, second, text)

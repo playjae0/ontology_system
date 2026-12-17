@@ -38,7 +38,7 @@ SCHEMA = {"type": "object", "properties": {
     "candidates": {"type": "array", "items": {"type": "object", "properties": {
         "name": {"type": "string"}, "why": {"type": "string"}}, "required": ["name", "why"], "additionalProperties": False}},
     "under": {"type": ["integer", "null"]}, "under_why": {"type": ["string", "null"]}},
-    "required": ["verdict", "confidence", "why", "candidates", "under", "under_why"], "additionalProperties": False}     # 엄격 규칙(B200 ⓪ — `gateway.strict_issues`)
+    "required": ["verdict", "confidence", "why", "candidates", "under", "under_why"], "additionalProperties": False}     # 엄격 규칙(B200 ⓪ — `shape.strict_issues`)
 #: 이 실행의 호출 수 — 보고 · 화면(첫 판단 · 다시 판단)
 CALLS = {"첫 판단": 0, "다시 판단": 0}
 
@@ -183,7 +183,7 @@ def _mock(row, lst, hint):
     if got:
         return got
     return {"verdict": UNSURE, "confidence": 0.0, "why": "mock — 창작 답 없음",
-            "candidates": [{"name": n, "why": "첫 판단의 가까운 것"} for n in row.get("near") or []]}
+            "candidates": [{"name": n, "why": "첫 판단의 가까운 것"} for n in row.get("near") or []], "under": None, "under_why": None}
 
 
 def _ask(row, lst, hint):

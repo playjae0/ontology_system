@@ -93,13 +93,14 @@ def map_structure(doc_id, lines):
                 "meta": {"dropped": 0, "note": None, "행_앞자리": width,
                          "감축": (f"앞 {widths[0]}자 → {width}자 (크기 예산 B41)"
                                 if width != widths[0] else None)}}
-    out = gateway.chat([{"role": "system", "content": sys_msg},
-                {"role": "user", "content": body}],
-               json_schema=STRUCT_MAP_SCHEMA, point="struct_map")
+    try:
+        out = gateway.chat([{"role": "system", "content": sys_msg}, {"role": "user", "content": body}], json_schema=STRUCT_MAP_SCHEMA, point="struct_map")
+    except gateway.Exhausted as e:                    # 재시도 소진(꼴 · 전송) — 지도 없음 처분(평면 · hierarchy_unresolved — B258)
+        return {"doc_id": doc_id, "source": "live", "rows": [], "unavailable": str(e)}
 
     known = {n for n, _ in lines}
     heads, dropped = {}, 0
-    for h in out.get("headings") or []:
+    for h in out["headings"]:
         r, lv = h.get("row"), h.get("level")
         if r not in known or not isinstance(lv, int) or lv < 1:
             dropped += 1                      # 입력에 없는 행·잘못된 급 — 버린다

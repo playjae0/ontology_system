@@ -173,7 +173,7 @@ def _ask(payload, cfg=None):
                                                                          "reinforce")},
                         {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}],
                        json_schema=SCHEMA, point="reinforce")
-    return out.get("pick") if isinstance(out.get("pick"), dict) else None
+    return out["pick"]
 
 
 def _check(pick, cmap, text, cfg):
@@ -379,6 +379,10 @@ def _one(doc_id, lay, cfg, graphs, nodes, ends, rows, chunk_of, r, nid, why, cap
     except gateway.GatewayError as e:
         store.append_defect(f"{doc_id}: 연결 보강 실패 — '{r.get('surface')}' @ {r['locator']} — {e}")
         return None
+    except gateway.Exhausted as e:                          # 재시도 소진(답 꼴) — 「못 고름」과 따로 센다 · 대장 행은 실패(다음 인입이 다시 묻는다 — B258)
+        store.append_defect(f"{doc_id}: 연결 보강 답 어긋남 — '{r.get('surface')}' @ {r['locator']} — {e}")
+        LAST["답 어긋남"] = LAST.get("답 어긋남", 0) + 1
+        return _row(doc_id, r, nid, "failed", PATH, None, None, None, u0, "답 어긋남")
     return _apply(doc_id, lay, cfg, graphs, nodes, ends, r, nid, cid, chunk, cmap, pick, PATH, u0)
 
 
@@ -455,6 +459,7 @@ def line():
          f"못 고름 {LAST['못 고름']:,} · 버림 {LAST['버림']:,} · 호출 {LAST['호출']:,}")
     if LAST.get("버림→붙음"):
         s += f" · 재생 중 버림→이어짐 {LAST['버림→붙음']:,}(지금 config로 게이트를 다시 돌았다 — LLM 0)"
+    s += "" if not LAST.get("답 어긋남") else f" · 답 어긋남 {LAST['답 어긋남']:,}(꼴이 맞지 않는 답 — 대장 행은 실패 · 다음 인입이 다시 묻는다)"
     if LAST.get("상한 밖"):
         s += f" · 상한 밖 {LAST['상한 밖']:,}(손잡이 reinforce_call_cap — 다음 인입 · 재구축이 잇는다)"
     if LAST.get("판정 없음"):

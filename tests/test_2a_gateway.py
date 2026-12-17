@@ -369,7 +369,7 @@ hooks = [f"{p.relative_to(ROOT)}:{i}"
          if "HOOK:" in ln]
 show("주석 훅 표시가 0건이다 — 주석은 실행되지 않는다", not hooks, str(hooks))
 
-# ── B200 ⓪ 구조화 출력 엄격 규칙(사내 [3/8] HTTP 400 「additionalProperties is required」) — 검사 한 자리 `gateway.strict_issues`
+# ── B200 ⓪ 구조화 출력 엄격 규칙(사내 [3/8] HTTP 400 「additionalProperties is required」) — 검사 한 자리 `shape.strict_issues`(B258)
 from core.llm import gateway as _gw0                                         # noqa: E402
 try:
     _gw0._payload({"model": "m"}, [], json_schema={"type": "object", "properties": {"a": {"type": "string"}}}, point="시험")
@@ -402,6 +402,7 @@ def _schemas_of(mod, tree, expr):
     return out
 
 
+from core.llm import shape as _SH258                                      # noqa: E402
 _sites, _viol, _lost = set(), [], []
 for _f in sorted(p for d in ("core", "cli", "parser") for p in (ROOT / d).rglob("*.py") if p.name != "gateway.py"):
     _tree = _ast.parse(_f.read_text(encoding="utf-8"))
@@ -415,9 +416,9 @@ for _f in sorted(p for d in ("core", "cli", "parser") for p in (ROOT / d).rglob(
         _site, _got = f"{_f.relative_to(ROOT).as_posix()}:{_ln}", _schemas_of(_mod, _tree, _e)
         _sites.add(_site.rsplit(":", 1)[0])
         _lost += [] if _got else [_site]
-        _viol += [(_site, i) for sc in _got for i in _gw0.strict_issues(sc)]
+        _viol += [(_site, i) for sc in _got for i in _SH258.strict_issues(sc)]
 show("B200 ⓪ 구조화 출력 자리 정적 수집(`json_schema=` · `gateway.ask` — core · cli · parser 전부) — 자리마다 schema를 찾고 "
-     "엄격 규칙 위반 0(`gateway.strict_issues` · 고침 — 실호출 길 수집 도우미를 걷었다)",
+     "엄격 규칙 위반 0(`shape.strict_issues` · 고침 — 실호출 길 수집 도우미를 걷었다)",
      not _viol and not _lost and {"core/state/gate_judge.py", "core/state/gate_say.py", "core/state/alias_review.py",
                                   "core/build/extract.py", "cli/register/draft.py", "core/llm/check.py"} <= _sites,
      f"자리 {len(_sites)} · 위반 {_viol[:3]} · schema 못 찾음 {_lost}")

@@ -34,7 +34,7 @@ SCHEMA = {"type": "object", "properties": {"answers": {"type": "array", "items":
     "type": "object", "properties": {"id": {"type": "integer"}, "verdict": {"type": "string", "enum": list(VERDICTS)},
                                      "why": {"type": "string"}, "suggest": {"type": ["string", "null"]}},
     "required": ["id", "verdict", "why", "suggest"], "additionalProperties": False}}},
-    "required": ["answers"], "additionalProperties": False}       # 엄격 규칙(B200 ⓪ — 제안 없으면 null · `gateway.strict_issues`)
+    "required": ["answers"], "additionalProperties": False}       # 엄격 규칙(B200 ⓪ — 제안 없으면 null · `shape.strict_issues`)
 #: 진행(뷰어의 폴링 · CLI) — `{state, done, total, batches, calls}`
 PROGRESS = {"state": "idle", "done": 0, "total": 0, "batches": 0, "calls": 0}
 
@@ -217,16 +217,16 @@ def _mock(batch):
 
 
 def _ask(batch):
-    from core.llm import gateway
-    from core.llm import points
+    from core.llm import gateway, points
     out = gateway.ask(TAG, PROMPT, [payload(i, it) for i, it in enumerate(batch)], SCHEMA,
                       mock=lambda: {"answers": _mock(batch)})
-    return list(out.get("answers") or []), None if gateway.use_mock() else points.chat_model()
+    return out["answers"], None if gateway.use_mock() else points.chat_model()
 
 
 def run(tg=None, *, its=None, on_batch=None):
     """LLM 검토 — 묶음마다 묻고 판정 목록에 적는다(묶음마다 저장 — 끊겨도 앞 묶음은 남는다). `{asked, wrong, unsure, right,
     closed, calls}`. 진행은 `PROGRESS`(뷰어 폴링)."""
+    from core.llm import gateway
     rv = Review.open()
     its = items() if its is None else its
     closed = sync(rv, its)
@@ -235,13 +235,17 @@ def run(tg=None, *, its=None, on_batch=None):
     PROGRESS.update(state="running", done=0, total=len(tg), batches=len(bs), calls=0)
     tally = {RIGHT: 0, WRONG: 0, UNSURE: 0}
     try:
-        for b in bs:
-            ans, model = _ask(b)
+        for k, b in enumerate(bs, 1):
+            try:
+                ans, model = _ask(b)
+            except (gateway.Exhausted, gateway.GatewayError) as e:                   # 4xx · 재시도 소진(답 꼴) — 그 묶음만 한 줄 · 다른 묶음 계속(B258)
+                print(f"   동의어 점검 묶음 {k}/{len(bs)} — 건너뜀({len(b)}건): {e}", flush=True)
+                continue
             PROGRESS["calls"] += 1
-            by = {a.get("id"): a for a in ans if isinstance(a, dict)}
+            by = {a["id"]: a for a in ans}
             for i, it in enumerate(b):
                 a = by.get(i) or {}
-                v = a.get("verdict") if a.get("verdict") in VERDICTS else UNSURE
+                v = a.get("verdict", UNSURE)
                 tally[v] += 1
                 rv.put(it["k"], it["surface"], it["target"], _where(it), it["kind"], verdict=v,
                        why=str(a.get("why") or "답 없음")[:200], suggest=a.get("suggest") or None,
