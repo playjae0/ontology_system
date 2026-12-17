@@ -3,7 +3,7 @@
  "suites": {
   "test_g1_g2": {
    "n": 87,
-   "secs": 4
+   "secs": 5
   },
   "test_places": {
    "n": 31,
@@ -15,63 +15,63 @@
   },
   "test_query": {
    "n": 104,
-   "secs": 11
+   "secs": 13
   },
   "test_ops": {
    "n": 62,
-   "secs": 4
+   "secs": 5
   },
   "test_intake": {
    "n": 100,
-   "secs": 18
+   "secs": 22
   },
   "test_ingest_view": {
    "n": 82,
-   "secs": 32
+   "secs": 34
   },
   "test_coord": {
    "n": 117,
-   "secs": 15
+   "secs": 18
   },
   "test_catalog": {
    "n": 104,
-   "secs": 28
+   "secs": 29
   },
   "test_safety": {
    "n": 36,
-   "secs": 58
+   "secs": 62
   },
   "test_judge": {
    "n": 115,
-   "secs": 25
+   "secs": 24
   },
   "test_build": {
    "n": 84,
-   "secs": 24
+   "secs": 28
   },
   "test_rebuild": {
    "n": 52,
-   "secs": 23
+   "secs": 26
   },
   "test_g6_rehearsal": {
    "n": 18,
-   "secs": 10
+   "secs": 9
   },
   "test_structure": {
    "n": 123,
-   "secs": 42
+   "secs": 46
   },
   "test_g6_capture": {
    "n": 12,
-   "secs": 12
+   "secs": 14
   },
   "test_g6_close": {
    "n": 41,
-   "secs": 69
+   "secs": 82
   },
   "test_contract": {
    "n": 70,
-   "secs": 13
+   "secs": 11
   },
   "test_p1_core6": {
    "n": 44,
@@ -91,15 +91,15 @@
   },
   "test_p1_media": {
    "n": 23,
-   "secs": 5
+   "secs": 6
   },
   "test_p2": {
    "n": 69,
-   "secs": 6
+   "secs": 7
   },
   "test_p3_register": {
    "n": 124,
-   "secs": 39
+   "secs": 41
   },
   "test_p3_prompt": {
    "n": 60,
@@ -119,7 +119,7 @@
   },
   "test_p3_screen": {
    "n": 52,
-   "secs": 10
+   "secs": 8
   },
   "test_p3_ledger": {
    "n": 46,
@@ -127,7 +127,7 @@
   },
   "test_p3_flow": {
    "n": 69,
-   "secs": 14
+   "secs": 12
   },
   "test_2a_gateway": {
    "n": 84,
@@ -143,7 +143,7 @@
   },
   "test_site": {
    "n": 42,
-   "secs": 22
+   "secs": 26
   }
  },
  "log": [

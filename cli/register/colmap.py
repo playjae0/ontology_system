@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import re
+from contextlib import suppress
 from pathlib import Path
 
 from core import matcher, paths
@@ -28,20 +29,22 @@ SAME, JUDGE = "같은 뜻일 수 있음", ("같은 뜻일 수 있음", "읽지 �
 SCHEMA = _O(rows=_A(_O(field=_S, header=_NS, confidence=_N, reason=_S)), checks=_A(_O(field=_S, confidence=_N, reason=_S)),
             extra=_A(_O(header=_S, 무엇=_S, 판단={"type": "string", "enum": list(JUDGE)}, field=_NS, confidence=_N)))
 SAY = _O(changes=_A(_O(field=_S, header=_NS, quote=_S)), skip=_A(_O(header=_S, quote=_S)), cells=_A(_O(key=_S, cell=_S, quote=_S)),
-         rows=_A(_O(header_row=_A({"type": "integer"}), data_start_row={"type": ["integer", "null"]}, quote=_S)), unclear=_A(_S), confirm={"type": "boolean"})
+         rows=_A(_O(header_row=_A({"type": "integer"}), data_start_row={"type": ["integer", "null"]}, quote=_S)), unclear=_A(_S), confirm={"type": "boolean"}, free=_A(_O(field=_S, quote=_S)))
 _says = lambda r: ROLE.get(r["role"], r["role"] or "") + (f"({r['category']}" + (f" · {r['attr_name']}" if r["attr_name"] else "") + ")" if r["category"] else "")  # noqa: E731,E501 — 역할을 말로
 path = lambda work: REVIEW / work / FILE                # noqa: E731
 #: LLM이 돌려준 이번 컬럼 — 이름 그대로 · 열문자 · 같은 정규화(`namefold.key`)로 하나면 그 이름 · 아니면 그대로(목록 밖으로 걸러진다 — B259 ③)
 _name = lambda cols, h: h if h is None or h in cols else (lambda b: b[0] if len(b) == 1 else h)(  # noqa: E731
     [n for n, c in cols.items() if c == str(h).strip().upper() or key(n) == key(h)])
 _lc = lambda name, c: f"{name} ({c})" if c else name     # noqa: E731 — 컬럼 이름과 열문자(B259 ③)
-_miss = lambda m: [r for r in m["rows"] if r["required"] and not r["이번 헤더"]]   # noqa: E731 — 확정 조건은 필수 컬럼이 다 짝(B259 ①)
+_miss = lambda m: [r for r in m["rows"] if r["required"] and (not r["이번 헤더"] or (m.get("빈") or {}).get(r["field"]))]  # noqa: E731 — 확정 조건: 필수가 다 짝 + 빈 칸 없음(B260)
+_un = lambda w: w + ("은" if (ord(w[-1]) - 0xAC00) % 28 else "는")  # noqa: E731
 #: 저장된 대응표 · 없으면 None(다시 친 길은 사람 줄 · 사람이 고른 헤더만 이어받는다 — B251)
 load = lambda work: json.loads(path(work).read_text(encoding="utf-8")) if path(work).is_file() else None                 # noqa: E731
 save = lambda m: write_file(path(m["work"]), json.dumps(m, ensure_ascii=False, indent=2, default=store.plain) + "\n")  # noqa: E731
 #: 줄 표지 — 필수가 비면 막고 · LLM 제안 · 이름 같음 확인의 확신이 문턱 아래면 확인
-_tag = lambda r, th: ("  ← 필수, 비어 있음" if r["required"] and not r["이번 헤더"] else                                         # noqa: E731
-                      "  ← 확인" if r["근거"] in ("LLM", "이름 같음") and (r["확신"] or 0) < th else "")
+_tag = lambda r, th, b=(): ("  ← 필수, 비어 있음" if r["required"] and not r["이번 헤더"] else                                  # noqa: E731
+                            f"  ← 필수인데 이번 문서 {len(b)}행이 비어 있다({' · '.join(f'R{x}' for x in b[:3])})" if r["required"] and b else
+                            "  ← 확인" if r["근거"] in ("LLM", "이름 같음") and (r["확신"] or 0) < th else "")
 
 
 def _vals(raw, exp, col, n=3):
@@ -108,12 +111,12 @@ def build(vr, sample, raw, prev=None, tag=None):
     now = {h: _vals(raw, exp, lab[h]) for h in heads}
     old = (V.pairs(near) or ([], {}))[1]
     sc = json.loads(draft_mod._at(vr["schema"]).read_text(encoding="utf-8"))
-    req = exp0.get("required")                                      # 행의 열쇠 — 없으면 스키마의 대상 · 좌표 역할 필드(B259 ①)
+    req = exp0.get("required")                                      # 행의 열쇠 — 없으면 대상 역할 필드 · 좌표는 필수가 아니다(B260 ① · 문서 2 §2.3)
     dt, nm = vr["doc_type"], vr["nearest"]["name"]
     ost = _state(dt if nm == "기본" else V.work(dt, nm)) or {}
     oraw = draft_mod.read_sample(ost["samples"][0]) if (ost.get("samples") and Path(ost["samples"][0]).is_file()) else None
     rows = [{**r, "정의": catalog.definition(_cat(r, sc)), "기존 값": _vals(oraw, exp0, c) if oraw and isinstance(c, str) else _graph_vals(dt, r, sc),
-             "required": f in req if req else r["role"] in ("entity", "anchor")}
+             "required": r["role"] != "anchor" and (f in req if req else r["role"] == "entity")}
             for f, c in (exp0.get("columns") or {}).items() for r in [{"field": f, "기존 헤더": next((h for h, x in old.items() if x == f), f), **_role(f, sc),
                                                                      "기존 열": c if isinstance(c, str) else None, "이번 헤더": None, "근거": None, "확신": None, "까닭": ""}]]
     by = {r["field"]: r for r in rows}
@@ -181,7 +184,7 @@ def screen(m):
     out += [f"■ 컬럼 대응 — 기존 {m['기존']} ↔ 이번 문서",
             f"  {_screen.pad('#', 3)}{_screen.pad('기존 컬럼(열)', 18)}{_screen.pad('역할', 24)}→ {_screen.pad('이번 컬럼(열)', 22)}{_screen.pad('근거', 12)}확신"]
     for i, r in enumerate(m["rows"], 1):
-        conf, tag = (f"{r['확신']:.2f}" if r["확신"] is not None else ""), _tag(r, th)
+        conf, tag = (f"{r['확신']:.2f}" if r["확신"] is not None else ""), _tag(r, th, (m.get("빈") or {}).get(r["field"]))
         out.append(f"  {_screen.pad(i, 3)}{_screen.pad(_lc(r['기존 헤더'], r['기존 열']), 18)}{_screen.pad(_says(r) + ' · 필수' * r['required'], 24)}→ "
                    f"{_screen.pad(_lc(r['이번 헤더'], col.get(r['이번 헤더'])) if r['이번 헤더'] else f'({NONE})', 22)}{_screen.pad(r['근거'] or '', 12)}{conf}{tag}")
         if "확인" in tag:
@@ -195,11 +198,12 @@ def screen(m):
         out += [f"    {TAGS[i % len(TAGS)]}. {_lc(e['헤더'], col.get(e['헤더']))}" + (f" — {e['무엇']}" if e.get("무엇") else "") + (f" · {j}" if j else "")]
         out += ["       읽으려면 스키마 판(--schema-only)"] if e.get("판단") == "새 정보" else []
     out += [f"  문서 정보 칸: {k} — 기존 {c['기존']} → 이번 {c['이번'] or '못 찾음'}" for k, c in m["cells"].items()]
-    miss, ex = _miss(m), next((col[e["헤더"]] for e in m["extra"]), "F")        # 끝 줄은 늘(B259 ①) — 확정 조건은 필수 컬럼이 다 짝
+    miss, hole, ex = [r for r in _miss(m) if not r["이번 헤더"]], [r["기존 헤더"] for r in _miss(m) if r["이번 헤더"]], next((col[e["헤더"]] for e in m["extra"]), "F")
     old = ", ".join(f"{r['기존 헤더']}({r['기존 열'] or '?'})" for r in m["rows"] if not r["이번 헤더"] and not r["required"])
     new = ", ".join(f"{e['헤더']}({col.get(e['헤더'])})" for e in m["extra"])
     out.append((f"  필수가 비어 있다: " + ", ".join(f"{r['기존 헤더']}(기존 {r['기존 열'] or '?'})" for r in miss)
-                + f" — 말로 짝지어 준다(예: 「{miss[0]['기존 헤더']}{'은' if (ord(miss[0]['기존 헤더'][-1]) - 0xAC00) % 28 else '는'} 이번 {ex}열」) · n = 그만") if miss else
+                + f" — 말로 짝지어 준다(예: 「{_un(miss[0]['기존 헤더'])} 이번 {ex}열」) · n = 그만") if miss else
+               f"  필수 열에 빈 칸이 있다: {', '.join(hole)} — 칸을 채운 표본으로 다시 치거나 말로(예: 「{_un(hole[0])} 비어도 된다」) · n = 그만" if hole else
                f"  Enter = 이대로 확정 — 짝 {sum(bool(r['이번 헤더']) for r in m['rows'])} / 기존 {len(m['rows'])}" + (f" · 비는 기존 컬럼: {old}" if old else "")
                + (f" · 안 읽는 새 컬럼: {new}" if new else "") + " · 고칠 것이 있으면 말로 · n = 그만")
     return out
@@ -217,10 +221,10 @@ def read(m, text):
     mk = fixtures.FIXTURE_ADAPTERS / f"{m['work']}@colmap.json"     # mock 답 — 그 파일의 "say"(말 → 답) · 없으면 못 알아들음
     a = gateway.ask("column_say", "column_say", data, SAY, mock=lambda: (json.loads(mk.read_text(encoding="utf-8")) if mk.exists() else {}).get("say", {}).get(text)) or {}
     ok, drop, taken = [], [], set()
-    for kind, xs in (("c", a.get("changes")), ("s", a.get("skip")), ("r", a.get("rows")), ("k", a.get("cells"))):
+    for kind, xs in (("c", a.get("changes")), ("s", a.get("skip")), ("r", a.get("rows")), ("k", a.get("cells")), ("f", a.get("free"))):
         for x in ({**x, "header": _name(m["열"], x["header"])} if "header" in x else x for x in xs or []):
             h, hr, q = x.get("header"), [int(v) for v in x.get("header_row") or []][:2], str(x.get("quote") or "")
-            why = (f"'{x.get('field')}' — 대응표에 없는 줄" if kind == "c" and x.get("field") not in fs else
+            why = (f"'{x.get('field')}' — 대응표에 없는 줄" if kind in "cf" and x.get("field") not in fs else
                    f"'{h}' — 이 문서의 컬럼 목록 밖" if kind in "cs" and (h is not None or kind == "s") and h not in heads else
                    f"'{h}' — 두 줄에 같은 컬럼" if kind == "c" and h is not None and h in taken else
                    f"헤더 {hr} — 후보도 표본 행 범위도 아니다" if kind == "r" and not (hr and (_hr(hr[0], hr[-1]) in m["후보"] or 1 <= hr[0] <= hr[-1] <= n)) else
@@ -237,7 +241,7 @@ def echo(m, ok):
     one = {"c": lambda x: "{} {} ← ".format(*no[x["field"]]) + (f"'{x['header']}'" if x["header"] else NONE),
            "s": lambda x: (f"{tg[x['header']]}. " if x["header"] in tg else "") + f"{x['header']} → {SKIP}",
            "r": lambda x: f"헤더 {pf.rows_text(_hr(x['header_row'][0], x['header_row'][-1]))}행" + (f" · 데이터 {x['data_start_row']}행부터" if x["data_start_row"] else ""),
-           "k": lambda x: f"{x['key']} → {x['cell']}"}
+           "k": lambda x: f"{x['key']} → {x['cell']}", "f": lambda x: "{} {} → 비어도 됨".format(*no[x["field"]])}
     return "   이렇게 읽었다 — " + " · ".join(f"{one[k](x)}(「{x['quote']}」)" for k, x in ok)
 
 
@@ -256,23 +260,25 @@ def apply(m, ok):
             m.update(new, **{"헤더 사람": True})
         elif k == "k":
             m["cells"][x["key"]]["이번"] = x["cell"]
+        elif k == "f":                                    # 이번 변형에 한해 필수를 푼다(B260 ②)
+            next(r for r in m["rows"] if r["field"] == x["field"]).update({"required": False, "근거": "사람"})
     was, used = {e["헤더"]: e for e in m["extra"]}, {r["이번 헤더"] for r in m["rows"]}     # 안 읽음 목록 다시(평가는 이어간다 · 참고만 — B259 ①)
     m["extra"] = [was.get(h, {"헤더": h, "처분": SKIP}) for h in m["이번 헤더"] if h not in used]
 
 
-def _confirm(m, remake):
+def _confirm(m, remake, blank=lambda m: m.get("빈")):
     """화면 고리 — True(확정) · 정수(끝 rc) · **확정 조건은 필수 컬럼이 다 짝지어짐 하나**(B259 ① — 비면 Enter에도 닫히지 않는다 · 비대화형은
     사람이 보지 않았으니 「← 확인」 · 관문 주의도 0일 때만) · 고칠 것은 말로(`read` → 되보임 → Enter = 적용) · n = 그만(대응표 파일은 남는다) ·
     관문 주의 줄이 있으면 Enter가 그 필드를 비우고 다시(필수는 비울 수 없다)."""
     need = _screen.need("register.variant", "컬럼 대응", doc_type=m["work"])
     while True:
-        print("\n".join(screen(m)))
+        print("\n".join(screen(m.update(빈=blank(m)) or m)))           # 필수 열의 빈 칸은 화면마다 다시 센다(B260 ②)
         miss, warn = _miss(m), [r for r in m["rows"] if r.get("주의")]
         if not _screen.interactive():
             chk = sum("확인" in _tag(r, matcher.threshold()) for r in m["rows"]) + len(warn)
             if not (miss or chk):
                 return True
-            return print(f"   확정 조건 — 필수 {sum(r['required'] for r in m['rows'])}개 중 {sum(r['required'] for r in m['rows']) - len(miss)}개 짝"
+            return print(f"   확정 조건 — 필수 {sum(r['required'] for r in m['rows'])}개 중 {sum(r['required'] and bool(r['이번 헤더']) for r in m['rows'])}개 짝"
                          + (f"(비어 있음: {', '.join(r['기존 헤더'] for r in miss)})" if miss else "") + (f" · 확인 {chk}줄" if chk else "")
                          + f" · 대응표 {paths.show(path(m['work']))}\n   ▶ 다음 줄 — 같은 명령을 터미널에서 다시 치고 Enter로 확정한다 · 또는 --io json 통로로 답한다") or 1
         a = _screen.answer("   고칠 것을 말로 > ", "text", eof=None, need=need)
@@ -297,16 +303,34 @@ def _confirm(m, remake):
             return True
 
 
-def assemble(m, vr, raw):
-    """어댑터 조립 — 가장 가까운 변형의 읽기 코드 사본 + 채움 구획(읽음 시트 · 헤더 · 데이터 행 · columns · 문서 정보 칸) · 안 읽음 · 스키마는 등록 판 그대로."""
-    near, sh = draft_mod._at(vr["nearest"]["adapter"]), ({"sheet": m["sheet"]} if m["sheet"] else {})
-    src = near.read_text(encoding="utf-8").split(gate._FILLED_MARK)[0].split(V._ENF)[0].split(MARK)[0].rstrip("\n")
+def _src(m, vr):
+    """조립될 읽기 코드 — 가장 가까운 변형의 사본 + 채움 구획(읽음 시트 · 헤더 · 데이터 행 · columns · 필수 = 대응표의 필수 줄 그대로(B260 ①) · 문서 정보 칸)."""
     m["columns"] = {r["field"]: m["열"][r["이번 헤더"]] for r in m["rows"] if r["이번 헤더"]}
-    body = {**sh, "header_row": m["header_row"], "data_start_row": m["data_start_row"], "columns": m["columns"],
-            **{k: c["이번"] for k, c in m["cells"].items() if c["이번"]}}
-    ad = REVIEW / m["work"] / "adapter.py"
-    write_file(ad, src + "\n\n" + MARK + "\n" + ("" if m["sheet"] else 'ADAPTER["expects"].pop("sheet", None)\n')
-               + "\n".join(f"ADAPTER[\"expects\"][{k!r}] = {v!r}" for k, v in body.items()) + "\n")
+    body = {**({"sheet": m["sheet"]} if m["sheet"] else {}), "header_row": m["header_row"], "data_start_row": m["data_start_row"], "columns": m["columns"],
+            "required": [r["field"] for r in m["rows"] if r["required"]], **{k: c["이번"] for k, c in m["cells"].items() if c["이번"]}}
+    return (draft_mod._at(vr["nearest"]["adapter"]).read_text(encoding="utf-8").split(gate._FILLED_MARK)[0].split(V._ENF)[0].split(MARK)[0].rstrip("\n")
+            + "\n\n" + MARK + "\n" + ("" if m["sheet"] else 'ADAPTER["expects"].pop("sheet", None)\n') + "".join(f"ADAPTER[\"expects\"][{k!r}] = {v!r}\n" for k, v in body.items()))
+
+
+def _blanks(src, raw):
+    """{field: [빈 행]} — 조립될 읽기 코드 그대로(병합 · 상동 · 이어받기 — 관문과 같은 수)를 필수 없이 · 코드가 늘 요구하는 필드는 실패 행을 비워 다시(B260)."""
+    out, raw, ns = {}, json.loads(json.dumps(raw, ensure_ascii=False, default=str)), {}
+    with suppress(Exception):
+        exec(compile(src + 'ADAPTER["expects"]["required"] = []\n', "<컬럼 대응표>", "exec"), ns)
+        for _ in range(sum(int(s.get("max_row") or 0) for s in raw.get("sheets") or []) + 1):
+            try:
+                _ = [out.setdefault(f, []).append(int(re.search(r"R(\d+)", x["source_locator"])[1])) for x in ns["extract"](raw) for f, v in x.items() if v == ""]
+                break
+            except ValueError as e:
+                g = re.search(r"row (\d+): 필수 결측 \[([^\]]*)\]", str(e))     # 없으면 TypeError — 그만
+                _ = [out.setdefault(f, []).append(int(g[1])) for f in re.findall(r"'([^']+)'", g[2])]
+                _ = [s.update(cells={a: v for a, v in (s.get("cells") or {}).items() if int(re.sub(r"\D", "", a)) != int(g[1])}) for s in raw.get("sheets") or []]
+    return {f: sorted(set(r)) for f, r in out.items()}
+
+
+def assemble(m, vr, raw):
+    """어댑터 조립 — `_src` 그대로 · 안 읽음 · 스키마는 등록 판 그대로."""
+    write_file(ad := REVIEW / m["work"] / "adapter.py", _src(m, vr))
     V._keep(m["work"], "unmappable", [{"field": m["열"][e["헤더"]], "kind": "excluded", "reason": f"컬럼 대응표 — 안 읽음 ({e['헤더']})"} for e in m["extra"]])
     save(m)
     return V.settle(m["work"], ad)
@@ -319,7 +343,7 @@ def run(vr, samples, layer, pkg):
     remake = lambda p: build(vr, samples[0], raw, prev=p)             # noqa: E731 — 같은 자리에서 헤더를 고친 길(근거 그대로)
     save(m)
     while True:
-        if (ok := _confirm(m, remake)) is not True:
+        if (ok := _confirm(m, remake, lambda m: _blanks(_src(m, vr), raw))) is not True:
             return ok
         ad, sc = assemble(m, vr, raw)
         st = {"doc_type": work, "layer": layer, "samples": [str(s) for s in samples], "hint": pkg["human"]["hint"], "adapter": str(draft_mod._rel(ad)),
@@ -332,9 +356,15 @@ def run(vr, samples, layer, pkg):
                for s in d.split(" ‖ ")]
         for g, r in ((g, r) for g in filter(None, g4l) for r in m["rows"] if r["field"] == g[1]):
             r["주의"] = f"← 이번 컬럼 '{r['이번 헤더']}'은 한 대상에 값이 여럿(대상 {g[3]}개 중 {g[2]}) — 대응이 맞나?"
-        if not any(g4l):                                 # 그 밖의 FAIL — 원인 한 줄 + 대응표 화면(같은 doc_type = 같은 종류 · B259 ②)
-            code, label, detail = fails[0] if fails else ("", "판정 줄 없음", "")
-            print(f"   관문 FAIL — {code} {label}" + (f": {detail[:120]}" if detail else "") + " · 대응표를 말로 고친다 · n = 그만")
-            if not _screen.interactive():
+        if not any(g4l):                                 # 그 밖의 FAIL — 전부 · 자르지 않고 · 같은 예외는 「같은 원인」(B260 ③)
+            seen = {}
+            for code, label, detail in fails or [("", "판정 줄 없음", "")]:
+                k = (re.search(r"\w+Error: ([^\n{—]+)", detail) or re.search(r"\] ([^\n{]+)", detail) or [detail, detail])[1].strip()
+                _ = print(f"   관문 FAIL — {code} {label}" + (f" — 같은 원인({seen[k]})" if k in seen else f": {detail}" if detail else "")) or seen.setdefault(k, code)
+            h = re.search(r"자기완결 실패 row (\d+): 필수 결측 \['([^']+)'", " ".join(x[2] for x in fails))
+            r, b = (next((r for r in m["rows"] if r["field"] == h[2]), {"기존 헤더": h[2], "required": False}), _blanks(_src(m, vr), raw).get(h[2]) or [int(h[1])]) if h else (0, 0)
+            print(f"   이번 문서 R{b[0]} 등 {len(b)}행에서 '{r['기존 헤더']}'({h[2]})이 비어 멈췄다 — " + (f"말로 「{_un(r['기존 헤더'])} 비어도 된다」 · n = 그만" if r["required"] else
+                  "이 양식의 읽기 코드가 그 필드를 늘 요구한다 · 표본의 그 칸을 채우고 같은 명령을 다시 친다") if h else "   대응표를 말로 고친다 · n = 그만")
+            if not _screen.interactive() or (h and not r["required"]):
                 return 1
         save(m)

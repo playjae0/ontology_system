@@ -1017,7 +1017,7 @@ def _gen220(said):
     return _r, _b.getvalue(), _dr
 
 
-_rx220, _gx220, _cx220 = _gen220(["", "공정구분은 LV3 열", "", ""])    # 변형 이름 Enter · 사람 말 · Enter(적용) · Enter(확정) → 공정명 빈 칸 못 읽음
+_rx220, _gx220, _cx220 = _gen220(["", "공정구분은 LV3 열", "", ""])    # 변형 이름 Enter · 사람 말 · Enter(적용) · Enter(확정) → 공정명 빈 칸은 상위에 붙는다(B260)
 _h220 = _hs220("HS220", [["화성", "조립", "노칭", "노칭 프레스", "노칭 정밀도", "±0.1mm", "비전 측정기", "창작 비고"],
                          ["화성", "조립", "노칭", "노칭 프레스", "버 높이", "30㎛", "현미경", ""],
                          ["화성", "조립", "스태킹", "스태커", "적층 정렬도", "±0.2mm", "인라인 비전", ""]])
@@ -1041,9 +1041,9 @@ _rec220 = json.loads(_P.parsed("HS220.json").read_text(encoding="utf-8")).get("r
 _st220 = (store.read(store.DOC_REGISTRY, {}).get("CPA220") or {}).get("routing") or {}
 _line220 = lambda t, k: next((ln.strip() for ln in t.splitlines() if k in ln), "")                     # noqa: E731
 show("B220 ⓐ ⓪ 끝까지 — 「새 양식 · 변형」 → 대응표(헤더 2~3행 코드 후보 · 사람 말 「공정구분은 LV3 열」) → 공정명 빈 칸은 가장 가까운 읽기 코드로 "   # 고침(B259)
-     "못 읽음 → 원인 한 줄 뒤 대응표로(답이 없으면 그만 rc 1) · 코드 생성 0 → 채운 표본은 사람 줄 이어받아 G4V PASS → status PASS → confirm → 화성형 인입 · 조립형은 기본 변형",
-     "새 양식이다" in " ".join(_q220) and "헤더 2~3행 · 데이터 4행부터" in _gx220 and _rx220 == 1
-     and re.search(r"관문 FAIL — G31 .* · 대응표를 말로 고친다 · n = 그만", _gx220) and "새 doc_type" not in _gx220
+     "좌표라 필수가 아니다 → 관문 PASS(B260 ① 고침) · 코드 생성 0 → 채운 표본은 사람 줄 이어받아 G4V PASS → status PASS → confirm → 화성형 인입 · 조립형은 기본 변형",
+     "새 양식이다" in " ".join(_q220) and "헤더 2~3행 · 데이터 4행부터" in _gx220
+     and "기계 관문(하네스): PASS" in _gx220 and "관문 FAIL" not in _gx220 and "새 doc_type" not in _gx220
      and _cx220 + _c220 == [] and not _hst220.get("instructions")
      and {(x["field"], x["이번 헤더"], x["근거"]) for x in json.loads((REVIEW / _W220 / "column_map.json").read_text(encoding="utf-8"))["rows"]}
      >= {("process_group", "LV3", "사람(이전)"), ("관리항목", "관리 항목명", "LLM")}
