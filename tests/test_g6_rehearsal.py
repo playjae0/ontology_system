@@ -131,7 +131,7 @@ def ex(body):
     cats = list(body.get("categories") or {})
     cat = "Process" if "Process" in cats else (cats[0] if cats else "Process")
     text = body.get("chunk") or ""
-    return {"entities": [{"surface": w, "category": cat, "parent": None, "belongs_to": None}
+    return {"entities": [{"surface": w, "category": cat, "parent": None, "belongs_to": None, "value": None}
                          for w in ("노칭", "타발", "스태킹") if w in text], "relations": [], "about": []}
 
 

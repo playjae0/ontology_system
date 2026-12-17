@@ -136,6 +136,9 @@ def take_parse(doc_type, doc_id, src_hash):
         if m.get("source_hash") != src_hash:
             lines.append(f"리허설 산출({doc_type}) — 구조 지도를 쓰지 않는다: 원본 해시가 다르다(파일이 바뀌었다)")
         else:
+            drop = [k for k, x in (m.get("maps") or {}).items() if (x[1] if isinstance(x, list) else x).get("source") != "live"]   # 프레임 지도(3짝)의 출처 — 휴리스틱은 옮기지 않는다(B258)
+            m["maps"] = {k: x for k, x in (m.get("maps") or {}).items() if k not in drop}
+            lines += [f"리허설 산출({doc_type}) — 리허설 지도는 LLM 판단이 아니라 옮기지 않는다 — 인입에서 다시 부른다({len(drop)}프레임)"] if drop else []
             op = struct_map.load_kept(doc_id, src_hash) or {}
             merged = {**op, **m}
             for k in ("maps", "image_summaries", "structure"):     # 문서 구조도 프레임마다 (B119 ①)

@@ -82,8 +82,8 @@ def _build_view_anomalies(st, results, harness_ok, harness_out, schema, mod):
     anomalies += [{"kind": "warning", "message": ln.strip().lstrip("⚠ "), "where": "kit/run_adapter.py"}      # 제목 행 의심 (B215 ①)
                   for ln in harness_out.splitlines() if "제목 행으로 보인다" in ln]
     # **셋을 갈라 낸다**(B49) — 판정된 제외는 질문이 아니고, 대장에 없는 열은 결함이다.
-    excluded, undecided, _o = ledger.unmappable_of(schema, mod)
     from cli.register import variant as variant_mod
+    excluded, undecided, _o = ledger.unmappable_of(variant_mod.own(st["doc_type"], schema), mod)   # 변형의 안 읽음은 판정된 제외(B258)
     orphan = variant_mod.orphans(st["doc_type"], st, mod)            # 관문 · status와 같은 함수 (B220 ①)
     for u in undecided:
         anomalies.append({"kind": "question",

@@ -17,7 +17,7 @@ from p3_common import *                       # noqa: F401,F403 — 바닥은 �
 from p3_common import _P, _reg_src            # noqa: F401 — `*`는 밑줄 이름을 건너뛴다
 from core.state.bootstrap import coord_layer      # 좌표 층은 묻는다 (B85)
 
-from core.llm import gateway
+from core.llm import gateway, shape
 import os as _os
 
 setup()
@@ -29,8 +29,8 @@ from parser import struct_map as _SM, tagger as _TG                 # noqa: E402
 
 
 def _strict(s, path="$"):
-    """구조화 출력의 strict 요건 — 검사는 한 자리(`gateway.strict_issues` · B200 ⓪ — 보내기 전 막음과 같은 함수)."""
-    return gateway.strict_issues(s, path)
+    """구조화 출력의 strict 요건 — 검사는 한 자리(`shape.strict_issues` · B200 ⓪ · B258 자리 — 보내기 전 막음과 같은 함수)."""
+    return shape.strict_issues(s, path)
 
 
 # ① **코드의 전 json_schema**를 훑는다 — 하나라도 어기면 그 지점이 400으로 죽는다

@@ -150,7 +150,7 @@ _cfg249 = {**_cfg247, "url": "http://fake/v1", "model": "f", "retry": 0}
 def _uo249(req, timeout=None):
     _tm247.sleep(0.05)
     emb = req.full_url.endswith("/embeddings")
-    return io.BytesIO(_js249.dumps({"data": [{"embedding": [0.5] * 8}]} if emb else
+    return io.BytesIO(_js249.dumps({"data": [{"embedding": [0.5] * _EM247.DIM}]} if emb else
                               {"choices": [{"message": {"content": "{}"}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 5, "completion_tokens": 1}}).encode())
 
 

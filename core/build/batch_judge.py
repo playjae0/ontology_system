@@ -115,7 +115,7 @@ def _ask(job):
                          for i, it in enumerate(job["items"], 1)], **({"across": True} if job.get("across") else {})}
     out = gateway.chat([{"role": "system", "content": gateway.prompt_for("judge_batch", {it0["layer"]: it0["cfg"]}, "judge")},
                         {"role": "user", "content": json.dumps(body, ensure_ascii=False)}], json_schema=SCHEMA, point="judge_batch")
-    return {r.get("no"): r for r in out.get("mentions") or []}
+    return {r["no"]: r for r in out["mentions"]}
 
 
 def _call(jobs, n):

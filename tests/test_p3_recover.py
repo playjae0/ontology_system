@@ -33,7 +33,7 @@ def _b55_capture():
     _llm._post = lambda u, p, k, t: _b55_sent.update(payload=p) or {
         "choices": [{"message": {"content": json.dumps(
             {"adapter_py": "# x\nADAPTER = {}\ndef extract(raw):\n    return []",
-             "schema_json": "{}"})}}]}
+             "schema_json": "{}", "unmappable": [], "told": []})}}]}
 
 
 def _b55_restore():

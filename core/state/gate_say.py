@@ -30,7 +30,7 @@ SCHEMA = {"type": "object", "properties": {
     "field": {"type": ["string", "null"], "enum": list(FIELDS) + [None]}, "value": {"type": ["string", "null"]},
     "confidence": {"type": "number"}, "why": {"type": "string"}},
     "required": ["kind", "disposition", "target", "under", "side", "reason", "field", "value", "confidence", "why"],
-    "additionalProperties": False}                     # 엄격 규칙(B200 ⓪ — 쓰지 않는 칸은 null · `gateway.strict_issues`)
+    "additionalProperties": False}                     # 엄격 규칙(B200 ⓪ — 쓰지 않는 칸은 null · `shape.strict_issues`)
 CALLS = {"말 해석": 0}
 
 
@@ -70,7 +70,7 @@ def _mock(text):
     from core.llm import gateway
     from core.state import fixtures
     gateway.mock(TAG, text)
-    return fixtures.answers("gate_say").get(text.strip()) or {"kind": UNKNOWN, "confidence": 0.0, "why": "mock — 창작 답 없음"}
+    return fixtures.answers("gate_say").get(text.strip()) or {**dict.fromkeys(SCHEMA["required"]), "kind": UNKNOWN, "confidence": 0.0, "why": "mock — 창작 답 없음"}
 
 
 def _ask(text, row, cats, up_list):

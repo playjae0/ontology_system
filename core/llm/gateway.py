@@ -50,7 +50,7 @@ import time
 import urllib.error
 import urllib.request
 
-from core.llm import fanout, route
+from core.llm import fanout, route, shape
 from core.state import log
 
 _LOG = log.get(__name__)
@@ -638,6 +638,10 @@ ERR_BODY_MAX = 1200          # 오류 본문 보존 상한 — 로그가 본문�
 LAST_ERROR = {}              # 마지막 실패의 재료 — 호출부가 파일로 떨군다(B44)
 
 
+class Exhausted(RuntimeError):
+    """재시도 소진(전송 · 파싱 · 답 꼴 — B258) — 지점이 제 실패 처분으로 받는다(명시적 실패 줄은 이미 남았다)."""
+
+
 class GatewayError(RuntimeError):
     """게이트웨이가 **이유를 말한** 실패 — 상태 코드와 본문을 지닌다."""
 
@@ -677,28 +681,6 @@ def _post(url, payload, key, timeout):
         _T.last = time.perf_counter() - t0          # 이 스레드의 마지막 전송 — `_account`가 시간을 따로 받지 않으면 이것(임베딩)
 
 
-def strict_issues(s, path="()"):
-    """**구조화 출력 엄격 규칙 검사 한 자리**(B200 ⓪ — `strict: True`: 객체마다 `additionalProperties: false` · `required` = 칸 전부 ·
-    비워도 되는 칸은 `["string", "null"]`) — 위반 경로 목록(없으면 []). 보내기 전(`_payload`)과 시험이 같은 함수다."""
-    out = []
-    if not isinstance(s, dict):
-        return out
-    t = s.get("type")
-    if "object" in (t if isinstance(t, list) else [t]) or "properties" in s:
-        if s.get("additionalProperties") is not False:
-            out.append(f"{path} additionalProperties 없음")
-        miss = sorted(set(s.get("properties") or {}) - set(s.get("required") or []))
-        if miss:
-            out.append(f"{path} required 밖 {miss}")
-    for k, v in (s.get("properties") or {}).items():
-        out += strict_issues(v, f"{path}.{k}")
-    out += strict_issues(s.get("items"), f"{path}[]")
-    for k in ("anyOf", "oneOf", "allOf"):
-        for i, v in enumerate(s.get(k) or []):
-            out += strict_issues(v, f"{path}.{k}{i}")
-    return out
-
-
 class SchemaError(RuntimeError):
     """보내기 전에 잡은 schema 결함(엄격 규칙 위반 — 게이트웨이의 400 대신 어느 지점 · 어느 칸인지)."""
 
@@ -709,13 +691,13 @@ class SchemaError(RuntimeError):
 
 def _payload(cfg, messages, *, model=None, json_schema=None, temperature=UNSET, point="chat"):
     """**게이트웨이 요청을 조립하는 유일한 자리**(B80 ① · `chat` · `llm-check`가 같은 함수 — 두 자리면 「점검 통과 · 인입 400」) ·
-    `temperature`는 인자 > 설정 > 없음 · **구조화 출력은 엄격 규칙을 보내기 전에 잰다**(`strict_issues` — 어기면 `SchemaError` · B200 ⓪)."""
+    `temperature`는 인자 > 설정 > 없음 · **구조화 출력은 엄격 규칙을 보내기 전에 잰다**(`shape.strict_issues` — 어기면 `SchemaError` · B200 ⓪)."""
     out = {"model": model or route.model(cfg, point), "messages": messages, **route.extra(cfg, point)}   # 지점별 모델 · 강도(B252)
     t = cfg.get("temperature", UNSET) if temperature is UNSET else temperature
     if not (t is UNSET or t is None):
         out["temperature"] = t
     if json_schema:
-        bad = strict_issues(json_schema)
+        bad = shape.strict_issues(json_schema)
         if bad:
             raise SchemaError(point, bad)
         out["response_format"] = {"type": "json_schema", "json_schema": {"name": "out", "schema": json_schema, "strict": True}}
@@ -739,7 +721,7 @@ def chat(messages, *, model=None, json_schema=None, point="chat", temperature=UN
     안 실어서였다: 통로는 여기에 두고 무엇을 실을지는 지점이 정한다.
 
     `json_schema`를 주면 구조화 출력을 요청하고 **파싱까지 여기서 한다**(지점마다 다른 관용도 0 · §7.6-B-3).
-    재시도는 **전송·파싱 실패에만** — 규칙을 어긴 내용은 하류의 게이트·큐가 처리한다(§7.3-4).
+    재시도는 **전송 · 파싱 · 꼴 실패에만**(꼴은 `shape.check` — B258) — 규칙을 어긴 내용은 하류의 게이트·큐가 처리한다(§7.3-4).
     """
     cfg = require(point)
     payload = _payload(cfg, messages, model=model, json_schema=json_schema,
@@ -751,13 +733,13 @@ def chat(messages, *, model=None, json_schema=None, point="chat", temperature=UN
                         cfg["key"], cfg["timeout"])
             _account(point, raw, secs=time.perf_counter() - t0, tail=route.tail(cfg, payload))    # 파싱 전에 센다 — 잘린 응답도 사용량 · 시간은 재시도 포함
             text = raw["choices"][0]["message"]["content"]
-            return json.loads(text) if json_schema else {"text": text}
+            return shape.check(json_schema, json.loads(text)) if json_schema else {"text": text}    # 꼴 어긋남도 재시도(B258)
         except GatewayError as e:
             # **4xx는 재시도로 낫지 않는다** — 같은 요청을 세 번 보내 같은 400을
             # 받고 그 사이 화면은 「재시도 중」만 말한다. 즉시 올린다(강도를 실었으면 비우는 한 줄 — B252).
             raise route.hint(e, cfg, point, payload)
         except (urllib.error.URLError, KeyError, IndexError,
-                json.JSONDecodeError, TimeoutError) as e:
+                json.JSONDecodeError, TimeoutError, shape.ShapeError) as e:
             last = e
             _LOG.warning("LLM %s 시도 %d/%d 실패 — %s: %s",
                          point_label(point), attempt + 1,
@@ -771,13 +753,13 @@ def chat(messages, *, model=None, json_schema=None, point="chat", temperature=UN
                 time.sleep(2 ** attempt)
     reason = f"{point_label(point)} — 재시도 소진: {type(last).__name__}: {last}"
     log.explicit_fail(_LOG, f"core.llm[{point}]", reason)
-    raise RuntimeError(reason)
+    raise Exhausted(reason)
 
 
 def ask(point, prompt_name, data, schema, *, mock=None):
     """**지시문 + JSON 입력 → 구조화 답** 한 자리(골격 칸 판단 · 사람 말 · 동의어 검토) — mock이면 `mock()`."""
     if mock is not None and use_mock():
-        return mock()
+        return None if (a := mock()) is None else shape.check(schema, a)   # mock 답도 같은 꼴 검사 · None은 「mock 답 없음」(B258 — 어긋나면 mock 답을 고친다)
     return chat([{"role": "system", "content": prompt(prompt_name)},
                  {"role": "user", "content": json.dumps(data, ensure_ascii=False)}], json_schema=schema, point=point)
 

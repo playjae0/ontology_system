@@ -479,13 +479,13 @@ _s0190 = _IG.select(str(_A190), doc_type=DT190)            # 변형을 더하기
 def _cm250(work, pairs, say=None):
     """컬럼 대응의 mock 답(B250 — 이름이 다른 열만 LLM 몫 · B253 `say` — 사람 말 → 읽은 것) — 픽스처 자리 `<작업 자리>@colmap.json`."""
     _P.ensure(_FX.FIXTURE_ADAPTERS / f"{work}@colmap.json").write_text(json.dumps({"rows": [
-        {"field": f, "header": h, "confidence": c, "reason": "시험"} for f, h, c in pairs], "say": say or {}}, ensure_ascii=False), encoding="utf-8")
+        {"field": f, "header": h, "confidence": c, "reason": "시험"} for f, h, c in pairs], "checks": [], "extra": [], "say": say or {}}, ensure_ascii=False), encoding="utf-8")
 
 
 def _say253(quote, changes=(), skip=(), rows=(), cells=(), unclear=(), confirm=False):
     """사람 말 mock 답 한 벌(B253) — changes `(field, header, quote)` · skip `(header, quote)`."""
     return {"changes": [{"field": f, "header": h, "quote": q} for f, h, q in changes], "skip": [{"header": h, "quote": q} for h, q in skip],
-            "rows": list(rows), "cells": list(cells), "unclear": list(unclear), "confirm": confirm}
+            "rows": list(rows), "cells": list(cells), "unclear": list(unclear), "confirm": confirm, "free": []}
 
 
 _cm250(f"{DT190}@CPB190", [("규격", "규격치", 0.95)])

@@ -31,6 +31,7 @@ SCHEMA = _O(rows=_A(_O(field=_S, header=_NS, confidence=_N, reason=_S)), checks=
 SAY = _O(changes=_A(_O(field=_S, header=_NS, quote=_S)), skip=_A(_O(header=_S, quote=_S)), cells=_A(_O(key=_S, cell=_S, quote=_S)),
          rows=_A(_O(header_row=_A({"type": "integer"}), data_start_row={"type": ["integer", "null"]}, quote=_S)), unclear=_A(_S), confirm={"type": "boolean"}, free=_A(_O(field=_S, quote=_S)))
 _says = lambda r: ROLE.get(r["role"], r["role"] or "") + (f"({r['category']}" + (f" · {r['attr_name']}" if r["attr_name"] else "") + ")" if r["category"] else "")  # noqa: E731,E501 — 역할을 말로
+_none = lambda s: {k: [] if v["type"] == "array" else False for k, v in s["properties"].items()}  # noqa: E731 — 빈 답(mock — 꼴은 그대로)
 path = lambda work: REVIEW / work / FILE                # noqa: E731
 #: LLM이 돌려준 이번 컬럼 — 이름 그대로 · 열문자 · 같은 정규화(`namefold.key`)로 하나면 그 이름 · 아니면 그대로(목록 밖으로 걸러진다 — B259 ③)
 _name = lambda cols, h: h if h is None or h in cols else (lambda b: b[0] if len(b) == 1 else h)(  # noqa: E731
@@ -135,12 +136,12 @@ def build(vr, sample, raw, prev=None, tag=None):
                           for r in rest] if free else [], "이번 열": [{"헤더": h, "열": lab[h], "값 예": now[h]} for h in free],
                 "확인할 열": [{"field": r["field"], "헤더": r["이번 헤더"], "기존 열": r["기존 열"], "이번 열": lab[r["이번 헤더"]], "역할": _says(r),
                            "정의": r["정의"], "기존 값 예": r["기존 값"], "이번 값 예": now[r["이번 헤더"]]} for r in same]}
-        mk = fixtures.FIXTURE_ADAPTERS / f"{vr['work']}@colmap.json"     # mock 답 — 없으면 빈 답(남은 열은 사람이 채운다)
+        mk = fixtures.FIXTURE_ADAPTERS / f"{vr['work']}@colmap.json"     # mock 답 — 파일의 "say" 밖 · 없으면 빈 답(남은 열은 사람이 채운다)
         ans = gateway.ask("column_map", "column_map", data, SCHEMA,
-                          mock=lambda: json.loads(mk.read_text(encoding="utf-8")) if mk.exists() else {}) or {}
+                          mock=lambda: {k: v for k, v in json.loads(mk.read_text(encoding="utf-8")).items() if k != "say"} if mk.exists() else _none(SCHEMA))
         cut = lambda a: (max(0.0, min(1.0, float(a.get("confidence") or 0))), str(a.get("reason") or "")[:80])  # noqa: E731
         by, seen, bad = {r["field"]: r for r in rest}, {}, []
-        for a in (a for a in ans.get("rows") or [] if a.get("header") is not None or a.get("field") not in by):
+        for a in (a for a in ans["rows"] if a.get("header") is not None or a.get("field") not in by):
             h, f = _name(lab, a.get("header")), a.get("field")
             if f not in by or h not in free or h in seen:
                 bad.append(f"field {f!r}" if f not in by else f"{f} → {h!r}" + (" (헤더 목록 밖)" if h not in free else f" ({seen.get(h)}와 겹침)"))
@@ -148,10 +149,10 @@ def build(vr, sample, raw, prev=None, tag=None):
                 continue
             seen[h] = f
             by[f].update(dict(zip(("이번 헤더", "근거", "확신", "까닭"), (h, "LLM", *cut(a)))))
-        for a in ans.get("checks") or []:                              # 이름 같음 확인 — 짝은 바꾸지 않는다 · 확신 · 까닭만
+        for a in ans["checks"]:                              # 이름 같음 확인 — 짝은 바꾸지 않는다 · 확신 · 까닭만
             r = next((r for r in same if r["field"] == a.get("field")), None)
             _ = r.update(dict(zip(("확신", "까닭"), cut(a)))) if r else bad.append(f"확인 {a.get('field')!r}")
-        for a in ans.get("extra") or []:                               # 짝 없는 이번 컬럼의 평가(B253 ②) — 목록 안 · 같은 뜻이면 표의 field
+        for a in ans["extra"]:                               # 짝 없는 이번 컬럼의 평가(B253 ②) — 목록 안 · 같은 뜻이면 표의 field
             h, j = _name(lab, a.get("header")), a.get("판단")
             _ = ev.update({h: {"무엇": str(a.get("무엇") or "")[:40], "판단": j, "field": a.get("field") if j == SAME else None}}) \
                 if h in free and j in JUDGE and (j != SAME or a.get("field") in {r["field"] for r in rows}) else bad.append(f"평가 {h!r}")
@@ -219,10 +220,10 @@ def read(m, text):
             "헤더 후보": [{"행": r, "앞 칸": t} for r, t in m["줄"].items()], "헤더 행": m["header_row"], "데이터 시작 행": m["data_start_row"],
             "문서 정보 칸": [{"키": k, **c} for k, c in m["cells"].items()]}
     mk = fixtures.FIXTURE_ADAPTERS / f"{m['work']}@colmap.json"     # mock 답 — 그 파일의 "say"(말 → 답) · 없으면 못 알아들음
-    a = gateway.ask("column_say", "column_say", data, SAY, mock=lambda: (json.loads(mk.read_text(encoding="utf-8")) if mk.exists() else {}).get("say", {}).get(text)) or {}
+    a = gateway.ask("column_say", "column_say", data, SAY, mock=lambda: (json.loads(mk.read_text(encoding="utf-8")) if mk.exists() else {}).get("say", {}).get(text) or _none(SAY))
     ok, drop, taken = [], [], set()
-    for kind, xs in (("c", a.get("changes")), ("s", a.get("skip")), ("r", a.get("rows")), ("k", a.get("cells")), ("f", a.get("free"))):
-        for x in ({**x, "header": _name(m["열"], x["header"])} if "header" in x else x for x in xs or []):
+    for kind, xs in (("c", a["changes"]), ("s", a["skip"]), ("r", a["rows"]), ("k", a["cells"]), ("f", a["free"])):
+        for x in ({**x, "header": _name(m["열"], x["header"])} if "header" in x else x for x in xs):
             h, hr, q = x.get("header"), [int(v) for v in x.get("header_row") or []][:2], str(x.get("quote") or "")
             why = (f"'{x.get('field')}' — 대응표에 없는 줄" if kind in "cf" and x.get("field") not in fs else
                    f"'{h}' — 이 문서의 컬럼 목록 밖" if kind in "cs" and (h is not None or kind == "s") and h not in heads else
@@ -232,7 +233,7 @@ def read(m, text):
                    f"인용 「{q}」이 말에 없다" if not q or q not in text else "")
             taken |= {h} if kind == "c" and not why else set()
             _ = drop.append(why) if why else ok.append((kind, {**x, "header_row": hr} if kind == "r" else x))
-    return ok, drop, [str(u) for u in a.get("unclear") or []] or ([] if ok or drop or a.get("confirm") else [text]), bool(a.get("confirm"))
+    return ok, drop, [str(u) for u in a["unclear"]] or ([] if ok or drop or a["confirm"] else [text]), a["confirm"]
 
 
 def echo(m, ok):

@@ -470,7 +470,7 @@ def _finish_generate(doc_type, st, samples, pkg=None, verdict=None):
                             need=_screen.need("register.gate_more", "승인자", doc_type=doc_type)) if _screen.interactive() else None
         if by:
             from cli.register import confirm as confirm_mod
-            return confirm_mod.cmd_confirm(doc_type, by)
+            return confirm_mod.cmd_confirm(doc_type, by, fresh=True)
         print(f"\n   ▶ 다음 한 줄이면 끝난다 — 뷰를 보고 승인한다:\n       python -m cli.register confirm {doc_type} --by <승인자>")
         from cli.register import variant as variant_mod
         print(f"   고칠 것이 있을 때만: " + (variant_mod.REDO if variant_mod.of(doc_type) else f"python -m cli.register review {doc_type} "

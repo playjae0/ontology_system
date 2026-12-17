@@ -188,7 +188,10 @@ def embed(text):
                     {"model": cfg["embed_model"], "input": text},
                     cfg["key"], cfg["timeout"])
     gateway._account("embed", raw, quiet=True)       # 임베딩도 게이트웨이 사용량이다 — 끝 표의 갈래 「임베딩」 (B139 ⑤)
-    out = list(raw["data"][0]["embedding"])
+    out = raw["data"][0]["embedding"]
+    if not (isinstance(out, list) and out and all(type(x) in (int, float) for x in out)) or STATS["backend"] == "gateway" and STATS["dim"] not in (None, len(out)):
+        gateway.log.explicit_fail(_LOG, "core.llm[embed]", why := f"임베딩 — 벡터 꼴 어긋남: {type(out).__name__} {len(out) if isinstance(out, list) else ''}차(이 실행의 앞 벡터 {STATS['dim']}차)")
+        raise RuntimeError(why)                         # 수 배열 · 한 실행 안에서 같은 차원(B258)
     STATS.update(backend="gateway", device=None, load_s=None,
                  encode_ms=round((time.perf_counter() - t0) * 1000), dim=len(out))
     return out
@@ -205,7 +208,7 @@ def embed_many(texts, batch=32):
     if not _local():                                # 게이트웨이 · mock — 한 요청에 글 하나 그대로 · 동시 N개(B247 ⑤ — mock은 차례대로)
         from core.llm import fanout
         out = fanout.run(embed, texts)
-        bad = next((x for x in out if isinstance(x, BaseException)), None)
+        bad = next((x for x in out if isinstance(x, BaseException)), None) or (RuntimeError(f"임베딩 — 벡터 꼴 어긋남: 한 묶음 안 차원 {sorted({len(v) for v in out})}") if len({len(v) for v in out}) > 1 else None)
         if bad is not None:
             raise bad
         return out

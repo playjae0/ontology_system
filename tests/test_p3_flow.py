@@ -280,7 +280,8 @@ def _live67():
     _llm._post = lambda u, p, k, t: _sent67.append(p) or {
         "choices": [{"message": {"content": json.dumps(
             {"adapter_py": "# x\nADAPTER = {}\ndef extract(raw):\n    return []",
-             "schema_json": "{}"})}}]}
+             "schema_json": "{}", "role_counts": dict.fromkeys(("anchor", "entity", "attribute", "content", "meta", "unmappable"), 0),
+             "attribute_ranking": [], "confidence_cut": None, "unmappable": [], "told": []})}}]}
 
 
 _live67()
