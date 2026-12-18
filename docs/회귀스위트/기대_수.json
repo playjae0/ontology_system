@@ -3,11 +3,11 @@
  "suites": {
   "test_g1_g2": {
    "n": 87,
-   "secs": 5
+   "secs": 6
   },
   "test_places": {
    "n": 31,
-   "secs": 12
+   "secs": 10
   },
   "test_g3": {
    "n": 77,
@@ -15,19 +15,19 @@
   },
   "test_query": {
    "n": 104,
-   "secs": 17
+   "secs": 16
   },
   "test_ops": {
    "n": 62,
-   "secs": 7
+   "secs": 5
   },
   "test_intake": {
    "n": 100,
-   "secs": 21
+   "secs": 19
   },
   "test_ingest_view": {
-   "n": 82,
-   "secs": 38
+   "n": 80,
+   "secs": 37
   },
   "test_coord": {
    "n": 117,
@@ -39,11 +39,11 @@
   },
   "test_safety": {
    "n": 36,
-   "secs": 66
+   "secs": 64
   },
   "test_judge": {
-   "n": 115,
-   "secs": 26
+   "n": 114,
+   "secs": 28
   },
   "test_build": {
    "n": 84,
@@ -51,7 +51,7 @@
   },
   "test_rebuild": {
    "n": 52,
-   "secs": 26
+   "secs": 28
   },
   "test_g6_rehearsal": {
    "n": 18,
@@ -59,11 +59,11 @@
   },
   "test_structure": {
    "n": 123,
-   "secs": 49
+   "secs": 46
   },
   "test_g6_capture": {
    "n": 12,
-   "secs": 15
+   "secs": 16
   },
   "test_g6_close": {
    "n": 41,
@@ -71,7 +71,7 @@
   },
   "test_contract": {
    "n": 70,
-   "secs": 12
+   "secs": 15
   },
   "test_p1_core6": {
    "n": 44,
@@ -91,15 +91,15 @@
   },
   "test_p1_media": {
    "n": 23,
-   "secs": 8
+   "secs": 5
   },
   "test_p2": {
    "n": 69,
-   "secs": 10
+   "secs": 8
   },
   "test_p3_register": {
    "n": 124,
-   "secs": 45
+   "secs": 43
   },
   "test_p3_prompt": {
    "n": 60,
@@ -107,11 +107,11 @@
   },
   "test_p3_gate": {
    "n": 79,
-   "secs": 5
+   "secs": 4
   },
   "test_p3_view": {
    "n": 32,
-   "secs": 7
+   "secs": 6
   },
   "test_p3_recover": {
    "n": 38,
@@ -123,15 +123,15 @@
   },
   "test_p3_ledger": {
    "n": 46,
-   "secs": 4
+   "secs": 3
   },
   "test_p3_flow": {
    "n": 69,
-   "secs": 15
+   "secs": 14
   },
   "test_2a_gateway": {
    "n": 84,
-   "secs": 10
+   "secs": 11
   },
   "test_viewer": {
    "n": 62,
@@ -139,11 +139,11 @@
   },
   "verify_roundtrip": {
    "n": 50,
-   "secs": 1
+   "secs": 0
   },
   "test_site": {
    "n": 42,
-   "secs": 25
+   "secs": 24
   }
  },
  "log": [
@@ -1794,6 +1794,22 @@
    "from": 122,
    "to": 123,
    "why": ""
+  },
+  {
+   "at": "2026-12-17",
+   "head": "7517549",
+   "suite": "test_ingest_view",
+   "from": 82,
+   "to": 80,
+   "why": "B262 보폭 진행 줄 어서션 둘 지움(mock도 묶음 길 · 값 줄 없음)"
+  },
+  {
+   "at": "2026-12-17",
+   "head": "7517549",
+   "suite": "test_judge",
+   "from": 115,
+   "to": 114,
+   "why": "B262 mock 기본은 겹침 어서션 지움(좁히기 mock 갈래 지움)"
   }
  ]
 }

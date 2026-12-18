@@ -179,13 +179,15 @@ run_document(load("CP01"))
 _env = dict(PROSE, doc_id="XB90P", chunks=[dict(C1, source_locator="XB90P-C001")])
 run_document(_env)
 _cid = next(iter(chunks_of("XB90P")))
-_pb = build_prose(_env, load_config("quality"), open_graph("quality"),
-                  [{"chunk_id": _cid, "attach": [],
-                    "entities": [{"surface": "노칭 프레스", "category": "Unit"},
-                                 {"surface": "노칭 커터", "category": "Unit"},
-                                 {"surface": "칼날 마모", "category": "Failure"}],
-                    "relations": [{"src": "칼날 마모", "rel": "occurs_in", "dst": "노칭 프레스"},
-                                  {"src": "칼날 마모", "rel": "occurs_in", "dst": "노칭 커터"}]}])
+_c90 = [{"chunk_id": _cid, "attach": [],
+         "entities": [{"surface": "노칭 프레스", "category": "Unit"},
+                      {"surface": "노칭 커터", "category": "Unit"},
+                      {"surface": "칼날 마모", "category": "Failure"}],
+         "relations": [{"src": "칼날 마모", "rel": "occurs_in", "dst": "노칭 프레스"},
+                       {"src": "칼날 마모", "rel": "occurs_in", "dst": "노칭 커터"}]}]
+from core.build.entry import prejudge as _pj90, _prose_mentions as _pm90   # noqa: E402 — 구축 전 묶음 판정(인입 길 그대로 — B262)
+_pj90(_env, "quality", _pm90(_env, _c90, {"XB90P-C001": _cid}))
+_pb = build_prose(_env, load_config("quality"), open_graph("quality"), _c90)
 for _g in _pb.graphs():
     _g.save()
 _ps = snapshot("XB90")
@@ -206,12 +208,13 @@ _row = {"process_group": "조립", "process_ref": "노칭", "electrode_type": "b
 _tenv = dict(TABLE, doc_type="b90q", doc_id="XB90T",
              records=[dict(_row, source_locator="XB90T-R1", unit="노칭 프레스"),
                       dict(_row, source_locator="XB90T-R2", unit="노칭 커터")])
-_tb = build_table(_tenv, load_config("quality"),
-                  {"doc_type": "b90q", "layer": "quality",
-                   "fields": {"failure": {"role": "entity", "category": "Failure"},
-                              "unit": {"role": "entity", "category": "Unit"}},
-                   "edges": [{"from": "failure", "relation": "occurs_in", "to": "unit"}]},
-                  open_graph("quality"))
+_sc90 = {"doc_type": "b90q", "layer": "quality",
+         "fields": {"failure": {"role": "entity", "category": "Failure"},
+                    "unit": {"role": "entity", "category": "Unit"}},
+         "edges": [{"from": "failure", "relation": "occurs_in", "to": "unit"}]}
+from core.build.entry import _entity_surfaces as _es90                  # noqa: E402 — 구축 전 묶음 판정(인입 길 그대로 — B262)
+_pj90(_tenv, "quality", _es90(_tenv, _sc90))
+_tb = build_table(_tenv, load_config("quality"), _sc90, open_graph("quality"))
 for _g in _tb.graphs():
     _g.save()
 _ts = snapshot("XB90")

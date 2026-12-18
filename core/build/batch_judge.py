@@ -3,7 +3,7 @@
 (카테고리 · 부모 범위)마다 `BATCH`개씩 한 호출로 묻고 **판정 표**를 만든다 · 구축(`build.Builder._judged`)은 LLM 대신 이 표를 읽는다.
 
     prepare  모으기(예고와 같은 길 `entry.plan_resolve`) → 단계 1(홀로 서는 이름) → 그 표로 단계 2(소유 개체에 기대는 언급) ·
-             단계마다 묶음 판정(`fanout.run` 동시) → 묶음 사이 확인 · mock은 표를 짓지 않는다(구축의 mock 판정 — 네 벌 바닥)
+             단계마다 묶음 판정(`fanout.run` 동시) → 묶음 사이 확인 · mock도 같은 길이고 답만 mock 판정 규칙(`_mock` — B262)
     take     적용 — 같은 무리의 새것은 처음 것이 만든 노드에 붙는다 · 표에 없으면 「판정 표 누락」 결함 + 애매
 """
 
@@ -11,7 +11,7 @@ import json
 
 from core import matcher
 from core.build import replay as RP
-from core.llm import fanout, gateway
+from core.llm import fanout, gateway, shape
 from core.state import store
 from core.state.ids import norm
 
@@ -33,12 +33,10 @@ def key(canonical, category, parent, layer):
 
 
 def prepare(b, mentions):
-    """문서 하나의 판정 표를 새로 짓는다 — 실호출에서만 · 돌려주는 것은 셈 `{언급, 묶음, 묶음사이}`."""
+    """문서 하나의 판정 표를 새로 짓는다 — 돌려주는 것은 셈 `{언급, 묶음, 묶음사이}`."""
     for d in (TABLE, MADE, LEAD, PAID):
         d.clear()
     n = {"언급": 0, "묶음": 0, "묶음사이": 0}
-    if gateway.use_mock():
-        return n
     for stage, settle in (([m for m in mentions if not m.get("owner")], None), ([m for m in mentions if m.get("owner")], _settle)):
         _judge(b, _collect(b, stage, settle), n)
     return n
@@ -113,9 +111,26 @@ def _ask(job):
                                                    "path": c.get("path")} for i, c in enumerate(job["cands"], 1)],
             "mentions": [{"no": i, "surface": it["surface"], "path": it["where"], "text": it["text"]}
                          for i, it in enumerate(job["items"], 1)], **({"across": True} if job.get("across") else {})}
-    out = gateway.chat([{"role": "system", "content": gateway.prompt_for("judge_batch", {it0["layer"]: it0["cfg"]}, "judge")},
-                        {"role": "user", "content": json.dumps(body, ensure_ascii=False)}], json_schema=SCHEMA, point="judge_batch")
+    if gateway.use_mock():
+        gateway.mock("judge_batch", f"{job['id']} · 언급 {len(job['items'])} · 후보 {len(job['cands'])}")
+        out = shape.check(SCHEMA, _mock(job))
+    else:
+        out = gateway.chat([{"role": "system", "content": gateway.prompt_for("judge_batch", {it0["layer"]: it0["cfg"]}, "judge")},
+                            {"role": "user", "content": json.dumps(body, ensure_ascii=False)}], json_schema=SCHEMA, point="judge_batch")
     return {r["no"]: r for r in out["mentions"]}
+
+
+def _mock(job):
+    """mock 답 — 판정 규칙은 `matcher.mock_pick`(문서 7 표 7.1): 문턱 이상 같다 · 0보다 크면 애매 · 0이면 새것(무리 = 앞의 새것 중 같은
+    규칙으로 문턱 이상인 첫 것의 무리 · 확신은 그 점수 · 없으면 제 번호) · 묶음 사이 확인도 같은 규칙."""
+    thr, rows, news = matcher.threshold(), [], []
+    for i, it in enumerate(job["items"], 1):
+        best, s = matcher.mock_pick(it["canonical"], job["cands"])
+        grp, g_s = (None, s) if s else next(((g, x) for g, nm in news if (x := matcher.mock_pick(it["canonical"], [{"id": g, "canonical": nm}])[1]) >= thr), (i, 0.0))
+        news += [(grp, it["canonical"])] if grp == i else []
+        rows.append({"no": i, "판단": SAME if s >= thr else UNSURE if s else NEW, "무리": grp, "확신": g_s, "까닭": "mock 판정 규칙",
+                     "후보": next((n for n, c in enumerate(job["cands"], 1) if c["id"] == best), None)})
+    return {"mentions": rows}
 
 
 def _call(jobs, n):

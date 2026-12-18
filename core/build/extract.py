@@ -462,10 +462,10 @@ def _chunk_info(entry, i, m, locator, label, tokens, lens, place=None, coord=Non
 def _call_unit(doc_id, unit, cfg, vocab, hints, pages):
     """**추출 단위 하나**(B125 ① — 슬라이드 · 쪽 = 한 호출 · 그 밖은 청크 하나) — 근거 청크마다의 항목 목록.
 
-    mock · 힌트는 청크마다 지금 그대로(한 호출로 센다) · 실호출은 묶음을 합친 한 청크 + 캡처(있으면)로 한 번 묻고 답을 근거
-    청크로 나눈다(`extract_unit.split` — 개체는 그 글자가 든 청크 · 관계 · 관련 링크는 본문 청크)."""
+    힌트(mock 자산 — 청크 위치가 열쇠인 답)는 청크마다(한 호출로 센다) · 그 밖은 묶음을 합친 한 청크 + 캡처(있으면)로 한 번 묻고 답을
+    근거 청크로 나눈다(`extract_unit.split` — 개체는 그 글자가 든 청크 · 관계 · 관련 링크는 본문 청크 · mock도 같은 길 — 답만 문형 규칙 · B262)."""
     from core.build import extract_unit as EU
-    if gateway.use_mock() or hints:
+    if hints:
         return [_call_chunk(doc_id, cid, c, cfg, vocab, hints) for cid, c in unit]
     unit, sent, bid = EU.sent(unit, pages)         # 보낼 입력 — 판독이 있는 쪽은 판독을 실은 뒤(B170)
     if bid is None:
@@ -646,9 +646,9 @@ def extract(env, cfg, chunk_ids_by_locator, vocab, *, lens=None, skip=(), notice
     rows, ref_skipped, lens_skipped = _todo(env, chunk_ids_by_locator, skip)
     from core.build import extract_unit as EU
     units = EU.group(rows)                              # 추출 단위 — 슬라이드 · 쪽은 한 호출 (B125 ①)
-    pages, cap_why = EU.capture(env) if (units and not gateway.use_mock()) else ({}, None)
+    pages, cap_why = EU.capture(env) if units else ({}, None)       # 캡처는 파싱이 켰을 때만(`env["capture"]` — mock은 끈다)
     cap = None
-    if env.get("capture") and units and not gateway.use_mock():
+    if env.get("capture") and units:
         has = sum(1 for u in units if pages.get(EU.page_of(u)) is not None)
         cap = {"있음": has, "없음": len(units) - has, **({"사유": cap_why} if cap_why else {})}
     again = {n for n, u in enumerate(units) if _unit_hit(u, cfg, hints, pages)}     # 다시 쓸 단위 (B135 ①)

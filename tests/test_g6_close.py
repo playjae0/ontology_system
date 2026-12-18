@@ -555,7 +555,9 @@ _bd212, _in212 = set(), False                                                   
 for _i, ln in enumerate(_blk199):
     _in212 = "판정 묶음 —" in ln or (_in212 and ln.startswith(("   ── ", "      ")))
     _bd212 |= {_i} if _in212 else set()
-_rest199 = [ln for _i, ln in enumerate(_blk199) if ln not in _r208 and not ln.startswith("          └") and _i not in _bd212]
+# 고침(B262 — mock도 묶음 판정 길이라 묶음마다 한 줄(B257 실호출 화면)이 선다 · 값마다의 진행 줄이 아니다 — 행 줄처럼 밖에서 잰다)
+_rest199 = [ln for _i, ln in enumerate(_blk199) if ln not in _r208 and not ln.startswith("          └") and _i not in _bd212
+            and not re.match(r"\s+묶음 판정 \d+/\d+묶음", ln)]
 show("B199 ⓐ ⓑ PFMEA01 --step [4/7] ~ 판정 결과 40줄 이하(행 줄 밖) · 행은 한 줄씩 · 쌍별 예고 전부는 export/plan_PFMEA01.md · "
      "진행 줄 0(-v만) · 판정 결과에 「표기: 판정 전 → 판정 뒤」 줄 · 값 0인 쌍 줄 0",
      _blk199 and len(_rest199) <= 40 and len(_r208) == len({ln.split()[0] for ln in _r208}) and any("plan_PFMEA01.md" in ln for ln in _blk199)

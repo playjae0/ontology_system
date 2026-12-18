@@ -716,12 +716,8 @@ def judge_progress(total, stage=None, every=0, stride=None):
     """판정 진행 줄 — 보폭마다 **새 줄로** 남긴다 (B73 ① · B75 ③ⓑ · 보폭 B81 ④).
 
     보폭은 **값 N개마다**다(`--progress-every` · 설정 키 `PROGRESS_EVERY` · 기본 25).
-    구판은 `total // 10`이라 문서가 크면 텀이 길고 작으면 매 값이었다 — 사람이
-    기다리는 시간은 값 수에 비례하지 않는다(사내 실측 2026-09-22).
-
-
-    2만 토큰을 쓰고 나서야 비용을 알았다는 것이 이 줄이 생긴 이유다. 좌표 태깅
-    진행 줄(B69 ②)과 같은 자리·같은 결이다.
+    구판은 `total // 10`이라 문서가 크면 텀이 길고 작으면 매 값이었다(사내 실측 2026-09-22).
+    2만 토큰을 쓰고 나서야 비용을 알았다는 것이 이 줄이 생긴 이유다(좌표 태깅 진행 줄 B69 ②와 같은 결).
 
     **`\r` 덮어쓰기를 버렸다**(B75 ③ⓑ): 같은 줄을 덮으면 터미널 스크롤에도, 로그
     파일에도 남지 않는다 — 중단된 실행에서 「어디까지 얼마를 썼나」를 사후에 볼 수
@@ -748,9 +744,11 @@ def judge_progress(total, stage=None, every=0, stride=None):
         if stage is not None:                        # 값은 대장 행이 센다(`row_printer`) — 여기는 판정 호출(B142 ⑥)
             stage["호출"] = n
             stage.setdefault("t0", __import__("time").monotonic())
-        if b and not TALLY["값"]:                    # 구축 전 묶음 판정(B257 ③ — 묶음마다 한 줄)
+        if b and not TALLY["값"]:                    # 구축 전 묶음 판정(B257 ③ — 묶음마다 한 줄 · `--step-every`는 묶음 N개마다 묻는다 — B262)
             _screen.inline(_screen.event_line({"단계": "묶음 판정", "때": "진행", "i": n, "n": b,
                                                "덧": [f"언급 {stats.get('언급', 0):,}"]}, (stage or {}).get("t0")), "prog")
+            if every and n % every == 0:
+                _judge_gate(TALLY["값"], n, total_now(), gateway.usage_total())
             return
         u = gateway.usage_total()
         if n == 1 or n % step_n == 0 or n == total_now():

@@ -466,8 +466,8 @@ _rows_b = _ledger_rows(DIDS)
 _nb = _end_numbers(OUT_B)
 show("ⓑ 재인입 LLM 호출 0(판정 · 추출 · 태깅 — 첫 인입은 판정·추출 > 0) · 사람 판단 기록 수 불변 · 끝 줄의 수 = 실행 누계 = "
      "대장 행 수(재생 = 경로 replay 행 · 재판정 = 사유가 적힌 행)",
-     C_B.get("judge", 0) == C_B.get("extract", 0) == C_B.get("coord_tag", 0) == 0
-     and C_FIRST.get("judge", 0) > 0 and C_FIRST.get("extract", 0) > 0 and len(oplog.read()) == N_OPS
+     C_B.get("judge_batch", 0) == C_B.get("extract", 0) == C_B.get("coord_tag", 0) == 0
+     and C_FIRST.get("judge_batch", 0) > 0 and C_FIRST.get("extract", 0) > 0 and len(oplog.read()) == N_OPS
      and _nb == {k: _J[k] for k in _nb} and _nb.get("재생") == sum(r.get("path") == "replay" for r in _rows_b)
      and _nb.get("재판정") == sum(bool(r.get("replay")) for r in _rows_b),
      f"첫 인입 {C_FIRST} → 재구축 {C_B or '{}'} · 기록 {N_OPS} → {len(oplog.read())} · 끝 줄 {_nb}")
@@ -565,7 +565,7 @@ _rows_d = _ledger_rows(DIDS)
 _order_d = [m.group(1) for m in re.finditer(r"^\s+\d+\. (\S+)", OUT_D, re.M)]
 show("ⓓ --no-replay ⇒ 판정이 LLM으로(호출 > 0) · 대장 경로에 재생 0 · 끝 줄 「끔」 / 재구축 순서 = 처음 인입 순서(화면 계획 · "
      "새 문서 대장 · RFQ01을 마지막에 다시 넣어도 그 자리)",
-     _rc == 0 and _r.get("status") == "성공" and C_D.get("judge", 0) > 0
+     _rc == 0 and _r.get("status") == "성공" and C_D.get("judge_batch", 0) > 0
      and not any(r.get("path") == "replay" for r in _rows_d) and RP.STATS["끔"] > 0 and RP.STATS["재생"] == 0
      and DIDS == _order == _reg2 == _reg3 == _order_d == list(store.read(store.DOC_REGISTRY, {})),
      f"LLM {C_D} · 끔 {RP.STATS['끔']} · 처음 인입 {DIDS} · 계획 {_order} → {_order_d} · 대장 {_reg2}")
@@ -805,12 +805,16 @@ show("B167 ⓒ 판정과 확정 사이에 후보가 하나 더 서면(시험이 
      f"근거 바뀜 {_moved} · 나머지 경로 {sorted({r.get('path') for r in _rest})} · 재생 {dict(RP.DOC)}")
 
 _base165()
+_gp = open_graph("process")          # 고침(B262 — 묶음 판정의 후보는 구축 전 그래프 · 같은 문서의 앞 이름은 무리라 후보 있는 값은 미리 선 노드로)
+_gp.add_node("노칭::B172 기존 후보", "Property", "auto", provenance=["(시험 B172 ⓓ)"], _scoped=True, polarity="none",
+             scope="노칭", base_name="b172 기존 후보")
+_gp.save()
 run_document(_pf165(), extract_only=True)
 _p172 = LG.read_partial(_PF)
 _due172 = [r for r in _p172["rows"] if r.get("role") in RP.ROLES and r.get("basis")
            and not (r.get("path") == "none" and r.get("verdict") == "new")]          # 후보 0으로 끝난 새 노드는 재생 대상이 아니다(B142)
 #: 가드로 내려갔던 행 — 판정은 임계 이상(대역 0.9)이라 했는데 가드가 불확실로 적었다(B172 전 대장의 꼴 · 시험이 바꾼다)
-_gd172 = next(r for r in _due172 if str(r.get("path")).endswith("+judge"))
+_gd172 = next(r for r in _due172 if str(r.get("path")).endswith("+judge") and r.get("candidates_n"))
 _gd172.update(verdict="uncertain", node_id=None, nearest={"by": "가드", "id": None, "canonical": None})
 store.write(LG.partial_name(_PF), _p172)
 _pv172, _s172 = gateway.prompt_version, _MT172._similarity

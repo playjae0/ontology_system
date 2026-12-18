@@ -1,0 +1,280 @@
+{
+ "_": "B262 — core · parser · cli의 `use_mock()` 자리 전수(함수 단위). 갈래: 답의 출처(LLM 대신 mock 답을 꺼낸다 — 그대로) · 길 밖(표시 · 안전장치 · 설정 점검 · mock 세계 자산 — 판정 · 조립 · 쓰기 길이 아니다) · 길의 갈림은 0(지웠다).",
+ "sites": [
+  {
+   "자리": "cli/_entry.py:run",
+   "갈래": "길 밖",
+   "까닭": "명령 로그 머리의 모드 표시"
+  },
+  {
+   "자리": "cli/_gate.py:require_live_or_allow",
+   "갈래": "길 밖",
+   "까닭": "mock 산출 관문(--allow-mock) — 무엇으로 도는지 말하고 막는 안전장치"
+  },
+  {
+   "자리": "cli/_screen.py:_run",
+   "갈래": "길 밖",
+   "까닭": "진행 줄(10초) — mock은 움직임이 있을 때만 · 화면"
+  },
+  {
+   "자리": "cli/doctor_view.py:config_lines",
+   "갈래": "길 밖",
+   "까닭": "점검 화면의 모드 줄"
+  },
+  {
+   "자리": "cli/doctor_view.py:state_line",
+   "갈래": "길 밖",
+   "까닭": "점검 화면의 상태 줄"
+  },
+  {
+   "자리": "cli/interview.py:_summarize",
+   "갈래": "답의 출처",
+   "까닭": "문답 확정 요약 — mock 답은 답한 질문에서 규칙으로"
+  },
+  {
+   "자리": "cli/interview.py:_interview_round",
+   "갈래": "답의 출처",
+   "까닭": "문답 라운드 — mock 답은 관찰 열 · 사람 말 규칙"
+  },
+  {
+   "자리": "cli/ops.py:_alias_audit",
+   "갈래": "길 밖",
+   "까닭": "LLM 비용 전 사전 점검(실호출 설정을 잰다)"
+  },
+  {
+   "자리": "cli/parse.py:injections",
+   "갈래": "답의 출처",
+   "까닭": "파서 주입 함수 — 실호출 함수 또는 None(mock 답은 파서의 고정 규칙) · 캡처는 실호출 답의 재료(문형 규칙은 글자만)"
+  },
+  {
+   "자리": "cli/query.py:generate",
+   "갈래": "답의 출처",
+   "까닭": "질의 답 — mock 답은 두 채널 정형 나열"
+  },
+  {
+   "자리": "cli/query.py:main",
+   "갈래": "길 밖",
+   "까닭": "질의 화면 — 렌더 표시"
+  },
+  {
+   "자리": "cli/register/confirm.py:cmd_doctypes",
+   "갈래": "길 밖",
+   "까닭": "등록 목록 화면의 모드 꼬리"
+  },
+  {
+   "자리": "cli/register/draft.py:draft",
+   "갈래": "답의 출처",
+   "까닭": "어댑터 초안 — mock 답은 fixture"
+  },
+  {
+   "자리": "cli/register/recheck.py:revise_line",
+   "갈래": "길 밖",
+   "까닭": "다음 줄 안내의 플래그"
+  },
+  {
+   "자리": "cli/register/rehearsal.py:main",
+   "갈래": "길 밖",
+   "까닭": "리허설 기록의 출처 표지"
+  },
+  {
+   "자리": "cli/register/variant.py:told_of",
+   "갈래": "답의 출처",
+   "까닭": "사람 말 읽기 — mock 답은 규칙(mock_told)"
+  },
+  {
+   "자리": "cli/register/view.py:_ask_llm_coord",
+   "갈래": "답의 출처",
+   "까닭": "좌표 LLM 보조 — mock 보조 답은 정확 일치뿐이라 끔과 같다(묻지 않는다)"
+  },
+  {
+   "자리": "cli/scan.py:adapters",
+   "갈래": "길 밖",
+   "까닭": "mock 세계의 내장 어댑터 폴더(자산)"
+  },
+  {
+   "자리": "cli/show_near.py:cmd_near",
+   "갈래": "길 밖",
+   "까닭": "해시 벡터 유사도 안내 한 줄"
+  },
+  {
+   "자리": "cli/vectors.py:main",
+   "갈래": "길 밖",
+   "까닭": "임베딩 사전 점검(실호출 설정을 잰다)"
+  },
+  {
+   "자리": "cli/viewer/data.py:health",
+   "갈래": "길 밖",
+   "까닭": "뷰어 상태 칸의 모드 표시"
+  },
+  {
+   "자리": "core/build/batch_judge.py:_ask",
+   "갈래": "답의 출처",
+   "까닭": "개체 묶음 판정 — mock 답은 mock 판정 규칙(matcher.mock_pick)"
+  },
+  {
+   "자리": "core/build/deck.py:decker",
+   "갈래": "답의 출처",
+   "까닭": "덱 구조 판단 — mock 답은 힌트"
+  },
+  {
+   "자리": "core/build/extract.py:_candidates_for",
+   "갈래": "답의 출처",
+   "까닭": "추출 — mock 답은 문형 규칙"
+  },
+  {
+   "자리": "core/build/extract.py:_calls_begin",
+   "갈래": "답의 출처",
+   "까닭": "호출 보존 — 실호출 답의 저장(mock 답은 결정적 · 다시 만든다)"
+  },
+  {
+   "자리": "core/build/extract.py:_mock_candidates",
+   "갈래": "길 밖",
+   "까닭": "문형 규칙이 실호출에서 불리면 명시적 실패(경계)"
+  },
+  {
+   "자리": "core/build/extract.py:_load_hints",
+   "갈래": "답의 출처",
+   "까닭": "추출 힌트 — mock 자산(청크 위치가 열쇠인 답)"
+  },
+  {
+   "자리": "core/build/interpret.py:interpreter",
+   "갈래": "답의 출처",
+   "까닭": "쪽 해석 — mock 답은 힌트"
+  },
+  {
+   "자리": "core/build/outline.py:run",
+   "갈래": "답의 출처",
+   "까닭": "문서 개요 — mock 답은 _mock"
+  },
+  {
+   "자리": "core/build/reading.py:reader",
+   "갈래": "답의 출처",
+   "까닭": "쪽 판독 — mock 답은 힌트"
+  },
+  {
+   "자리": "core/build/reinforce.py:run",
+   "갈래": "답의 출처",
+   "까닭": "연결 보강 — mock 답은 시험이 넣는 SELECT(없으면 판정 없음) · 미리 묻기는 실호출 답을 동시에 받아 둔다"
+  },
+  {
+   "자리": "core/build/sheet_tree.py:ask",
+   "갈래": "답의 출처",
+   "까닭": "시트 구조 — mock 답은 힌트 · 규칙"
+  },
+  {
+   "자리": "core/build/sheet_tree.py:ingest",
+   "갈래": "길 밖",
+   "까닭": "구조 기록의 출처 표지"
+  },
+  {
+   "자리": "core/llm/check.py:mock_state",
+   "갈래": "길 밖",
+   "까닭": "llm-check 모드 줄"
+  },
+  {
+   "자리": "core/llm/embeddings.py:_local",
+   "갈래": "답의 출처",
+   "까닭": "임베딩 갈래(로컬 · 게이트웨이) — 실호출 설정"
+  },
+  {
+   "자리": "core/llm/embeddings.py:embed",
+   "갈래": "답의 출처",
+   "까닭": "임베딩 — mock 답은 sha256 벡터"
+  },
+  {
+   "자리": "core/llm/embeddings.py:backend_id",
+   "갈래": "답의 출처",
+   "까닭": "벡터 판 — mock 답의 판"
+  },
+  {
+   "자리": "core/llm/fanout.py:concurrency",
+   "갈래": "답의 출처",
+   "까닭": "동시 수 — 답을 기다리는 시간만 줄인다(결과는 입력 차례 · 같은 길) · mock 답은 즉시라 1"
+  },
+  {
+   "자리": "core/llm/gateway.py:mode_line",
+   "갈래": "길 밖",
+   "까닭": "모드 줄"
+  },
+  {
+   "자리": "core/llm/gateway.py:ask",
+   "갈래": "답의 출처",
+   "까닭": "지시문 + JSON 답 — mock 답은 mock()(같은 꼴 검사)"
+  },
+  {
+   "자리": "core/llm/points.py:image_summarizer",
+   "갈래": "답의 출처",
+   "까닭": "그림 요약 — mock 답은 파서 고정 문자열"
+  },
+  {
+   "자리": "core/llm/points.py:coord_picker",
+   "갈래": "답의 출처",
+   "까닭": "좌표 태깅 — mock 답은 닫힌 목록 정확 일치"
+  },
+  {
+   "자리": "core/llm/points.py:sheet_judge",
+   "갈래": "답의 출처",
+   "까닭": "시트 역할 — mock 답은 로직과 같은 답"
+  },
+  {
+   "자리": "core/llm/preflight.py:_live",
+   "갈래": "길 밖",
+   "까닭": "LLM 비용 전 사전 점검(실호출 설정을 잰다)"
+  },
+  {
+   "자리": "core/llm/struct_map_pass.py:struct_mapper",
+   "갈래": "답의 출처",
+   "까닭": "구조 지도 — mock 답은 휴리스틱"
+  },
+  {
+   "자리": "core/matcher.py:match",
+   "갈래": "답의 출처",
+   "까닭": "판정 한 자리 — mock 답은 mock 판정 규칙(mock_pick)"
+  },
+  {
+   "자리": "core/matcher.py:second",
+   "갈래": "답의 출처",
+   "까닭": "다시 묻기 — mock 답은 1차 그대로"
+  },
+  {
+   "자리": "core/matcher.py:decide",
+   "갈래": "답의 출처",
+   "까닭": "골격 칸 · 닫힌 분류 판단 — mock 답은 「다르다」(None)"
+  },
+  {
+   "자리": "core/matcher.py:_evidence",
+   "갈래": "길 밖",
+   "까닭": "가장 가까운 후보의 판단 주체 표지"
+  },
+  {
+   "자리": "core/paths.py:home",
+   "갈래": "길 밖",
+   "까닭": "상태 루트 — mock 세계는 state_mock"
+  },
+  {
+   "자리": "core/query/query.py:_link_llm",
+   "갈래": "답의 출처",
+   "까닭": "질의 링크 — mock 답은 SELECT · 실호출 설정 점검"
+  },
+  {
+   "자리": "core/state/alias_review.py:_ask",
+   "갈래": "답의 출처",
+   "까닭": "동의어 검토 — 기록의 모델 칸(mock 답은 _mock)"
+  },
+  {
+   "자리": "core/state/catalog.py:_mock",
+   "갈래": "길 밖",
+   "까닭": "공통 config 없을 때 mock 세계는 초안(자산) · 실호출은 명시적 실패"
+  },
+  {
+   "자리": "core/state/init.py:guarded",
+   "갈래": "길 밖",
+   "까닭": "운영 루트 클린 확인(안전장치)"
+  },
+  {
+   "자리": "core/state/registry.py:all_doc_types",
+   "갈래": "길 밖",
+   "까닭": "mock 세계의 내장 등록(자산)"
+  }
+ ]
+}

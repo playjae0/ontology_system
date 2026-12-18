@@ -373,13 +373,11 @@ _MT74.reset_stats()
 _run72(_env75("B75AUTO", [f"노칭 항목{i:02d}변형" for i in range(6)]))
 _led75 = (_LG74.read("B75AUTO") or {}).get("rows") or []
 _paths75 = {r["path"] for r in _led75}
-show("① 임베딩 미설정·auto에서 인입이 끝까지 돌고 겹침으로 좁힌다",
-     "overlap+judge" in _paths75 and "embedding+judge" not in _paths75
-     and _MT74.STATS["겹침"] >= 1,
+show("① 임베딩 미설정·auto에서 인입이 끝까지 돌고 겹침으로 좁힌다(고침 B262 — 판정은 묶음 판정 · 좁힘은 대장의 narrow 칸)",
+     "batch+judge" in _paths75 and {r.get("narrow") for r in _led75 if r.get("path") == "batch+judge"} == {"겹침"}
+     and _MT74.STATS["겹침"] >= 1 and _MT74.STATS["임베딩"] == 0,
      f"path {sorted(_paths75)} · 겹침 {_MT74.STATS['겹침']} · "
      f"임베딩 {_MT74.STATS['임베딩']}")
-show("① mock의 기본은 겹침이다 (회귀 세계 불변 — sha256 벡터를 쓰지 않는다)",
-     narrow.narrow_choice() == ("overlap", "mock"), str(narrow.narrow_choice()))
 
 _seen75 = []
 _e0 = _EM75.embed
@@ -514,8 +512,8 @@ from core.build.entry import Stopped as _ST75                        # noqa: E40
 
 
 def _stop75(stats):
-    if stats.get("판정", 0) >= 3:
-        raise _ST75("사람이 멈췄다 — 판정 값 3/20 (그래프 쓰기 0)")
+    if stats.get("판정", 0) >= 1:               # 묶음 판정 첫 묶음 끝(고침 B262 — 판정은 구축 전 묶음 · 이름 하나씩이 아니다)
+        raise _ST75("사람이 멈췄다 — 판정 묶음 1 (그래프 쓰기 0)")
 
 
 _MT74.PROGRESS = _stop75

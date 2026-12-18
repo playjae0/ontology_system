@@ -436,19 +436,7 @@ def match(surface, candidates, category, cfg=None, *, where=None):
     if not gateway.use_mock():
         return judge(surface, pool, category, cfg, path=path, where=where)
     gateway.mock("judge", f"'{surface}' vs 후보 {len(pool)}")
-
-    best, score = None, 0.0
-    for c in pool:
-        # canonical에는 포함 규칙까지 적용하지만(표기 변형 흡수 — "노칭정밀도" ↔
-        # "노칭::노칭 정밀도"), **alias에는 정확 일치만** 적용한다. alias는 조립 전
-        # 표면형이라("노칭 프레스") 포함 규칙을 걸면 "cathode 노칭 프레스"가 무극성
-        # 노드에 흡수된다 — 다른 실물이 한 노드가 되는 사고다(D-39).
-        s = max([_similarity(surface, c["canonical"])]
-                + [1.0 for a in c.get("aliases") or []
-                   if norm(a) == norm(surface)])
-        if s > score:
-            best, score = c["id"], s
-
+    best, score = mock_pick(surface, pool)
     if score >= threshold():
         return {"type": MATCH, "matched_id": best, "confidence": score, "path": path}
     if score > 0.0:
@@ -456,6 +444,18 @@ def match(surface, candidates, category, cfg=None, *, where=None):
         return {"type": UNCERTAIN, "matched_id": None, "confidence": score,
                 "path": path, "nearest_id": best}
     return {"type": NEW, "matched_id": None, "confidence": 0.0, "path": path}
+
+
+def mock_pick(surface, pool):
+    """**mock 판정 규칙**(문서 7 표 7.1 — mock 답을 만드는 자리 하나 · 개체 묶음 판정의 mock 답 · `match`의 mock 갈래가 쓴다) —
+    `(가장 가까운 후보 id, 점수)`. canonical은 포함 규칙까지(표기 변형 흡수 — "노칭정밀도" ↔ "노칭::노칭 정밀도") · **alias는 정확
+    일치만**(조립 전 표면형이라 포함 규칙을 걸면 "cathode 노칭 프레스"가 무극성 노드에 흡수된다 — D-39)."""
+    best, score = None, 0.0
+    for c in pool:
+        s = max([_similarity(surface, c["canonical"])] + [1.0 for a in c.get("aliases") or [] if norm(a) == norm(surface)])
+        if s > score:
+            best, score = c["id"], s
+    return best, score
 
 
 def _pool(candidates, category):
@@ -582,8 +582,8 @@ def _evidence(v, cands):
 
 
 def resolve(surface, category, layer, graph, dictionary, *, scoped=True,
-            parent=None, place=None, pre=None, where=None):
-    """후보 조립 + 판정의 2단을 한 번에 — mock 개체 판정(`build._judged` — 실호출은 묶음 판정 표 · B257)과 골격 단의 문(`also_gate`)이 부른다.
+            parent=None, place=None):
+    """후보 조립 + 판정의 2단을 한 번에 — 골격 단의 문(`also_gate`)이 부른다(개체 판정은 묶음 판정 표 — B257 · B262).
 
     돌려주는 것은 `(분기, node_id 또는 None, 점수, 판정 dict)` 튜플이다 — 네 번째는
     `match`의 반환 그대로이고, 대장이 적을 사실(경로·후보 수)이 거기 있다(B74 ②). **계약의 정본은
@@ -594,9 +594,8 @@ def resolve(surface, category, layer, graph, dictionary, *, scoped=True,
     cfg = load_config(layer)
     LAST_NARROW.clear()
     cands = candidates(surface, category, layer, graph, dictionary,
-                       scoped=scoped, parent=parent, cfg=cfg, place=place, pre=pre)
-    where = place.names() if place else where     # 값의 경로 — 판정 입력(B142 ② · 이름 규칙 밖은 호출부의 경로 — B181 ②)
-    v = match(surface, cands, category, cfg, where=where)
+                       scoped=scoped, parent=parent, cfg=cfg, place=place)
+    v = match(surface, cands, category, cfg, where=place.names() if place else None)     # 값의 경로 — 판정 입력(B142 ②)
     _evidence(v, cands)
     if place is not None:                         # 견준 사실 — 대장 행이 옮긴다(화면 줄 · B142 ⑥)
         v["apart"] = sorted(set(place.apart))[:5] or None
