@@ -206,7 +206,7 @@ with tempfile.TemporaryDirectory(prefix="b105_") as td:
     _n = [0]
 
     def _variant(ad, swaps):
-        src = (FX / "adapters" / f"{ad}.py").read_text(encoding="utf-8")
+        src = (FX / "old_adapters" / f"{ad}.py").read_text(encoding="utf-8")
         for old, new in swaps:
             assert old in src, old
             src = src.replace(old, new)
@@ -230,7 +230,7 @@ with tempfile.TemporaryDirectory(prefix="b105_") as td:
         m = re.search(r"열을 바꾸면 (\d+)/(\d+) 맞는다", line)
         _ok_b.append((lay, "맞바꿈", not ok and "[FAIL]" in line and "뒤바뀌었거나 매핑이 틀렸다" in line
                       and m and int(m.group(1)) * 2 > int(m.group(2)), line.strip()[:150]))
-    ok, line, tail = _g4i(FX / "adapters" / "cp.py", "cp", "CP01.xlsx")
+    ok, line, tail = _g4i(FX / "old_adapters" / "cp.py", "cp", "CP01.xlsx")
     _ok_b.append(("process", "일부", ok and "[PASS]" in line and "어긋남 1행" in line
                   and any("상위 '스태킹' ↛ 하위 '노칭'" in t for t in tail) and any("⚠ 경고" in t for t in tail),
                   line.strip()[:150]))
@@ -241,7 +241,7 @@ with tempfile.TemporaryDirectory(prefix="b105_") as td:
     # 문턱은 손잡이 — 1%면 같은 표본(어긋남 1/30)이 FAIL
     _P.knobs().write_text(json.dumps({"coord_pair_pct": 1}), encoding="utf-8")
     KB.reset()
-    ok1, line1, _t = _g4i(FX / "adapters" / "cp.py", "cp", "CP01.xlsx")
+    ok1, line1, _t = _g4i(FX / "old_adapters" / "cp.py", "cp", "CP01.xlsx")
     _P.knobs().unlink()
     KB.reset()
     _ok_b.append(("process", "문턱1", "[FAIL]" in line1 and "문턱 1%" in line1, line1.strip()[:110]))
@@ -251,7 +251,7 @@ show("ⓑ 관문 G4I — 상위·하위를 바꾼 표본은 FAIL + 「열을 바
 # 검수 화면은 같은 표 — 리허설 파싱(운영 파서) 위에서 같은 판정 · 같은 해소
 from cli.register import _load as _rload                       # noqa: E402 — 검수 화면과 같은 로더
 from core.state.bootstrap import coord_layer as _coord_layer       # noqa: E402
-_res = pipeline.parse(_rload(FX / "adapters" / "cp.py", "b105_cp"), "B105REV", str(RAW / "CP01.xlsx"),
+_res = pipeline.parse(_rload(FX / "old_adapters" / "cp.py", "b105_cp"), "B105REV", str(RAW / "CP01.xlsx"),
                       layer=_coord_layer())
 _rt = RV.pair_table(_res)
 show("ⓑ 검수 화면(register review)의 쌍 표 = 관문 G4I의 쌍 표 (같은 판정 · 닫힌 목록 해소)",
@@ -781,7 +781,7 @@ with contextlib.redirect_stdout(io.StringIO()):
 _clean_acks()
 with contextlib.suppress(Exception):
     registry.unregister("b237cp")                                              # 등록 단은 클린이 남긴다 — 다시 돌 때
-_P.ensure(_P.adapters("b237cp.py")).write_text((_FX237.ADAPTERS / "cp.py").read_text(encoding="utf-8").replace(
+_P.ensure(_P.adapters("b237cp.py")).write_text(((_FX237.ROOT_DIR / "old_adapters" / "cp.py")).read_text(encoding="utf-8").replace(
     '"doc_type": "cp"', '"doc_type": "b237cp"').replace('"required": ["process_ref", "설비", "관리항목"]', '"required": ["설비", "관리항목"]'),
     encoding="utf-8")                                                                   # 공정명 빈 칸을 받는 판(창작)
 _P.ensure(_P.schemas("b237cp.json")).write_text(_J237.dumps({**_J237.loads(_P.fixture_schemas("cp.json").read_text(

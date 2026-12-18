@@ -55,7 +55,7 @@ def cases():
             "C1", {"text": "가", "process_ref": "노칭"}, load_config(_coord), {}),
         "judge": lambda: matcher.match("가", [n], "Unit"),
         "embed": lambda: embeddings.embed("가"),
-        "generate": lambda: __import__("cli.register.draft", fromlist=["x"])._draft_live("cp", 0),
+        "generate": lambda: __import__("cli.register.table", fromlist=["x"]).judge("cp", {}),   # ⑤ 표 대응표 판단(B265)
         "link": lambda: Q.link("노칭", Dictionary({}), {_coord: g}),
         "answer": lambda: __import__("cli.query", fromlist=["x"]).generate(
             {"question": "가", "facts": [], "chunks": [], "path": "graph_fact",

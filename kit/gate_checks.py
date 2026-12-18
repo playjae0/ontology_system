@@ -164,54 +164,6 @@ def check_shapes(schema, mod):
     return not bad
 
 
-def check_ledger_coverage(schema, mod):
-    """**G4G — 스키마 `fields` 전부에 대장 행이 있는가** (B76 ②).
-
-    대장은 프로파일 ∪ 어댑터가 쓰는 열의 (열 · 필드) 쌍마다 행을 세운다(B76 ② · B162).
-    그래도 **스키마에 있는데 행이 없는 필드**는 대장을 세우는 자리가 빠뜨린 것이다 —
-    그 필드는 기계 제안 대조와 「이어가기」에서 빠진다 — 사람이 판정할 것이 아니라
-    FAIL이다. 문면은 그 필드 · 어댑터 열 · 같은 열의 다른 필드를 말한다.
-
-    대장 경로가 없으면 대상이 아니다(킷 단독 실행).
-    """
-    if not tables.LEDGER or not Path(tables.LEDGER).exists():
-        return True
-    try:
-        rows = json.load(open(tables.LEDGER, encoding="utf-8"))
-        # 대장 파일의 실물 키는 `columns`다(등록이 쓰는 꼴) — 목록으로 주는
-        # 호출도 받는다(킷을 단독으로 쓰는 자리).
-        if isinstance(rows, dict):
-            rows = rows.get("columns") or rows.get("rows") or []
-    except Exception as e:
-        return show("G4G  열 판정 대장이 스키마 필드 전부를 덮는다",
-                    False, f"대장을 읽지 못했다 — {type(e).__name__}: {e}")
-    fields, _blocks = load_blocks(schema)
-    if not fields:
-        return True
-    have = {r.get("field") for r in (rows or []) if r.get("field")}
-    cols = (getattr(mod, "ADAPTER", {}).get("expects") or {}).get("columns") or {}
-    struct = structural_fields()
-    miss = [f for f in sorted(fields) if f not in have and f not in struct]
-    absent = [f for f in miss if f not in cols] if tables.VARIANT else []   # 변형 — 그 양식에 없는 필드는 비어 들어온다 (B220 ①)
-    if absent:
-        print(f"      없는 필드 {len(absent)} — 비어 들어온다(이 양식에 열이 없다): {', '.join(absent)}")
-        miss = [f for f in miss if f not in absent]
-    # 같은 열에 대장 행이 있는 다른 필드 — 원인(한 열 · 필드 여럿)이 문면에서 보이게
-    on_col = {}
-    for r in rows or []:
-        if r.get("field"):
-            on_col.setdefault(str(r.get("col")), set()).add(r["field"])
-
-    def _why(f):
-        v = cols.get(f)
-        others = sorted({o for c in (v if isinstance(v, (list, tuple)) else [v])
-                         for o in on_col.get(str(c), ()) if o != f})
-        return (f"대장에 없는 필드 {f} — 어댑터 columns {v!r}"
-                + (f" · 같은 열의 대장 행 {', '.join(others)}" if others else ""))
-    det = " ‖ ".join(_why(f) for f in miss)
-    return show("G4G  열 판정 대장이 스키마 필드 전부를 덮는다", not miss, det)
-
-
 def check_vocab(schema, fields, label):
     """**어휘가 닫힌 자리를 등록 시점에 대조한다** (B65 ② · 칸 1.5).
 
@@ -434,7 +386,7 @@ def attach_problems(schema, block_fields=None):
 
 
 def check_form_attach(schema, mod):
-    """**G4P — 이 양식 기준 부착(G4J를 양식 기준으로 한 번 더)**(B220 ⑤ · 변형만) — 이 양식이 읽는 attribute · content 필드의 `attach_to_field`를 이 양식이 읽지
+    """**G4P — 이 양식 기준 부착(G4J를 양식 기준으로 한 번 더)**(B220 ⑤ · 대응표마다) — 이 양식이 읽는 attribute · content 필드의 `attach_to_field`를 이 양식이 읽지
     않으면 FAIL(값이 주인 없이 보류로 쌓인다) · 스키마 `edges`의 한쪽 끝을 이 양식이 읽지 않으면 줄 하나(FAIL 아님)."""
     from parser import attach_rule
     cols = set((getattr(mod, "ADAPTER", {}).get("expects") or {}).get("columns") or {})
@@ -518,7 +470,7 @@ def check_schema(schema, pieces, label, payload_kind=None):
         missing = sorted(k for k, v in fields.items()
                          if not v.get("optional") and k not in struct
                          and not any(p.get(k) not in (None, "") for p in pieces)
-                         and (not tables.VARIANT or any(k in p for p in pieces)))   # 변형 — 그 양식에 열이 없는 필드는 비어 들어온다(B220 ① · B259)
+                         and (not tables.MAP or any(k in p for p in pieces)))   # 대응표 — 그 양식에 열이 없는 필드는 비어 들어온다(B220 ① · B265)
         show("G4A  필수 필드가 조각에 실제로 채워짐 (missing_field 큐 예상분)",
              not missing, str(missing))
         check_skeleton_columns(schema, fields, pieces)        # G4H (B100 ③)

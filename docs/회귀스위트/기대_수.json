@@ -3,75 +3,75 @@
  "suites": {
   "test_g1_g2": {
    "n": 87,
-   "secs": 7
+   "secs": 4
   },
   "test_places": {
    "n": 31,
-   "secs": 14
+   "secs": 8
   },
   "test_g3": {
    "n": 77,
-   "secs": 2
+   "secs": 1
   },
   "test_query": {
    "n": 104,
-   "secs": 19
+   "secs": 12
   },
   "test_ops": {
    "n": 62,
-   "secs": 8
+   "secs": 4
   },
   "test_intake": {
-   "n": 100,
-   "secs": 23
+   "n": 97,
+   "secs": 17
   },
   "test_ingest_view": {
    "n": 80,
-   "secs": 41
+   "secs": 37
   },
   "test_coord": {
    "n": 117,
-   "secs": 20
+   "secs": 15
   },
   "test_catalog": {
-   "n": 104,
-   "secs": 36
+   "n": 99,
+   "secs": 27
   },
   "test_safety": {
    "n": 36,
-   "secs": 73
+   "secs": 54
   },
   "test_judge": {
    "n": 114,
-   "secs": 32
+   "secs": 25
   },
   "test_build": {
    "n": 84,
-   "secs": 31
+   "secs": 23
   },
   "test_rebuild": {
    "n": 52,
-   "secs": 30
+   "secs": 23
   },
   "test_g6_rehearsal": {
-   "n": 18,
-   "secs": 10
+   "n": 17,
+   "secs": 6
   },
   "test_structure": {
    "n": 123,
-   "secs": 55
+   "secs": 37
   },
   "test_g6_capture": {
    "n": 12,
-   "secs": 18
+   "secs": 12
   },
   "test_g6_close": {
    "n": 41,
-   "secs": 135
+   "secs": 73
   },
   "test_contract": {
    "n": 70,
-   "secs": 19
+   "secs": 13
   },
   "test_p1_core6": {
    "n": 44,
@@ -83,67 +83,67 @@
   },
   "test_p1_csv": {
    "n": 54,
-   "secs": 2
+   "secs": 1
   },
   "test_p1_form": {
    "n": 35,
-   "secs": 4
+   "secs": 2
   },
   "test_p1_media": {
    "n": 23,
-   "secs": 9
+   "secs": 4
   },
   "test_p2": {
-   "n": 69,
-   "secs": 8
+   "n": 51,
+   "secs": 4
   },
   "test_p3_register": {
-   "n": 124,
-   "secs": 50
+   "n": 34,
+   "secs": 4
   },
   "test_p3_prompt": {
-   "n": 60,
-   "secs": 2
+   "n": 32,
+   "secs": 1
   },
   "test_p3_gate": {
-   "n": 79,
-   "secs": 7
-  },
-  "test_p3_view": {
-   "n": 32,
-   "secs": 9
-  },
-  "test_p3_recover": {
-   "n": 38,
+   "n": 36,
    "secs": 2
   },
+  "test_p3_view": {
+   "n": 19,
+   "secs": 3
+  },
+  "test_p3_recover": {
+   "n": 22,
+   "secs": 1
+  },
   "test_p3_screen": {
-   "n": 52,
-   "secs": 12
+   "n": 37,
+   "secs": 4
   },
   "test_p3_ledger": {
-   "n": 46,
-   "secs": 6
+   "n": 16,
+   "secs": 1
   },
   "test_p3_flow": {
-   "n": 69,
-   "secs": 15
+   "n": 38,
+   "secs": 6
   },
   "test_2a_gateway": {
    "n": 85,
-   "secs": 14
+   "secs": 6
   },
   "test_viewer": {
    "n": 62,
-   "secs": 3
+   "secs": 2
   },
   "verify_roundtrip": {
    "n": 50,
-   "secs": 1
+   "secs": 0
   },
   "test_site": {
    "n": 42,
-   "secs": 26
+   "secs": 19
   }
  },
  "log": [
@@ -1818,6 +1818,102 @@
    "from": 84,
    "to": 85,
    "why": ""
+  },
+  {
+   "at": "2026-12-18",
+   "head": "5398276",
+   "suite": "test_intake",
+   "from": 100,
+   "to": 97,
+   "why": "B265 — CP03_bad는 실패 원천이 아니다(대응표가 읽고 missing_field) · 실패 화면 셋은 B224 ⓑ · test_g3 B61 ③이 잡는다"
+  },
+  {
+   "at": "2026-12-18",
+   "head": "5398276",
+   "suite": "test_catalog",
+   "from": 104,
+   "to": 99,
+   "why": "B265 — 1.4_generate · 1.3_interview 지시문 · classify_failures · 생성 지시문 판 · draft._note_error 지움"
+  },
+  {
+   "at": "2026-12-18",
+   "head": "5398276",
+   "suite": "test_g6_rehearsal",
+   "from": 18,
+   "to": 17,
+   "why": "B265 — 부분 리허설(review --rows) 지움"
+  },
+  {
+   "at": "2026-12-18",
+   "head": "5398276",
+   "suite": "test_p2",
+   "from": 69,
+   "to": 51,
+   "why": "B265 생성 킷(지시문·스켈레톤·참조 어댑터)·어댑터 코드 검사 관문 지움"
+  },
+  {
+   "at": "2026-12-18",
+   "head": "5398276",
+   "suite": "test_p3_register",
+   "from": 124,
+   "to": 34,
+   "why": "B265 LLM 생성·문답·변형·대응표·대장 장치 지움 — 표 등록은 연기 시험 B265 길이 잰다"
+  },
+  {
+   "at": "2026-12-18",
+   "head": "5398276",
+   "suite": "test_p3_prompt",
+   "from": 60,
+   "to": 32,
+   "why": "B265 생성 지시문·문답 어휘·few-shot 조립 장치 지움"
+  },
+  {
+   "at": "2026-12-18",
+   "head": "5398276",
+   "suite": "test_p3_gate",
+   "from": 79,
+   "to": 36,
+   "why": "B265 생성 스키마·--resume·문답·전시물·--use-basic·열 판정 대장 지움"
+  },
+  {
+   "at": "2026-12-18",
+   "head": "5398276",
+   "suite": "test_p3_view",
+   "from": 32,
+   "to": 19,
+   "why": "B265 자동 재생성 갈래·검수 지시 재생성·review --rows 지움"
+  },
+  {
+   "at": "2026-12-18",
+   "head": "5398276",
+   "suite": "test_p3_recover",
+   "from": 38,
+   "to": 22,
+   "why": "B265 재생성 지시·문답 누적 장치 지움"
+  },
+  {
+   "at": "2026-12-18",
+   "head": "5398276",
+   "suite": "test_p3_screen",
+   "from": 52,
+   "to": 37,
+   "why": "B265 생성 스키마·실패 분류·문답 요약 장치 지움"
+  },
+  {
+   "at": "2026-12-18",
+   "head": "5398276",
+   "suite": "test_p3_ledger",
+   "from": 46,
+   "to": 16,
+   "why": "B265 — 열 판정 대장·문답·시스템 필드 찍기·G1B·--use-basic/--instruct 장치 지움(그 성질은 대응표 길·연기 시험 ⓐ~ⓑ)"
+  },
+  {
+   "at": "2026-12-18",
+   "head": "5398276",
+   "suite": "test_p3_flow",
+   "from": 69,
+   "to": 38,
+   "why": "B265 — 열 판정 대장·G4G·--resume·생성 지시문·참조어댑터 몫 지움(대응표 길·연기 시험 ⓐ~ⓒ)"
   }
  ]
 }

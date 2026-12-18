@@ -517,7 +517,12 @@ show("ⓓ 재인입이 새 스코프 id로 멱등이다 (중복 노드 0)",
      not _dup26 and len(_g2.nodes) == _before, f"{_before} → {len(_g2.nodes)} · {_dup26}")
 
 # ── B61 ③ 인입 실패가 화면에 이유와 행을 낸다 (칸 3.1 · C14) ─────────────
+# 실패의 재료는 표 인입 안전망(B265 — 필수 결측은 이제 그 행의 missing_field라 문서 실패가 아니다): 손잡이 blank_rate_gap을
+# 낮춘 상태 루트에서 CP03_bad(빈 칸 8% · 등록 때 0%)가 멈춘다
 print("\n■ B61 ③ — 문서 단위 실패가 화면에 뜨고 큐와 같은 재료다")
+from core.state import knobs as _KN61                              # noqa: E402
+_P.home().joinpath("knobs.json").write_text('{"blank_rate_gap": 0.05}', encoding="utf-8")
+_KN61.apply()
 
 from cli import ingest as _IG61                                  # noqa: E402
 from cli import ingest_screen as _SCR61                          # noqa: E402
@@ -534,15 +539,16 @@ _q61 = [q for q in _ST61.read(_ST61.QUEUE, [])
         if q["kind"] == "parse_failure" and q["doc_id"] == "CP03_bad"]
 # ⓑ **같은 재료다** — 화면에 찍는 것과 큐에 싣는 것이 한 재료의 두 표시다.
 # 두 자리에 두 사실을 두면 하나가 낡고, 그때 사람은 화면을 믿는다.
+_P.home().joinpath("knobs.json").unlink()
+_KN61.reset()
+_KN61.apply()
+_reason61 = (_q61[0]["reason"] if _q61 else "").splitlines()[0] if _q61 else ""
 _screen61 = _SCR61.fail_block("x.xlsx", "CP03_bad",
-                             _SCR61.fail_rows([{"kind": "parse_failure",
-                                               "reason": (_q61[0]["reason"] if _q61 else ""),
-                                               "detail": {}}]), queued=1)
-show("③ⓑ 화면의 FAIL 줄과 큐 payload가 같은 재료다",
-     _row61["status"] == "실패" and _q61
-     and all(d in _q61[0]["reason"] for d in _q61[0]["payload"]["defects"])
-     and _q61[0]["payload"]["defects"][0] in _screen61,
-     (_q61[0]["payload"]["defects"][0][:60] if _q61 else "큐 0건"))
+                             _SCR61.fail_rows([{"kind": "parse_failure", "reason": _reason61, "detail": {}}]), queued=1)
+show("③ⓑ 화면의 FAIL 줄과 큐의 사유가 같은 재료다",
+     _row61["status"] == "실패" and _q61 and "안전망" in _reason61
+     and _reason61 in _out61 and _reason61 in _screen61,
+     (_reason61[:60] if _q61 else "큐 0건"))
 show("③ 화면 블록이 태그·doc_id·다음 줄 셋을 낸다",
      all(t in _out61 for t in ("[FAIL] P31", "CP03_bad", "▶ 다음 줄", "--revise"))
      and "[FAIL] P31" in _screen61)

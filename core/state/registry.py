@@ -153,11 +153,6 @@ def schema_of(doc_type):
     return json.loads(p.read_text(encoding="utf-8")) if p and p.exists() else None
 
 
-def variant_adapter(doc_type, name):
-    """변형 어댑터의 등록부 기록 자리(`registry/` 기준) — 기본 변형은 `adapters/{doc_type}.py`."""
-    return f"adapters/{doc_type}.py" if name == BASE_VARIANT else f"adapters/{doc_type}{VARIANT_SEP}{name}.py"
-
-
 def _variants(entry):
     """항목의 변형 `[(이름, {adapter, adapter_version, …})]` — 기본 먼저 · 더한 것은 이름순."""
     out = []
@@ -393,6 +388,46 @@ def add_variant(doc_type, name, *, adapter, adapter_version, approved_by, approv
     reg[doc_type] = {**reg[doc_type], "variants": vs}
     store.write(store.DOC_TYPES, reg)
     return vs[name]
+
+
+FORM_MAP = "map"
+
+
+def put_map(doc_type, name, *, layer, map_rel, schema_rel, approved_by, approved_at):
+    """**대응표 등재**(B265 — 새 doc_type · 같은 종류 다른 양식 · 같은 양식 새 판이 한 함수) — 없는 이름이면 등록 · 기본 대응표와
+    같은 자리면 새 판 · 그 밖은 대응표 하나를 더한다(변형 자리) · 항목의 대응표가 전부 대응표면 `form: "map"`."""
+    ver = f"map-{name}"
+    reg = _registered()
+    if doc_type not in reg:
+        register(doc_type, layer=layer, adapter=map_rel, schema=schema_rel, adapter_version=ver,
+                 approved_by=approved_by, approved_at=approved_at)
+    elif reg[doc_type].get("adapter") == map_rel:
+        revise(doc_type, adapter=map_rel, schema=reg[doc_type].get("schema") or schema_rel, adapter_version=ver,
+               approved_by=approved_by, approved_at=approved_at)
+    else:
+        add_variant(doc_type, name, adapter=map_rel, adapter_version=ver, approved_by=approved_by, approved_at=approved_at)
+    return _mark_form(doc_type)
+
+
+def switch_to_map(doc_type, variant, map_rel):
+    """**이행**(B265) — 옛 어댑터 자리를 같은 읽기의 대응표로 바꾼다(승인 · 판은 그대로 — 읽기가 같다는 것을 대조가 보였다)."""
+    reg = _registered()
+    e = reg[doc_type]
+    if variant == BASE_VARIANT:
+        e["adapter"] = map_rel
+    else:
+        e["variants"][variant]["adapter"] = map_rel
+    store.write(store.DOC_TYPES, reg)
+    return _mark_form(doc_type)
+
+
+def _mark_form(doc_type):
+    reg = _registered()
+    e = reg[doc_type]
+    if all(str(v.get("adapter") or "").endswith(".json") for _n, v in _variants(e)):
+        e["form"] = FORM_MAP
+    store.write(store.DOC_TYPES, reg)
+    return e
 
 
 def ingested_docs(doc_type):

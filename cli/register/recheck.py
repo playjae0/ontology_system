@@ -43,12 +43,12 @@ def _exists(sample):
 
 
 def variant_line(dt, doc):
-    """같은 종류의 다른 양식의 다음 줄 — 그 doc_type에 변형으로 등록하는 완성된 한 줄(B190 ② 일치 0건 · B213 ① P21 — 같은 함수)."""
-    return f"python -m cli.register generate {dt} {(registry.lookup(dt) or {}).get('layer') or '<층>'} {doc} --variant"
+    """같은 종류의 다른 양식의 다음 줄 — 같은 명령이 새 대응표를 연다(옵션 없음 — B265)."""
+    return f"python -m cli.register generate {dt} {(registry.lookup(dt) or {}).get('layer') or '<층>'} {doc}"
 
 
 def variant_ok(dt):
-    """등록부에 어댑터가 있는 표 doc_type인가(변형을 더할 수 있나) — 내장(mock 자산) · 산문은 아니다."""
+    """등록부에 대응표 · 어댑터가 있는 표 doc_type인가 — 내장(mock 자산) · 산문은 아니다."""
     from core.state import store
     e = (store.read(store.DOC_TYPES, {}) or {}).get(dt) or {}
     sc = registry.schema_path(dt) if e.get("adapter") else None
@@ -56,8 +56,8 @@ def variant_ok(dt):
 
 
 def revise_line(dt, schema=None, schema_only=False):
-    """재등록 다음 줄(B148 ⑦) — `python -m cli.register generate <dt> <등록 층> <표본...> --revise` · 스키마 칸만 고치면
-    (부착 대상 ⚠ — B147) `--schema-only`(운영 어댑터 그대로 · B150 ③)."""
+    """재등록 다음 줄(B148 ⑦) — `python -m cli.register generate <dt> <등록 층> <표본...> --revise`(스키마도 다시 판단 — 옛
+    `--schema-only`는 B265에서 이 하나로 · `schema_only`는 옛 호출부의 자리)."""
     if schema is None:
         sc = registry.schema_path(dt)
         schema = json.loads(sc.read_text(encoding="utf-8")) if sc and sc.exists() else {}
@@ -69,7 +69,7 @@ def revise_line(dt, schema=None, schema_only=False):
     smp = " ".join(shlex.quote(s) for s in got) if got and all(_exists(s) for s in got) else "<표본...>"
     from core.llm import gateway
     allow = " --allow-mock" if gateway.use_mock() else ""        # mock이면 mock 관문의 플래그까지(그대로 쳐서 돈다)
-    flag = "--schema-only" if schema_only else "--revise"
+    flag = "--revise"
     return f"python -m cli.register generate {dt} {(schema or {}).get('layer') or '<층>'} {smp} {flag}{allow}"
 
 

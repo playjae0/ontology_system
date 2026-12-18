@@ -388,12 +388,32 @@ def _summary(label, d):
     return out
 
 
+#: 출처의 맥락 꼬리(B265 — 「윗행과 같음」 · 〃 칸의 값을 쓴 출처) — 떼고 같으면 「출처만 다름」(다른 것이 아니다 · 목록으로 보인다)
+TAIL = re.compile(r" 맥락 R\d+")
+
+
 def _diff(label, p, q):
-    """`(줄들, 다른가)` — 목록 둘을 중복까지 센다(빠짐 = 기준에만 · 더함 = 지금에만)."""
+    """`(줄들, 다른가)` — 목록 둘을 중복까지 센다(빠짐 = 기준에만 · 더함 = 지금에만) · 맥락 꼬리만 다른 것은 「출처만 다름」으로 따로 센다."""
     gone, new = Counter(p) - Counter(q), Counter(q) - Counter(p)
-    out = [f"{label}: 기준 {len(p)} · 지금 {len(q)} · 빠짐 {sum(gone.values())} · 더함 {sum(new.values())}"]
+    only, rest = Counter(), Counter()
+    pool = Counter(TAIL.sub("", s) for s in new.elements())
+    for s in gone.elements():                      # 꼬리를 뗀 지금 것과 짝이 맞는 기준 것
+        if pool[s] > 0:
+            pool[s] -= 1
+            only[s] += 1
+    left = Counter(only)
+    for s in new.elements():                       # 짝이 맞은 지금 것은 「더함」에서 뺀다
+        k = TAIL.sub("", s)
+        if left[k] > 0 and k != s:
+            left[k] -= 1
+        else:
+            rest[s] += 1
+    gone, new = gone - only, rest
+    out = [f"{label}: 기준 {len(p)} · 지금 {len(q)} · 빠짐 {sum(gone.values())} · 더함 {sum(new.values())}"
+           + (f" · 출처만 다름(맥락 꼬리) {sum(only.values())}" if only else "")]
     out += [f"    - {s[:CUT]}" for s in sorted(gone)[:SAMPLES]]
     out += [f"    + {s[:CUT]}" for s in sorted(new)[:SAMPLES]]
+    out += [f"    ~ {s[:CUT]}" for s in sorted(only)[:SAMPLES]]
     return out, bool(gone or new)
 
 

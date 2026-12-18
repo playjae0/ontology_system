@@ -1,14 +1,13 @@
 # -*- coding: utf-8 -*-
-"""칸 1.5 — 실행 하네스 — LLM이 산출한 adapter 코드와 매칭 스키마를 **실제로 돌려** 검증한다.
+"""칸 1.5 — 실행 하네스 — 대응표(표 · B265) · 고정 어댑터(산문)와 매칭 스키마를 **실제로 돌려** 검증한다.
 
 새 성공 판정(사용자 확정, 2026-08-01):
   "LLM이 코드 안에서 도는가"가 아니라
   "LLM이 내놓은 schema/adapter를 넣었을 때 파이프라인이 실제로 도는가"
 
-검사 5단
-  ① adapter 로드    — 문법 오류·ADAPTER 선언 형식·순수성(금지 import) 검사
-  ② preflight       — ADAPTER.expects ↔ 실물 지문 대조
-  ③ extract 실행    — 조각 산출 · 계약 3층 구조 self-check(validator)
+검사 4단(코드 검사 — 문법 · 순수성 · 지문 · 조각 자기완결 — 는 B265에서 지웠다: 표는 공용 읽기 한 벌 · 산문은 고정 어댑터)
+  ① 로드            — 대응표 읽음 · 어댑터 import
+  ③ extract 실행    — 조각 산출 · 스키마 밖 키 · 값 꼴
   ④ 스키마 정합     — 스키마 fields ↔ 조각 필드 대조 + role 루프 드라이런
                      (fields의 정답은 payload_kind가 정한다 — prose는 `{}`가 정답, D-31)
   ⑤ 파서 전 구간    — `parser.pipeline.parse`를 그대로 돌린다 (B58 ②)
@@ -25,7 +24,6 @@ validator는 검수 화면에서 처음 돌았고, 거기서 깨지면 **사내�
 
 사용: python run_adapter.py <adapter.py> <schema.json> <문서.xlsx> [문서2.xlsx ...]
 """
-import ast
 import importlib.util
 import json
 import re
@@ -36,99 +34,38 @@ from pathlib import Path
 # (구판의 절대경로 sys.path 하드코딩을 대체 — 08-07 13회차 판정)
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from parser import normalizer as normalizer_mod, preflight as preflight_mod, reader as reader_mod
 from parser.reader import read
+from parser import normalizer as normalizer_mod, preflight as preflight_mod
 
 from gate_screen import LINE_RE, SPLIT_MARK, show, _where   # 화면 규격은 저기가 정본이다
 import gate_screen
 import gate_tables as tables
-from gate_tables import (BANNED_IMPORTS, BLOCKS_PATH, G26, G39, NORMALIZER_API,
-                         ROLES, SELFMADE, STRUCT_ONLY, load_blocks,
+from gate_tables import (BLOCKS_PATH, G39, ROLES, STRUCT_ONLY, load_blocks,  # noqa: F401
                          structural_fields)
-from gate_checks import (check_coord_pairs, check_scalar_values, check_ledger_coverage, check_form_attach, check_schema, check_shapes,
+from gate_checks import (check_coord_pairs, check_scalar_values, check_form_attach, check_schema, check_shapes,  # noqa: F401
                          check_vocab, payload_kind_of)
 
 # ---------------------------------------------------------------- ① 로드
 def load_adapter(path):
-    src = open(path, encoding="utf-8").read()
+    if str(path).endswith(".json"):                # 표 대응표(B265) — 읽기 코드는 공용 한 벌 · 코드 검사는 없다
+        from parser import table_read
+        print("\n① 대응표 로드")
+        try:
+            mod = table_read.load(path)
+        except Exception as e:
+            show("G15  읽음 (대응표 · 어댑터 import)", False, f"{type(e).__name__}: {e}")
+            return None
+        show("G15  읽음 (대응표 · 어댑터 import)", True)
+        return mod
     print("\n① adapter 로드")
-    try:
-        tree = ast.parse(src)
-        show("G11  문법 오류 없음", True)
-    except SyntaxError as e:
-        show("G11  문법 오류 없음", False, str(e))
-        return None
-    imports = set()
-    for n in ast.walk(tree):
-        if isinstance(n, ast.Import):
-            imports |= {a.name.split(".")[0] for a in n.names}
-        elif isinstance(n, ast.ImportFrom) and n.module:
-            imports.add(n.module.split(".")[0])
-    show("G12  순수 함수 계약 — 네트워크/LLM 호출 없음 (§5 규약 2)",
-         not (imports & BANNED_IMPORTS), str(sorted(imports & BANNED_IMPORTS)))
-
-    # 규약 10 (B31) — 공용 코어 호출 의무. **기계가 사람 앞에 선다.**
-    defs = {n.name for n in ast.walk(tree)
-            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
-    remade = sorted(defs & SELFMADE)
-    show("G13  규약 10 — 자기완결 연산을 재구현하지 않았다 (parser.normalizer 몫)",
-         not remade,
-         (f"재구현 정의 {remade} — 병합/상동/복수값/열변환은 "
-          f"normalizer.expand_merged·resolve_ditto·split_multi를 부른다") if remade else "")
-    _kind = None
-    for n in ast.walk(tree):
-        if isinstance(n, ast.Assign) and any(
-                getattr(x, "id", "") == "ADAPTER" for x in n.targets) and \
-                isinstance(n.value, ast.Dict):
-            for k, v in zip(n.value.keys, n.value.values):
-                if getattr(k, "value", None) == "payload_kind":
-                    _kind = getattr(v, "value", None)
-    # **table 계열만 의무다** — prose에는 병합·상동·복수값 개념이 없다.
-    #
-    # **호출을 센다 — 문자열이 아니다.** `"normalizer" in src`로 재면 머리 주석의
-    # 「규약 10(공용 코어 호출)」 같은 문면이 잡혀, normalizer를 하나도 부르지 않는
-    # 어댑터가 통과한다(실측: 검체 nocore가 그렇게 PASS했다). import는 있는데
-    # 부르지 않는 것도 구현이 아니다 — 이 레포의 규율 그대로다.
-    calls = sorted({n.func.attr for n in ast.walk(tree)
-                    if isinstance(n, ast.Call)
-                    and isinstance(n.func, ast.Attribute)
-                    and getattr(n.func.value, "id", "") == "normalizer"})
-    show("G14  규약 10 — table 계열은 parser.normalizer를 **부른다** (prose는 의무 없음)",
-         _kind != "table" or bool(calls),
-         f"payload_kind={_kind} · 호출 {calls or '0건'}")
-
-    # **어휘가 닫힌 자리는 실행 전에 대조한다**(B65 ① · C38의 결). LLM이 없는 함수를
-    # 불러도 여기까지는 아무도 모르고, ③단(G31)에 가서야 `AttributeError`로 터진다 —
-    # 그 문면은 「무엇이 있나」를 말하지 못해 자동 수정이 안 되고 문답으로 간다
-    # (사내 실측: `normalizer.col_to_letter`). 이름은 **정적으로** 대조할 수 있다.
-    #
-    # **밑줄 이름도 FAIL이다** — 비공개는 계약이 아니다. 오늘 도는 것이 다음 판에
-    # 사라져도 아무도 약속을 어긴 것이 아니라, 그때 어댑터만 조용히 죽는다.
-    refs = sorted({n.attr for n in ast.walk(tree)
-                   if isinstance(n, ast.Attribute)
-                   and getattr(n.value, "id", "") == "normalizer"})
-    public = sorted(x for x in dir(normalizer_mod) if not x.startswith("_"))
-    unknown = [r for r in refs if r.startswith("_") or r not in public]
-    show("G1B  normalizer 참조가 실재한다 (없는 이름·비공개 이름 0)",
-         not unknown,
-         (f"{unknown}는 parser.normalizer에 없다 · 있는 것: "
-          f"{' · '.join(NORMALIZER_API)}") if unknown else f"참조 {refs or '0건'}")
-    if unknown:
-        # **여기서 멈춘다 — 실행할 수 없는 어댑터다.** 뒤 단계를 돌리면 같은 결함이
-        # ③단의 `AttributeError`(G31)와 ⑤단의 계약 실패(G52)로 **그림자처럼** 다시
-        # 뜨고, 그 줄들은 문면이 답을 담지 않아 처분이 **문답으로 간다** — 사람이
-        # 기계 실패를 통역해야 하는 그 자리다(C27). 원인 한 줄만 남기면 자동 수정이
-        # 목록 안에서 고른다. **뒤를 빼는 것이 아니라 앞에서 끝내는 것이다.**
-        print("   → 로드 단계에서 멈춘다 — 없는 이름을 부르는 어댑터는 실행하지 않는다")
-        return None
     spec = importlib.util.spec_from_file_location("gen_adapter", path)
     mod = importlib.util.module_from_spec(spec)
     try:
         spec.loader.exec_module(mod)
     except Exception as e:
-        show("G15  import 성공", False, f"{type(e).__name__}: {e}")
+        show("G15  읽음 (대응표 · 어댑터 import)", False, f"{type(e).__name__}: {e}")
         return None
-    show("G15  import 성공", True)
+    show("G15  읽음 (대응표 · 어댑터 import)", True)
     A = getattr(mod, "ADAPTER", None)
     if isinstance(A, dict) and isinstance(A.get("expects"), dict):
         preflight_mod.fill_data_start(A["expects"])                # 범위 헤더면 데이터 첫 행 = 끝 + 1 (B215 ①)
@@ -139,127 +76,7 @@ def load_adapter(path):
         show("G18  payload_kind가 닫힌 2값", A.get("payload_kind") in ("table", "prose"),
              str(A.get("payload_kind")))
     show("G19  extract 함수 존재", callable(getattr(mod, "extract", None)))
-    show("G1A  locate 함수 없음 (§5 규약 1 — 폐지된 인터페이스)",
-         not hasattr(mod, "locate"))
     return mod
-
-
-# ---------------------------------------------------------------- ② preflight
-def _flatten_strings(obj):
-    """expects 안에 등장하는 모든 문자열(키·값·중첩 포함)을 모은다."""
-    out = set()
-    if isinstance(obj, str):
-        out.add(obj.strip())
-    elif isinstance(obj, dict):
-        for k, v in obj.items():
-            out |= _flatten_strings(k) | _flatten_strings(v)
-    elif isinstance(obj, (list, tuple, set)):
-        for v in obj:
-            out |= _flatten_strings(v)
-    return out
-
-
-# **열 프로파일은 패키지에 있다**(B64 ② — 새 계산 0). 관문이 그 값을 읽어 FAIL 줄
-# 아래 한 줄로 싣는다: 「한 값도 안 읽혔는지」를 사람이 화면에서 바로 안다.
-# **라벨 한 자리**(B59 ①) — G26은 한 태그·한 라벨이고 원인은 상세가 가른다.
-def _profiles():
-    """입력 패키지의 열 프로파일 — 없으면 빈 dict. **계산하지 않는다.**"""
-    if not tables.PACKAGE or not Path(tables.PACKAGE).exists():
-        return {}
-    try:
-        pkg = json.load(open(tables.PACKAGE, encoding="utf-8"))
-    except Exception:
-        return {}
-    out = {}
-    for h in ((pkg.get("system") or {}).get("reader_head") or []):
-        for pp in (h.get("열_프로파일") or []):
-            for col, item in (pp.get("열") or {}).items():
-                out[col] = {**item, "전체_행수": pp.get("전체_행수")}
-    return out
-
-
-def _profile_line(exp, item):
-    """FAIL 줄에 붙는 열 프로파일 — 관련 열만, 있으면. 없으면 빈 문자열."""
-    prof = _profiles()
-    cands = item.get("candidates") or ([item["value"]]
-                                       if item["reason"] != "not_found" else [])
-    out = ""
-    for c in cands:
-        pp = prof.get(c)
-        if not pp:
-            continue
-        tot = pp.get("전체_행수")
-        sug = (pp.get("기계제안") or {}).get("제안")
-        out += (f"\n              {c} 비지 않은 행 {pp.get('비지_않은_행수')}"
-                + (f"/{tot}" if tot else "")
-                + f" · 고유 {pp.get('고유값수')}"
-                + (f" · 기계 제안 {sug}" if sug else ""))
-    return out
-
-
-def preflight(mod, raw, label):
-    """preflight의 기능은 '양식 표류 감지'다. 특정 키 배치를 요구하지 않고
-    **표류를 감지할 수 있는 지문이 expects에 실려 있는가**를 검사한다."""
-    print(f"\n② preflight — {label}")
-    exp = mod.ADAPTER.get("expects", {})
-    pk = mod.ADAPTER.get("payload_kind")
-    strings = _flatten_strings(exp)
-
-    if pk == "prose":
-        signals = {"heading_pattern", "split_on", "indent", "bold", "text_column",
-                   "level", "pattern", "number", "section"}
-        has = any(any(sg in str(k).lower() for sg in signals) for k in exp)
-        return show("G21  분할 신호 상수가 expects에 선언됨 (prose는 header_row 대상 아님)",
-                    has, f"keys={list(exp)[:6]}")
-
-    # **격자인가는 `sheets`가 답한다 — `format`이 아니다**(B62 ①-a). 구판은
-    # `format != "xlsx"`를 보고 CSV를 통째로 건너뛰었다: 대조하지 않고 PASS를 줬으니
-    # CSV table 어댑터는 여기서 초록이고 ⑤단에서 붉는, 가장 나쁜 모양이었다.
-    sh, sh_err = reader_mod.sheet_of(raw, exp)
-    if sh_err and not raw.get("sheets"):
-        return show("G22  격자 포맷 아님 — 헤더 지문 대조 대상 아님", True)
-    if sh_err:
-        return show("G27  시트가 정해진다 (둘 이상이면 expects.sheet 선언)",
-                    False, sh_err["reason"])
-    hr = exp.get("header_row")
-    if not hr:
-        return show("G23  expects.header_row 선언됨", False, "선언 없음")
-    # **G26은 세 원인을 가른다**(B64 ②) — 구판은 「header_row 의심」 한 문면으로
-    # 「매핑이 틀렸다」와 「행이 틀렸다」를 같이 말했고, 그래서 문답 LLM이 사람에게
-    # 「원본이 비었나 매핑이 비었나」를 되물었다(사내 실측). 원인마다 다른 문면 +
-    # **그대로 칠 수 있는 다음 값**을 담는다(B61 계약 · AUTO_FIX 대상).
-    _cols, bad = preflight_mod.resolve_columns(raw, exp)
-    suspect = preflight_mod.header_row_suspect(raw, exp)
-    hr_ = preflight_mod.rows_text(exp.get("header_row"))            # 정수는 그대로 · 범위는 `2~3` (B215 ①)
-    # **라벨은 태그와 한 몸이다**(B59 ①) — 한 태그에 두 라벨을 두면 사람이 읽어
-    # 전달한 코드가 두 가지를 가리킨다. 그래서 G26의 라벨은 하나이고, **원인 셋은
-    # 상세가 가른다**: 없음 · 중복 · 빈 헤더.
-    for it in bad:
-        if it["reason"] == "not_found":
-            det = (f"{it['field']}: columns 값 {it['value']!r}는 {hr_}행 헤더에 없다 "
-                   f"— 헤더: {it['headers'][:8]}")
-        elif it["reason"] == "ambiguous":
-            det = (f"{it['field']}: columns 값 {it['value']!r}가 {hr_}행에 "
-                   f"{len(it['candidates'])}개 ({' · '.join(it['candidates'])}) — "
-                   f"열문자로 지정하거나 {it['candidates']!r}로 합쳐라")
-        else:
-            det = (f"{it['field']}: {it['value']}열 {hr_}행이 비었다 — "
-                   f"header_row 의심 · {preflight_mod.header_candidate(raw, exp)[1]}")      # 고칠 범위는 코드가 사실에서 (B239 ①)
-        show(G26, False, det + _profile_line(exp, it) + "\n              ↳ " + json.dumps(       # 관련 열 · 필드 — 정해진 꼴 한 줄(대장이 값으로 읽는다 · B242 ②)
-            {"열": it.get("candidates") or ([it["value"]] if it["reason"] == "empty" else []), "필드": [it["field"]]}, ensure_ascii=False))
-    if not bad:
-        show(G26, not suspect, (suspect or {}).get("reason", "") + (f" · {preflight_mod.header_candidate(raw, exp)[1]}" if suspect else ""))
-    actual = preflight_mod.header_labels(raw, hr, exp)
-    show(f"G24  header_row {hr_}행에 헤더 {len(actual)}개 존재", len(actual) >= 5, str(actual[:4]))
-    _t = preflight_mod.title_row_suspect(raw, exp)
-    if _t:                                                          # 경고(FAIL 아님 — B215 ①)
-        print(f"  ⚠ {_t}행은 제목 행으로 보인다 — 지문에 들면 문서마다 P21 · 범위에서 빼려면 header_row "
-              f"[{_t + 1}, {preflight_mod.span(hr)[1]}]")
-    strings = {reader_mod.norm_label(x) for x in strings}
-    missing = [a for a in actual if a not in strings]
-    show("G25  원본 헤더 문자열이 전부 expects에 실림 → 표류 감지 가능",
-         not missing, f"미포함 {len(missing)}개: {missing}")
-    return not missing and not suspect
 
 
 # ---------------------------------------------------------------- ③ extract
@@ -335,42 +152,6 @@ def exc_where(e, mod=None):
     return head + " — " + " · ".join(out)
 
 
-def _none_cell_probe(mod, raw):
-    """**셀 하나를 `None`으로 바꿔도 사는가** (B76 ④ⓔ).
-
-    reader가 빈 칸을 `None`으로 주는 포맷이 있고, 어댑터가 셀에 직접
-    `strip()`·`in`을 걸면 그 한 칸에 문서 전체가 죽는다. 표본에 빈 셀이 없으면
-    G31이 그것을 못 잡으므로 **관문이 만들어서** 잰다.
-
-    돌려주는 것은 `(대상인가, 살았는가, 상세)`다. 격자가 아니면 대상이 아니다.
-    """
-    import copy
-    sheets = raw.get("sheets") or []
-    if not sheets:
-        return False, True, "격자 아님 — 대상 아님"
-    exp = getattr(mod, "ADAPTER", {}).get("expects") or {}
-    cols = set()
-    for v in (exp.get("columns") or {}).values():
-        cols |= set(v if isinstance(v, (list, tuple)) else [v])
-    start = int(exp.get("data_start_row") or 1)
-    for si, sh in enumerate(sheets):
-        for key, val in sorted((sh.get("cells") or {}).items()):
-            letters = "".join(ch for ch in key if ch.isalpha())
-            digits = "".join(ch for ch in key if ch.isdigit())
-            if not digits or (cols and letters not in cols):
-                continue
-            if int(digits) < start or not str(val or "").strip():
-                continue
-            probe = copy.deepcopy(raw)
-            probe["sheets"][si]["cells"][key] = None
-            try:
-                mod.extract(probe)
-            except Exception as e:
-                return True, False, f"{key}를 None으로 두면 {exc_where(e, mod)}"
-            return True, True, f"{key} → None"
-    return False, True, "바꿀 셀 없음 — 대상 아님"
-
-
 def run_extract(mod, raw, label, schema=None):
     print(f"\n③ extract 실행 — {label}")
     try:
@@ -381,13 +162,6 @@ def run_extract(mod, raw, label, schema=None):
         show("G31  예외 없이 실행", False, exc_where(e, mod))
         return None
     show("G31  예외 없이 실행", True)
-    # **빈 칸 한 칸에 죽지 않는가**(B76 ④ⓔ) — 표본에 없으면 관문이 만든다.
-    _apply, _alive, _det = _none_cell_probe(mod, raw)
-    if _apply:
-        show("G3A  셀 하나가 None이어도 산다 (reader가 빈 칸을 None으로 주는 포맷)",
-             _alive, _det)
-    show("G32  list[dict] 반환", isinstance(pieces, list) and all(isinstance(p, dict) for p in pieces),
-         f"{type(pieces).__name__} / {len(pieces) if isinstance(pieces, list) else '-'}건")
     # **판정이 먼저고 조기 반환이 나중이다.** 구판은 0건일 때 이 줄에 닿기 전에
     # 돌아가서, **아무것도 추출하지 못한 어댑터가 PASS로 통과했다**(실측 — B50에서
     # 「조각 0건」 갈래를 시험하다 드러났다). 검사를 건너뛰는 조기 반환은 그 검사를
@@ -399,16 +173,7 @@ def run_extract(mod, raw, label, schema=None):
     show("G34  전 조각에 source_locator 존재", all(locs))
     show("G35  source_locator가 문서 내 유일 (§5 규약 1)", len(set(locs)) == len(locs),
          f"중복 {len(locs) - len(set(locs))}건")
-    show("G36  정본 id를 파서가 부여하지 않음 (chunk_id/record_id 부재 — 틀 A7-1)",
-         not any({"chunk_id", "record_id", "doc_hash"} & set(p) for p in pieces))
     pk = mod.ADAPTER["payload_kind"]
-    if pk == "prose":
-        show("G37  prose 조각에 text 또는 image_ref 존재",
-             all(("text" in p) or ("image_ref" in p) for p in pieces))
-    # 자기완결성 — 값이 상동 기호/미전개 병합 흔적을 남기지 않았는가
-    ditto = [p for p in pieces for v in p.values()
-             if isinstance(v, str) and v.strip() in {"〃", "〝", "상동"}]
-    show("G38  상동 기호가 해소됨 (계약 ③)", not ditto, f"{len(ditto)}건 잔존")
     if schema is not None and pk == "table":
         # **table 한정**(규약 7) — prose 조각의 키는 계약 고정 4종이라 대상이 아니다.
         check_output_keys(schema, pieces, label)
@@ -557,13 +322,6 @@ if __name__ == "__main__":
         _i = _argv.index(tables.PKG_FLAG)
         tables.PACKAGE = _argv[_i + 1] if _i + 1 < len(_argv) else None
         del _argv[_i:_i + 2]
-    if tables.LEDGER_FLAG in _argv:
-        _i = _argv.index(tables.LEDGER_FLAG)
-        tables.LEDGER = _argv[_i + 1] if _i + 1 < len(_argv) else None
-        del _argv[_i:_i + 2]
-    if tables.VARIANT_FLAG in _argv:               # 변형 — 그 양식 기준의 검사 (B220 ①)
-        tables.VARIANT = True
-        _argv.remove(tables.VARIANT_FLAG)
     if tables.LAYERS_FLAG in _argv:
         _i = _argv.index(tables.LAYERS_FLAG)
         tables.LAYERS_DIR = _argv[_i + 1] if _i + 1 < len(_argv) else None
@@ -612,13 +370,12 @@ if __name__ == "__main__":
          f'{mod.ADAPTER.get("doc_type")} / {schema.get("doc_type")}')
     # **형이 틀린 산출은 사람에게 올라가지 않는다**(B76 ①) — 표본보다 먼저 본다.
     check_shapes(schema, mod)
-    check_ledger_coverage(schema, mod)                   # G4G (B76 ②)
-    if tables.VARIANT:
+    tables.MAP = str(adapter_path).endswith(".json")      # 대응표 — 양식마다 읽는 필드가 다르다(B265)
+    if tables.MAP:
         check_form_attach(schema, mod)                   # G4P — 이 양식 기준 부착 · 관계 (B220 ⑤)
     for d in docs:
         label = d.split("/")[-1]
         raw, roles = apply_roles(read(d), d, label, mod.ADAPTER.get("payload_kind") == "table")
-        preflight(mod, raw, label)
         pieces = run_extract(mod, raw, label, schema)
         if roles:
             from parser import pipeline as parser_pipeline

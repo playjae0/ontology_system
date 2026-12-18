@@ -220,10 +220,10 @@ show("ⓕ 층 어휘 정적 점검 — 지금 레포 위반 0(rc 0) · 사본 co
      f"rc {_lw0[0]} · {_lw1[0]} · {_cat}")
 # B192 ⓓ 지시문 — mock 예시 · 위계 가정을 걷었다: 등재 예외는 코드 하나 · 판 넷이 올랐다 · 옮긴 예시는 mock 공정층 힌트(prompts.extract)에
 _ver192 = {f: re.search(r"^version:\s*(\S+)", (ROOT / "prompts" / f).read_text(encoding="utf-8"), re.M).group(1)
-           for f in ("3.3_extract.md", "3.4_reinforce.md", "1.3_interview.md", "1.4_generate.md")}
-_old192 = {"3.3_extract.md": "e-2.1", "3.4_reinforce.md": "rf-1.2", "1.3_interview.md": "iv-2.1", "1.4_generate.md": "1.11"}
+           for f in ("3.3_extract.md", "3.4_reinforce.md")}          # 표 길 지시문 둘은 B265에서 지웠다
+_old192 = {"3.3_extract.md": "e-2.1", "3.4_reinforce.md": "rf-1.2"}
 _hint192 = (json.loads((ROOT / "layers" / "process" / "config.json").read_text(encoding="utf-8")).get("prompts") or {}).get("extract", "")
-show("B192 ⓓ 지시문 — 층 어휘 점검 위반 0 · 등재 예외 1(코드) · 판 넷 오름 · 추출 지시문의 mock 예시(「이송 유닛」)는 mock 공정층 힌트로",
+show("B192 ⓓ 지시문 — 층 어휘 점검 위반 0 · 등재 예외 1(코드) · 판 오름 · 추출 지시문의 mock 예시(「이송 유닛」)는 mock 공정층 힌트로",
      "위반 0건 · 등재 예외 1" in _lw0[1] and all(_ver192[f] != _old192[f] for f in _old192)
      and "이송 유닛" in _hint192 and "이송 유닛" not in (ROOT / "prompts" / "3.3_extract.md").read_text(encoding="utf-8"),
      f"{_ver192} · 힌트 {len(_hint192)}자")
@@ -338,7 +338,7 @@ _live0 = [m.group(1) for f in (BOX / "docs" / "안건").glob("*_요청문.md")
 # 바뀐 지시문(B135 ③) — 사본에서 하나는 서술만 · 하나는 판을 올린다 → 요약 줄이 지시문마다 말한다
 _pdk = next((BOX / "prompts").glob("*_deck.md"))
 _pdk.write_text(_pdk.read_text(encoding="utf-8") + "\n<!-- 시험 — 서술만 -->\n", encoding="utf-8")
-_piv = next((BOX / "prompts").glob("*_interview.md"))
+_piv = next((BOX / "prompts").glob("*_table_map.md"))
 _piv_t = _piv.read_text(encoding="utf-8")
 _piv_v = next(ln for ln in _piv_t.splitlines() if ln.startswith("version:"))
 _piv.write_text(_piv_t.replace(_piv_v, _piv_v + "-시험", 1), encoding="utf-8")
@@ -495,7 +495,7 @@ _old185 = [f for f in _tracked if (f.endswith(".py") or f.startswith(("docs/spec
            and not f.endswith(("개정대장.md", "test_g6_close.py")) and (ROOT / f).is_file()
            and any(w in (ROOT / f).read_text(encoding="utf-8", errors="replace") for w in ("별칭 대장", "특이점"))]
 _sw185 = []
-for f in (x for x in _tracked if x.endswith(".py")):
+for f in (x for x in _tracked if x.endswith(".py") and (ROOT / x).is_file()):     # 지운 채 커밋 전인 파일은 건너뛴다
     with warnings.catch_warnings(record=True) as _w:
         warnings.simplefilter("always")
         try:

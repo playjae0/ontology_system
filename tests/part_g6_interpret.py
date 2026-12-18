@@ -56,7 +56,7 @@ print("\n■ B233 — 쪽 해석 R1: 고르기 · 재료 · 블록 · 검사 · 
 for a in (("init", "--fresh", "--all"), ("bootstrap",)):
     _run(*a)
 for dt, f in (("b233s", PPT), ("b233p", PDF)):
-    _run("register", "generate", dt, "process", str(f), "--use-basic", "--allow-mock")
+    _run("register", "generate", dt, "process", str(f), "--allow-mock")
     _run("register", "confirm", dt, "--by", "시험", "--allow-mock")
 _o0 = [_run(*S, "--split-only") for _ in range(2)]                # 지금 길 — 판독 보존분이 선다 · 둘째는 재사용(대조의 바닥)
 RD0, MD0 = kept_frame("B233S", "reading"), _P.export("split_B233S.md").read_bytes()

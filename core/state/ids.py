@@ -97,8 +97,9 @@ def doc_hash(envelope: dict) -> str:
     payload = envelope.get("records") or envelope.get("chunks") or []
     parts = [norm(envelope.get("doc_type", "")), norm(envelope.get("revision", ""))]
     for frag in payload:
+        frag = {**frag, **{f: c.get("value") for f, c in (frag.get("carried") or {}).items()}}   # 맥락 표지는 본 값으로(B265 — 표지의 행 번호는 위치다)
         for k in sorted(frag):
-            if k == "source_locator":       # 위치 표기는 내용이 아니다
+            if k in ("source_locator", "carried"):       # 위치 표기는 내용이 아니다
                 continue
             parts.append(f"{k}={norm(frag[k])}")
         parts.append(NUL)

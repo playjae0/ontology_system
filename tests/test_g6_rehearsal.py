@@ -13,7 +13,7 @@
   ⓑ 재사용 — ⓐ 뒤 새 종류로 인입 ⇒ 추출 · 개요 LLM 0(가짜 게이트웨이의 지점별 호출 수) · 문서 대장 = 새 종류 · 그 리허설
      산출 자리가 빈다. 원래 종류로 다시 넣으면 리허설 산출을 보지 않는다(지금 규칙).
   ⓒ 같은 조건 — 임시 루트의 하위 실행이 `source: live` · 설정 파일(상태 루트의 `llm.json`) · 손잡이가 운영과 같다.
-  ⓓ 끝 정리 — 부분 리허설 · 실패 · 중단(Ctrl-C) ⇒ 임시 폴더 흔적 0 · 운영 지문 그대로 · 리허설 산출 0(한 등록을 차례로 검수 —
+  ⓓ 끝 정리 — 실패 · 중단(Ctrl-C) ⇒ 임시 폴더 흔적 0 · 운영 지문 그대로 · 리허설 산출 0(한 등록을 차례로 검수 —
      등록마다 생성을 다시 하지 않는다 · B121 ②ⓓ).
 표는 리허설이 없다 — 배정표를 보고 승인하고 추출 단계를 지나지 않는다(문서 4 §4.1). 표본 파싱은 같은 임시 루트 안에서 돈다
 (검수 한 함수 `view.cmd_review`). ⓓ는 바닥의 **사본 루트**(가짜 게이트웨이 · 임시 폴더 · HOME 따로)에서 ⓐⓒⓑ와 동시에 돈다 —
@@ -74,13 +74,18 @@ class World:
         self.RFQ = self.L / "raw" / "RFQ01.xlsx"
         self.ENV = {**BASE_ENV, "ONTO_HOME": str(self.L), "HOME": str(home), "TMPDIR": str(self.TMP)}
 
-    def run(self, *argv):
-        r = subprocess.run([sys.executable, *argv], cwd=str(ROOT), env=self.ENV, stdin=subprocess.DEVNULL,
-                           capture_output=True, text=True, timeout=600)
+    def run(self, *argv, inp=None):
+        """`inp`가 있으면 그 답을 표준 입력으로 넣는다(묻는 자리에 친 답 — 물려받는 표준 입력은 없다 · B110)."""
+        if inp is None:
+            r = subprocess.run([sys.executable, *argv], cwd=str(ROOT), env=self.ENV, stdin=subprocess.DEVNULL,
+                               capture_output=True, text=True, timeout=600)
+        else:
+            r = subprocess.run([sys.executable, *argv], cwd=str(ROOT), env=self.ENV, input=inp,
+                               capture_output=True, text=True, timeout=600)
         return r.returncode, r.stdout + r.stderr
 
-    def reg(self, *a):
-        return self.run("-m", "cli.register", *a)
+    def reg(self, *a, inp=None):
+        return self.run("-m", "cli.register", *a, inp=inp)
 
     def fp(self):
         """운영 루트 지문 — `{상대 경로: 바이트 해시}`(파일 목록 + 바이트)."""
@@ -139,8 +144,8 @@ def flow_abc(w, gw):
     """ⓐ ⓒ ⓑ — 바닥 루트에서 새 종류 rfq2(층 quality) 등록 세 단계 → 새 종류 · 원래 종류로 인입. 판정 줄을 돌려준다."""
     out, dt = [], "rfq2"
     f0 = w.fp()
-    steps = [w.reg("generate", dt, "quality", str(w.RFQ), "--use-basic"),
-             w.reg("review", dt, "--no-llm-coord", "--extract"), w.reg("confirm", dt, "--by", "시험")]
+    steps = [w.reg("generate", dt, "quality", str(w.RFQ)),
+             w.reg("review", dt, "--no-llm-coord", inp="y\n"), w.reg("confirm", dt, "--by", "시험")]
     _ch = changed(f0, w.fp(), (dt,), (dt,))
     out.append(("ⓐ 운영 불변 — 등록 세 단계(층 quality) 전후 운영 루트 지문이 같다 "
                 "(그래프 · 문서 대장 · 청크 · 큐 · 체크포인트 렌즈판 · extract/outline/ · 시트 역할 · 문서 좌표)",
@@ -185,28 +190,25 @@ def flow_abc(w, gw):
 
 
 def flow_d(w, gw):
-    """ⓓ 끝 정리 — 한 등록(rfqd)을 부분 리허설 → 실패 → 중단 차례로 검수(B121 ②ⓓ — 등록마다 생성을 다시 하지 않는다)."""
+    """ⓓ 끝 정리 — 한 등록(rfqd)을 실패 → 중단 차례로 검수(B121 ②ⓓ — 등록마다 생성을 다시 하지 않는다)."""
     out, dt = [], "rfqd"
     fP = w.fp()
-    w.reg("generate", dt, "quality", str(w.RFQ), "--use-basic")
+    w.reg("generate", dt, "quality", str(w.RFQ))
     # 기대 변경(B119 ① — 생성 관문의 표본 파싱도 문서 구조를 부르고 그 보존분이 리허설 산출에 남는다) — 잴 것은 「이 실행이 더한 것 0」
     _c0 = w.carry(dt)
-    w.reg("review", dt, "--no-llm-coord", "--extract", "--rows", "3")
-    _ch = changed(fP, w.fp(), (dt,))
-    out.append(("ⓓ 부분 리허설 — 산출을 남기지 않는다 · 임시 폴더 흔적 0 · 운영 지문 그대로",
-                w.view(dt).get("kept") is False and w.carry(dt) == _c0 and not w.tmp_left() and not _ch,
-                f"{w.view(dt).get('note')} · {_ch[:4]} · 산출 {w.carry(dt)} · 흔적 {w.tmp_left()}"))
     gw.fail["outline"] = 500
-    _rc, _o = w.reg("review", dt, "--no-llm-coord", "--extract")
+    _rc, _o = w.reg("review", dt, "--no-llm-coord", inp="y\n")
     gw.fail.clear()
     _ch = changed(fP, w.fp(), (dt,))
     out.append(("ⓓ 실패(게이트웨이 500) — 「추출 리허설 실패」 · 산출 0 · 임시 폴더 흔적 0 · 운영 지문 그대로",
                 "추출 리허설 실패" in _o and w.view(dt).get("source") == "none" and w.carry(dt) == _c0
                 and not w.tmp_left() and not _ch, f"{_ch[:4]} · {w.tmp_left()}"))
     gw.delay["extract"] = 120
-    _p = subprocess.Popen([sys.executable, "-m", "cli.register", "review", dt, "--no-llm-coord", "--extract"],
-                          cwd=str(ROOT), env=w.ENV, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+    _p = subprocess.Popen([sys.executable, "-m", "cli.register", "review", dt, "--no-llm-coord"],
+                          cwd=str(ROOT), env=w.ENV, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, text=True, start_new_session=True)
+    _p.stdin.write("y\n")                              # 추출 리허설 [Y/n]에 친 답
+    _p.stdin.flush()
     _seen = gw.seen.wait(180)
     os.killpg(_p.pid, signal.SIGINT)                  # 터미널의 Ctrl-C — 앞 프로세스 묶음 전부(부모 · 하위 실행)
     _out = _p.communicate(timeout=120)[0]
@@ -227,7 +229,7 @@ with Stub(by={"extract": ex}) as gw, Stub(by={"extract": ex}) as gw_d:
     gw.config(A.L)
     # ── 바닥 — 원래 종류 rfq · 렌즈 둘로 인입(렌즈판이 있는 루트)
     steps = [A.run("run.py", "bootstrap"),
-             A.reg("generate", "rfq", "process", str(A.RFQ), "--use-basic", "--sheets", SHEETS),
+             A.reg("generate", "rfq", "process", str(A.RFQ), "--sheets", SHEETS),
              A.reg("review", "rfq", "--no-llm-coord"), A.reg("confirm", "rfq", "--by", "시험"),
              A.run("run.py", "register", "lenses", "rfq", "process,quality"),
              A.run("run.py", "ingest-file", str(A.RFQ), "--doc-type", "rfq", "--coord", "노칭")]

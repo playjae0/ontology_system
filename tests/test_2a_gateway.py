@@ -267,7 +267,7 @@ print("\n■ 분기가 실물로 서 있는가 — 주석을 세지 않는다 (�
 WIRED = {"extract": ("core/build/extract.py", "_candidates_for"),
          "judge": ("core/matcher.py", "judge"),
          "embed": ("core/llm/embeddings.py", "gateway.require"),
-         "generate": ("cli/register/draft.py", "_draft_live"),
+         "generate": ("cli/register/table.py", "gateway.ask(POINT, POINT"),     # ⑤ 표 대응표 판단(B265)
          "link": ("core/query/query.py", "_link_llm"),
          "answer": ("cli/query.py", "def generate"),
          "outline": ("core/build/outline.py", "_ask(rest, cfg, "),                # ⑪ 목차 노드화 (B115 ① · 좌표가 아닌 제목 전부 — 기대 변경 B148 ②)
@@ -344,8 +344,8 @@ def _code_points():
     """코드가 실제로 붙이는 호출 태그 — `chat`은 게이트웨이 기본값이라 칸이 아니다(0.4)."""
     return {m for d in ("cli", "core", "parser")
             for f in sorted((ROOT / d).rglob("*.py"))      # 파트 폴더까지 훑는다(B78 2a)
-            for m in re.findall(r'point="([a-z_]+)"',
-                                f.read_text(encoding="utf-8"))} - {"chat"}
+            for m in re.findall(r'point="([a-z_]+)"|^POINT = "([a-z_]+)"',     # 모듈 상수 지점(표 대응표 — B265)
+                                f.read_text(encoding="utf-8"), re.M) for m in m if m} - {"chat"}
 
 
 _cp, _lp = _code_points(), _ledger_points()
@@ -420,7 +420,7 @@ for _f in sorted(p for d in ("core", "cli", "parser") for p in (ROOT / d).rglob(
 show("B200 ⓪ 구조화 출력 자리 정적 수집(`json_schema=` · `gateway.ask` — core · cli · parser 전부) — 자리마다 schema를 찾고 "
      "엄격 규칙 위반 0(`shape.strict_issues` · 고침 — 실호출 길 수집 도우미를 걷었다)",
      not _viol and not _lost and {"core/state/gate_judge.py", "core/state/gate_say.py", "core/state/alias_review.py",
-                                  "core/build/extract.py", "cli/register/draft.py", "core/llm/check.py"} <= _sites,
+                                  "core/build/extract.py", "cli/register/table.py", "core/llm/check.py"} <= _sites,
      f"자리 {len(_sites)} · 위반 {_viol[:3]} · schema 못 찾음 {_lost}")
 
 # 그림 형식 — 이름표는 바이트로 · 받는 넷 그대로 · 나머지 PNG · 못 바꾸면 그 그림만 빠짐 (긴급 — 사내 HTTP 400 · 확장자 이름표)

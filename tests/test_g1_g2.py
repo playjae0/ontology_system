@@ -148,7 +148,7 @@ show("I축 전 연산에 --actor 필수 (§7.1 · 문서 4 §4.7-4)",
          "--canonical", "y").returncode != 0)
 
 _parse = _rc("-m", "cli.parse", "run", "--allow-mock",   # 회귀는 관문 비대상(B48)
-             str(ROOT / "tests/fixtures/adapters/cp.py"), "CP01",
+             str(ROOT / "tests/fixtures/old_adapters/cp.py"), "CP01",
              str(ROOT / "tests/fixtures/raw/CP01.xlsx"))
 show("파싱의 운영 산출 자리가 parsed/{doc_id}.json 이다 (§7.8 — 파일 존재 = 파싱 완료)",
      _parse.returncode == 0 and (_P.parsed() / "CP01.json").exists())

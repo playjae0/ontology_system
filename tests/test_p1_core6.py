@@ -59,8 +59,7 @@ _cp210 = read(str(RAW / "CP01.xlsx"))
 show("B210 ① head — 서식 · 병합 · 그림 칸도 앞 N행(병합은 시작 행 기준 · 끝은 N까지) · 표본 전부가 N 안이면 셀마다의 칸 그대로",
      (_s210["bold"], list(_s210["size"]), _s210["fill"], [x["cell"] for x in _s210["images"]], _s210["merged"])
      == (["A2"], ["A3"], {}, ["A2"], ["A1:A2", "A4:A5"])
-     and _rh.head(_cp210, 10 ** 6)["sheets"] == [{k: v for k, v in sh.items()} for sh in _cp210["sheets"]]
-     and __import__("cli.prompt", fromlist=["x"])._big_keys([json.dumps({"head": _raw210})])[0][0] == "cells", str(_s210["merged"]))  # ② 큰 칸
+     and _rh.head(_cp210, 10 ** 6)["sheets"] == [{k: v for k, v in sh.items()} for sh in _cp210["sheets"]], str(_s210["merged"]))
 
 # B211 ② 짝 묶음 — 한 셀의 「이름 · 설명」 짝 여러 개를 같은 차례로 행 전개(짧은 쪽은 빈 값 · 묶음 밖은 복사) · 칸 하나 전개는 그대로
 _pr211 = [{"source_locator": "S!R3", "e": "단락; 발화", "d": "내부 단락; 셀 발화; 연기", "k": "x"}, {"source_locator": "S!R4", "m": "a, b"}]

@@ -62,7 +62,7 @@ def _child(code, answers, log, argv):
 
 
 def _setup(code, out):
-    """mock 자식 — 클린 · 두 층 부트스트랩 · 표 doc_type 등록(참조 어댑터 cp.py 사본) · 표본(창작 — 픽스처의 고침 그대로)."""
+    """mock 자식 — 클린 · 두 층 부트스트랩 · 옛 표 어댑터 등록(참조 어댑터 사본 — 이행 재료) · 표본(창작 — 픽스처의 고침 그대로)."""
     sys.path[:0] = [str(code)]
     os.chdir(code)
     import openpyxl
@@ -72,23 +72,19 @@ def _setup(code, out):
     init.init(fresh_=True, all_=True)
     for lay in FIX["layers"]:
         bootstrap(lay, echo=False)
-    dt = FIX["table"]
-    P.ensure(P.adapters(f"{dt}.py")).write_text((FX.ADAPTERS / "cp.py").read_text(encoding="utf-8").replace('"doc_type": "cp"', f'"doc_type": {dt!r}')
-                                                .replace('"header_row": 3,', '"sheet": "관리계획서", "header_row": 3,', 1), encoding="utf-8")  # 기존 양식의 시트 이름(B251)
-    sc = json.loads(P.fixture_schemas("cp.json").read_text(encoding="utf-8"))
-    registry.register(dt, layer=FIX["layers"][0], adapter=f"adapters/{dt}.py", schema=f"schemas/{dt}.json", adapter_version="1.0",
-                      approved_by="연기 시험", approved_at="2026-12-16T00:00:00+00:00")
-    P.ensure(P.schemas(f"{dt}.json")).write_text(json.dumps({**sc, "doc_type": dt}, ensure_ascii=False, indent=2), encoding="utf-8")
-    for t, t2 in ((t, n) for t in FIX["table2"] for n in t.get("names") or [t["name"]]):   # 읽기 코드를 고친 표(B259 ⑦ 사내 생성 꼴 · B260 ⓒ · B263 같은 기본 넷)
-        src = (FX.ADAPTERS / "cp.py").read_text(encoding="utf-8")
-        for a, b in [('"doc_type": "cp"', f'"doc_type": {t2!r}'), ('"header_row": 3,', '"sheet": "관리계획서", "header_row": 3,'), *t["fix"]]:
-            assert a in src, a
-            src = src.replace(a, b, 1)
-        P.ensure(P.adapters(f"{t2}.py")).write_text(src, encoding="utf-8")
-        registry.register(t2, layer=FIX["layers"][0], adapter=f"adapters/{t2}.py", schema=f"schemas/{t2}.json", adapter_version="1.0",
+    from cli.register import REVIEW
+    fx = [code / "tests/fixtures/old_adapters", code / "tests/fixtures/schemas", code / "tests/fixtures/fixtures/schemas", FX.FIXTURE_ADAPTERS]
+    find = lambda n: next(d / n for d in fx if (d / n).exists())                       # noqa: E731
+    for dt, o in FIX["old_adapters"].items():                # 옛 표 어댑터(.py) 등록 — 이행(B265 ⓗ)의 재료 · 등록 표본은 검수 상태에
+        src = re.sub(r'"doc_type": "[^"]+"', f'"doc_type": {dt!r}', find(o["src"]).read_text(encoding="utf-8"), count=1)
+        src = src.replace('"header_row": 3,', f'"sheet": {o["sheet"]!r}, "header_row": 3,', 1) if o.get("sheet") else src   # 기존 양식의 시트 이름(B251)
+        P.ensure(P.adapters(f"{dt}.py")).write_text(src, encoding="utf-8")
+        sc = json.loads(find(o["schema"]).read_text(encoding="utf-8"))
+        registry.register(dt, layer=o["layer"], adapter=f"adapters/{dt}.py", schema=f"schemas/{dt}.json", adapter_version="1.0",
                           approved_by="연기 시험", approved_at="2026-12-16T00:00:00+00:00")
-        P.ensure(P.schemas(f"{t2}.json")).write_text(json.dumps({**sc, "doc_type": t2, "fields": {k: {x: y for x, y in v.items() if x != "optional" or not t.get("plain")}
-                                                                                              for k, v in sc["fields"].items()}}, ensure_ascii=False, indent=2), encoding="utf-8")
+        P.ensure(P.schemas(f"{dt}.json")).write_text(json.dumps({**sc, "doc_type": dt, "layer": o["layer"]}, ensure_ascii=False, indent=2), encoding="utf-8")
+        P.ensure(REVIEW / dt / "state.json").write_text(json.dumps({"doc_type": dt, "layer": o["layer"], "samples": [str(code / "tests/fixtures/raw" / o["sample"])]},
+                                                                   ensure_ascii=False), encoding="utf-8")
     for name, spec in FIX["samples"].items():
         wb = openpyxl.load_workbook(code / "tests/fixtures/raw" / spec["from"])
         ws = wb.active
@@ -96,7 +92,7 @@ def _setup(code, out):
             ws.insert_cols(c := spec["insert"])
             for r in range(4, ws.max_row + 1, 2):
                 ws.cell(r, c).value, ws.cell(r, c - 1).value = ws.cell(r, c - 1).value, None
-        _ = [ws.unmerge_cells(m) for m in spec.get("unmerge", [])]
+        _ = [ws.unmerge_cells(str(m)) for m in (list(ws.merged_cells.ranges) if spec.get("unmerge") == "all" else spec.get("unmerge", []))]   # 병합 풀린 꼴(B265 ⓒ)
         for r in range(3, ws.max_row + 1):
             for a, b in spec.get("swap", []):
                 if ws.cell(r, a).coordinate not in ws.merged_cells:
@@ -104,8 +100,8 @@ def _setup(code, out):
             for c in spec.get("blank", []):
                 if ws.cell(r, c).coordinate not in ws.merged_cells:
                     ws.cell(r, c).value = None
-            if spec.get("new"):
-                ws.cell(r, 12).value = spec["new"] if r == 3 else f"메모{r}"
+            if spec.get("new"):                              # 새 열 하나 `[열 번호, 헤더]` — 헤더 null이면 헤더 없는 열(B265 ⓑ)
+                ws.cell(r, spec["new"][0]).value = spec["new"][1] if r == 3 else f"메모{r}"
         for c, v in spec.get("rename", {}).items():
             ws.cell(3, int(c)).value = v
         if spec.get("down"):                                 # 헤더를 아래로 — 제목 아래 빈 행 · 병합도 같이(B251)
@@ -181,7 +177,8 @@ def main(argv):
         print(f"  [FAIL] 준비 — rc {s.returncode}\n{(s.stdout + s.stderr)[-1500:]}")
         return 1
     fails, out, got, inp = 0, "", collections.Counter(), ""
-    for p in FIX["setup_live"] + FIX["paths"]:
+    only = argv[argv.index("--only") + 1] if "--only" in argv else ""           # 고른 길만(개발 중 — 판정 아님)
+    for p in FIX["setup_live"] + [x for x in FIX["paths"] if only in x["name"]]:
         if p.get("args"):
             log.write_text("", encoding="utf-8")
             Path(f"{log}.in").write_text("", encoding="utf-8")

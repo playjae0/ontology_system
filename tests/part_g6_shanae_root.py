@@ -191,15 +191,13 @@ def pipeline(r):
     r.run("skeleton-status", r.coord)
     r.run("skeleton-confirm", r.coord, "--by", "시험", answers="y\n")
     # 등록 — 산문(시트 7장 · 표본 관문은 `--sheets`) · 표(지문 스캔 초안) 각 1
-    r.run("register", "generate", "rfq", r.coord, str(raw / "RFQ01.xlsx"), "--use-basic",
+    r.run("register", "generate", "rfq", r.coord, str(raw / "RFQ01.xlsx"),
           "--sheets", "2-4:prose 5:ref *:skip", "--allow-mock")
     r.run("register", "status", "rfq")
     r.run("register", "confirm", "rfq", "--by", "시험", "--allow-mock")
-    # 표 초안은 mock에서 **이름이 맞는 픽스처**가 낸다(D-10) — 회귀가 쓰는 `ipqc`.
-    r.run("register", "generate", "ipqc", r.coord, str(raw / "IPQC01.xlsx"),
-          str(raw / "IPQC02.xlsx"), "--no-basic", "--allow-mock")
+    # 표는 한 명령 한 화면(B265) — mock 답(픽스처 없음)은 관문에서 막혀 양쪽 다 등재 없이 멈춘다(입력 끝 = 그만)
+    r.run("register", "generate", "ipqc", r.coord, str(raw / "IPQC01.xlsx"), "--allow-mock")
     r.run("register", "status", "ipqc")
-    r.run("register", "confirm", "ipqc", "--by", "시험", "--allow-mock")
     # 인입 — 표본 셋(RFQ01은 등록 때 답한 기록으로 간다 · 관문 0)
     r.run("ingest-file", str(raw / "CP01.xlsx"), "--doc-type", "cp", "--allow-mock")
     r.run("ingest-file", str(raw / "TOC01.xlsx"), "--doc-type", "rfq", "--allow-mock")
@@ -253,9 +251,8 @@ try:
     _bad = [(c, rc, o[-300:]) for c, rc, o in sh.outs if "Traceback" in o]
     show("⑥ 사내 모양 전 구간에 **예외 0** — 등록·인입·질의·반출·골든·뷰어·doctor",
          not _bad, str(_bad[:1]))
-    # **종료 코드가 명령마다 기본 루트와 같다** — 표 등록은 mock 픽스처(`ipqc` · 규약 10
-    # 이전 스냅샷 · 판정필요-14)라 양쪽 다 관문에서 멈춘다. 잠그는 것은 「사내 모양이라서
-    # 달라지는 것 0」이다.
+    # **종료 코드가 명령마다 기본 루트와 같다** — 표 등록(`ipqc`)은 mock 답이 관문에서 막혀
+    # 양쪽 다 멈춘다. 잠그는 것은 「사내 모양이라서 달라지는 것 0」이다.
     _rcs_b = [(c, rc) for c, rc, _o in base.outs]
     _rcs_s = [(c.replace(str(sh.code), str(base.code)), rc) for c, rc, _o in sh.outs]
     _diff = [(x, y) for x, y in zip(_rcs_b, _rcs_s) if x[1] != y[1]]

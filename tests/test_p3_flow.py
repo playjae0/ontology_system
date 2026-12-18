@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""P3 ⑧ 흐름 — 지문·미선택 갈래 · CSV 등가 · 열 판정 대장 · 분할 줄 · 좌표 예고 · G39·G4G."""
+"""P3 ⑧ 흐름 — 지문·미선택 갈래 · CSV 등가 · 분할 줄 · 좌표 예고 · G39 · 등록 예외 문면 (B265 — 열 판정 대장 · 이어하기 · G4G 몫은 지웠다)."""
 from __future__ import annotations
 
 import sys
@@ -14,11 +14,9 @@ from concurrent.futures import ThreadPoolExecutor as _Pool
 import contextlib as _ctx
 from cli import ingest as _i66
 import io as _io
-from core.llm import gateway as _llm
 import os as _os
 from cli import scan as _s66
 import tempfile as _tf
-from core.llm import gateway
 
 setup()
 
@@ -58,7 +56,7 @@ def _snap66(doc, *a, env):
 def _flow68(env):
     """B68 ② — 고정 어댑터 등록 → status (한 루트에서 차례로)."""
     return (_sub([sys.executable, str(ROOT / "run.py"), "register", "generate", "b68", "quality",
-                  str(RAW / "TOC01.xlsx"), str(RAW / "TOC02.xlsx"), "--use-basic", "--allow-mock"], env),
+                  str(RAW / "TOC01.xlsx"), str(RAW / "TOC02.xlsx"), "--allow-mock"], env),
             _sub([sys.executable, str(ROOT / "run.py"), "register", "status", "b68",
                   "--allow-mock"], env))
 
@@ -67,7 +65,7 @@ def _flow69(env):
     """B69 ② — 인입 갈래 셋: ingest-file · parse run · ingest-dir (한 루트에서 차례로)."""
     return [_sub([sys.executable, str(ROOT / "run.py"), *a, "--allow-mock"], env) for a in (
         ("ingest-file", str(RAW / "CP01.xlsx"), "--doc-type", "cp"),
-        ("parse", "run", str(ROOT / "tests/fixtures/adapters/cp.py"), str(RAW / "CP01.xlsx")),
+        ("parse", "run", str(ROOT / "tests/fixtures/old_adapters/cp.py"), str(RAW / "CP01.xlsx")),
         ("ingest-dir", str(RAW), "--doc-type", "cp"))]
 
 
@@ -84,7 +82,7 @@ _f68 = _POOL.submit(_flow68, _e68)
 
 print("\n■ B66 ① — 지문 대상은 `sheets` 구조다 (포맷 이름이 아니다)")
 
-_cpa66 = [str(ROOT / "tests" / "fixtures" / "adapters" / "cp.py")]
+_cpa66 = [str(ROOT / "tests" / "fixtures" / "old_adapters" / "cp.py")]
 _sx66 = _s66.scan(RAW / "CP01.xlsx", _cpa66)
 _sc66 = _s66.scan(RAW / "CP01.csv", _cpa66)
 show("①ⓑ 같은 표의 두 포맷이 **같은 어댑터에서 같은 후보 판정**을 받는다",
@@ -188,168 +186,6 @@ show("⑤ 변이 — read_csv가 헤더 한 셀을 바꾸면 ⓐ가 붉어진다
      f"{_m66.get('ingest')} — {(_m66.get('reason') or _m66.get('error') or '')[:70]}")
 
 
-# ── B67 ② — 열 판정 대장: 판단과 코드를 가른다 ──────────────────────────
-#
-# 생성 LLM이 열마다 내린 판단(role · 필드↔열 · 안 쓰는 열)이 **코드 안에만** 살았다.
-# 그래서 코드를 버리면 판단도 버려지고, 코드를 살리면 오류도 살았다 — 사내에서
-# G31로 끝난 등록을 `--resume`하면 같은 G31이 났다. 대장은 그 판단만 따로 적는다.
-print("\n■ B67 ② — 열 판정 대장 (columns.json)")
-
-reset("ipqc")
-run("generate", "ipqc", "process", str(RAW / "IPQC01.xlsx"), str(RAW / "IPQC02.xlsx"))
-# B76 ②가 **같은 명령의 산출**을 쓴다 — 다시 돌리지 않고 이 판을 떠 둔다(B121 ②ⓓ ·
-# 생성이 쓰는 자리는 `review/ipqc/` 하나다).
-_snap67 = _TMP / "ipqc_generate"
-shutil.copytree(REVIEW / "ipqc", _snap67)
-_led67 = Rledger.read_ledger("ipqc")
-_pcols67 = {c for pp in Rledger._profiles("ipqc") for c in (pp.get("열") or {})}
-# **대장은 프로파일 ∪ 어댑터가 쓰는 열이다**(B76 ② — 구판은 프로파일뿐이라
-# 어댑터가 프로파일 밖 열을 쓰면 그 필드의 행이 없었다).
-_acols67 = Rledger.col_values((getattr(
-    R._load(Rdraft._at(R._state("ipqc")["adapter"]), "p3_led67"), "ADAPTER", {})   # 상태의 경로는 자리 기준(등록부·레포) — 되읽기는 `_at` 하나
-    .get("expects") or {}).get("columns"))
-show("② 대장의 행 집합 == 프로파일 열 ∪ 어댑터가 쓰는 열 (한 열에 한 행)",
-     _led67 and {r["col"] for r in _led67} == (_pcols67 | _acols67),
-     f"대장 {len(_led67)}행 · 프로파일 {len(_pcols67)}열 · 어댑터 {len(_acols67)}열")
-show("② 한 열에 한 행 — 열문자 중복 0",
-     len({r["col"] for r in _led67}) == len(_led67))
-show("② 열 전량이 판정을 갖는다 — 필드·role 또는 미해결 태그",
-     all(r.get("field") or r.get("role") or str(r.get("status")).startswith("open")
-         for r in _led67),
-     str([r["col"] for r in _led67 if not (r.get("field") or r.get("role")
-                                           or str(r.get("status")).startswith("open"))]))
-
-# ⓑ **코드만 깨뜨린다** — 판단(role·필드 대응)은 그대로여야 한다. 이것이 이 회차의
-# 성질이다: 재생성은 코드를 새로 받되 판단은 이어받는다.
-_judg67 = {(r["col"], r["role"], r["field"]) for r in _led67}
-_ad67 = REVIEW / "ipqc" / "adapter.py"
-_src67 = _ad67.read_text(encoding="utf-8")
-_ad67.write_text(_src67.replace("def extract(",
-                                "def _b67_broken(raw):\n"
-                                "    return normalizer.no_such_helper(raw)\n\n\n"
-                                "def extract(", 1), encoding="utf-8")
-_calls67a = gateway.usage_total()["calls"]
-_v67 = Rgate.regate("ipqc", R._state("ipqc"))       # 관문 재실행 — 재생성·문답 없음
-_led67b = Rledger.read_ledger("ipqc")
-show("②ⓑ 코드에 오류만 심어도 **role·필드 대응은 그대로다** (판단과 코드가 갈렸다)",
-     _v67 != "PASS" and {(r["col"], r["role"], r["field"]) for r in _led67b} == _judg67,
-     f"관문 {_v67} · 대장 {len(_led67b)}행")
-show("②ⓑ 대장 쓰기 경로에 LLM 호출 0 (시스템이 뽑는다 — C38)",
-     gateway.usage_total()["calls"] == _calls67a,
-     f"{_calls67a} → {gateway.usage_total()['calls']}")
-
-# ⓑ 지시가 열을 이름으로 부르면 그 행이 갱신되고 **출처가 사람으로 바뀐다**
-_o67 = next((r for r in _led67 if str(r.get("status")).startswith("open")), _led67[-1])
-run("review", "ipqc", "--instruct", f"{_o67['col']}열은 attribute다")
-_row67 = next(r for r in Rledger.read_ledger("ipqc") if r["col"] == _o67["col"])
-show("②ⓑ --instruct가 그 열의 행을 갱신하고 출처가 instruct rev N이 된다",
-     _row67.get("role") == "attribute"
-     and str(_row67.get("by", "")).startswith("instruct rev"),
-     f"{_row67['col']} · role {_row67.get('role')} · by {_row67.get('by')}")
-show("②ⓑ 사람이 정한 판단은 뒤 관문이 지우지 않는다 (산출이 아직 안 쓴 열이어도)",
-     Rledger.sync_ledger("ipqc", R._state("ipqc"))
-     and next(r for r in Rledger.read_ledger("ipqc")
-              if r["col"] == _o67["col"]).get("by", "").startswith("instruct"))
-show("② 열을 못 집는 지시는 **대장을 건드리지 않는다** (추측으로 행을 고치지 않는다 — told에 role 0 · 없는 열은 0행)",   # 고침(B242 — told 한 길)
-     Rledger.set_role("ipqc", "ZZ", "content", "instruct rev 99") == 0
-     and not [t for t in __import__("cli.register.variant", fromlist=["_"]).mock_told("전반적으로 더 꼼꼼히 해라", heads=[(r["col"], r.get("label")) for r in Rledger.read_ledger("ipqc")])
-              if t["key"].startswith("role.")])
-# prose에는 열이 없다 — 대장을 세우면 본문 열 하나가 「빠뜨린 열」로 뜬다(거짓).
-reset("toc_report")
-run("generate", "toc_report", "quality", str(RAW / "TOC01.xlsx"), str(RAW / "TOC02.xlsx"))
-show("② prose 어댑터에는 대장이 서지 않는다 (열이 없는 자리다)",
-     R._state("toc_report") and not Rledger.ledger_path("toc_report").exists(),
-     f"관문 {(R._state('toc_report') or {}).get('machine_gate')}")
-
-
-# ── B67 ① — 이어하기는 코드가 아니라 판단을 이어받는다 ───────────────────
-#
-# `--resume`이 `draft(doc_type)`를 지시·이력 없이 불렀고 생성은 `CHAT_TEMPERATURE=0`이면
-# **같은 입력 → 같은 코드 → 같은 실패**였다. 이어하기가 재생성이 아니라 재현이었다.
-print("\n■ B67 ① — --resume: 관문 먼저 · 지난 실패를 지시로")
-
-_sent67 = []
-_p67, _r67, _m67 = _llm._post, _llm.require, _llm.use_mock
-
-
-def _live67():
-    """전송 직전 payload를 잡는다 — 「지시가 모델에 닿았나」는 전송분이 답한다."""
-    _llm.require = lambda *a, **k: {"url": "http://x", "model": "m", "key": "k",
-                                    "timeout": 5, "retry": 0}
-    _llm.use_mock = lambda: False
-    _llm._post = lambda u, p, k, t: _sent67.append(p) or {
-        "choices": [{"message": {"content": json.dumps(
-            {"adapter_py": "# x\nADAPTER = {}\ndef extract(raw):\n    return []",
-             "schema_json": "{}", "role_counts": dict.fromkeys(("anchor", "entity", "attribute", "content", "meta", "unmappable"), 0),
-             "attribute_ranking": [], "confidence_cut": None, "unmappable": [], "told": []})}}]}
-
-
-_live67()
-# **재는 것은 이어하기가 보내는 전송분이다** — 그 뒤의 관문 루프(문답·자동 재생성)는
-# 이 어서션의 대상이 아니라서 끊는다. 끊지 않으면 가짜 응답이 문답 화면으로 흘러간다.
-_fin67 = Rgate._finish_generate
-Rgate._finish_generate = lambda *a, **k: 0
-try:
-    _b67 = _io.StringIO()
-    with _ctx.redirect_stdout(_b67):
-        Rgen.cmd_generate("ipqc", None, [], resume=True)
-finally:
-    Rgate._finish_generate = _fin67
-    _llm._post, _llm.require, _llm.use_mock = _p67, _r67, _m67
-_scr67 = _b67.getvalue()
-_sys67 = _sent67[0]["messages"][0]["content"] if _sent67 else ""
-_tags67 = [c for c, _l, _d in Rgate.fail_lines(R._state("ipqc").get("harness_out") or "")]
-show("①ⓑ 관문 FAIL 상태의 --resume이 **지난 판정을 전송분에 싣는다**",
-     bool(_sent67) and any(t in _sys67 for t in _tags67) if _tags67 else False,
-     f"태그 {_tags67} · system {len(_sys67.encode()):,}B")
-show("①ⓑ 지시 이력도 함께 실린다 (앞 회차의 교정을 사람이 다시 적지 않는다)",
-     bool(_sent67) and "## [재생성 지시]" in _sys67
-     and _sys67.count("- ") > 0, f"전송 {len(_sent67)}회")
-show("①ⓐ 화면이 지난 FAIL 건수와 이력 건수를 말한다",
-     "[이어하기]" in _scr67 and "지시로 싣는다" in _scr67,
-     [l.strip() for l in _scr67.splitlines() if "[이어하기]" in l][:1])
-
-# ⓑ **PASS면 초안을 다시 받지 않는다** — 통과한 것을 이유 없이 갈지 않는다.
-_drafts67 = []
-_d67 = Rdraft.draft
-
-
-def _spy67(doc_type, revision=0, *, instruction=None, history=None):
-    _drafts67.append({"dt": doc_type, "rev": revision, "instruction": instruction,
-                      "history": list(history or [])})
-    return _d67(doc_type, revision, instruction=instruction, history=history)
-
-
-Rdraft.draft = _spy67
-# 재는 것은 **초안 호출**이다 — 그 뒤의 관문 루프는 위와 같이 끊는다(B121 ②ⓓ — 방금 돈
-# 관문을 한 번 더 돌리지 않는다 · 관문 루프 자체는 이 스위트의 generate 하위 실행마다 돈다).
-Rgate._finish_generate = lambda *a, **k: 0
-try:
-    with _ctx.redirect_stdout(_io.StringIO()):
-        Rgen.cmd_generate("toc_report", None, [], resume=True)   # 관문 PASS 상태
-    _pass67 = list(_drafts67)
-    # ⓑ 초안이 없으면 초회와 같은 입력이다 (지시 없음 · rev 0)
-    _drafts67.clear()
-    _st67 = R._state("ipqc")
-    (Rdraft._at(_st67["adapter"])).unlink(missing_ok=True)
-    try:
-        with _ctx.redirect_stdout(_io.StringIO()):
-            Rgen.cmd_generate("ipqc", None, [], resume=True)
-    except SystemExit:
-        pass
-    _none67 = list(_drafts67)
-finally:
-    Rdraft.draft = _d67
-    Rgate._finish_generate = _fin67
-show("①ⓑ 관문 PASS 상태의 --resume은 **초안을 다시 받지 않는다** (LLM 호출 0)",
-     _pass67 == [], f"draft {len(_pass67)}회")
-show("①ⓑ 초안이 없는 --resume은 **초회와 같은 입력**이다 (지시 0 · rev 0)",
-     _none67 and _none67[0]["instruction"] is None and _none67[0]["rev"] == 0,
-     str([{k: v for k, v in c.items() if k != "history"} for c in _none67][:1]))
-reset("ipqc")
-reset("toc_report")
-
-
 # ── B68 ② — 화면이 분할을 말한다 (generate · status · 뷰) ────────────────
 #
 # 재료는 관문이 이미 냈다(`pipeline.parse` → `report["split"]`). 등록 화면은 그것을
@@ -377,9 +213,6 @@ show("② 줄이 기준과 레벨을 함께 말한다 (레벨만으로는 무엇
 # **status도 같은 줄을 낸다** — 관문을 다시 도니 같은 재료가 있다.
 show("② status도 같은 분할 줄을 낸다 (화면 한 벌)",
      [l for l in _st68.stdout.splitlines() if l.strip().startswith("분할 —")] == _sl68)
-# **table 어댑터에는 줄이 없다** — 없는 것을 빈 줄로 찍지 않는다.
-show("② table 등록에는 분할 줄이 없다",
-     not Rgate.split_block((R._state("ipqc") or {}).get("harness_out") or ""))
 # 뷰: 레벨 선택 표에 기준 열 하나. **계약이 먼저다**(D-115) — 스키마가 키를 선언한다.
 _html68 = _at68("b68", "view.html").read_text(encoding="utf-8")
 show("② 뷰의 레벨 선택 표에 분할 기준 열이 있고 값이 실린다",
@@ -459,7 +292,7 @@ _POOL.shutdown()                               # 곁 흐름은 여기까지 전�
 # 인입이 큐로 받았다(사람이 판정할 것도 아닌데).
 print("\n■ B72 ① — 산출 키 ⊆ 스키마 fields ∪ 구조 필드 (G39)")
 
-_cpa72 = ROOT / "tests" / "fixtures" / "adapters" / "cp.py"
+_cpa72 = ROOT / "tests" / "fixtures" / "old_adapters" / "cp.py"
 _cps72 = _P.fixture_schemas("cp.json")
 _ok72, _out72 = Rgate.harness(_cpa72, _cps72, [RAW / "CP01.xlsx"])
 show("① 정상 쌍은 G39가 초록이다 (지금 자산이 규약 7을 지킨다)",
@@ -480,9 +313,6 @@ _g39 = [(c, l, d) for c, l, d in Rgate.fail_lines(_outm72) if c == "G39"]
 show("①ⓑ meta 딕셔너리를 내면 FAIL이고 **그 이름이 문면에 있다**",
      len(_g39) == 1 and "meta" in _g39[0][2],
      _g39[0][2][:70] if _g39 else "G39 FAIL 없음")
-show("①ⓑ 문면이 처방을 담는다 — AUTO_FIX 갈래다 (사람의 통역 0)",
-     not Rgate.classify_failures(_outm72)[1]
-     and any("G39" in a for a in Rgate.classify_failures(_outm72)[0]))
 show("①ⓑ 한 태그 한 라벨이다 (원인은 상세가 가른다 — B59 ①)",
      len({l for _c, l, _d in Rgate.fail_lines(_outm72) if _c == "G39"}) == 1)
 # **구조 필드는 정본에서 읽는다** — 관문이 제 목록을 들면 pipeline이 자랄 때 갈린다.
@@ -495,170 +325,15 @@ show("① 구조 필드의 정본은 core/build/loop.py다 (관문이 베끼지 
      f"{len(_ST72)}종")
 shutil.rmtree(_d72, ignore_errors=True)
 
-# ① 템플릿·few-shot — **본보기가 규약과 같은 말을 한다**
-_tpl72 = R.generate_template()
-show("① 템플릿이 「meta도 role이다 · 딕셔너리로 묶지 마라」를 말한다",
-     "meta`도 role이다" in _tpl72 and "묶지 마라" in _tpl72
-     and "G39" in _tpl72)
-# 지움(B147 ⓕ — 판 번호 확인은 한 번 고친 것의 확인 · 판 올림은 마감의 「바뀐 지시문」 점검이 잰다)
-_ref72 = json.loads((R.KIT / "참조어댑터" / "cp.json").read_text(encoding="utf-8"))
-_refmod72 = _iu72.module_from_spec(
-    _iu72.spec_from_file_location("ref72", R.KIT / "참조어댑터" / "cp.py"))
-_refmod72.__spec__.loader.exec_module(_refmod72)
-_metaf72 = [k for k, v in _ref72["fields"].items() if v.get("role") == "meta"]
-show("① 가장 단순한 few-shot(cp)이 role: meta를 보인다 (LLM이 본보기대로 낸다)",
-     len(_metaf72) >= 1, str(_metaf72))
 # **B73 ⑤ — B72 ①의 발견이 닫혔다.** `pfmea` 쌍의 `비고` 열이 스키마에 없어
 # G39에 걸렸다(의도된 `unknown_field` 재료였다). 허브 판정 ⓐ: role: meta로
 # 선언하고 시험 재료는 시험이 심는다 — **자산의 결함에 기댄 재료는 자산을 고칠
 # 때마다 시험을 깨뜨린다.** 내장 참조 자산도 관문 대상이다(예외를 두지 않는다).
-_pf73, _pfo73 = Rgate.harness(ROOT / "tests/fixtures/adapters/pfmea.py",
+_pf73, _pfo73 = Rgate.harness(ROOT / "tests/fixtures/old_adapters/pfmea.py",
                           ROOT / "tests/fixtures/schemas/pfmea.json", [RAW / "PFMEA01.xlsx"])
 show("⑤ 내장 참조 쌍(pfmea)도 관문을 통과한다 — 예외를 두지 않는다",
      "[FAIL] G39" not in _pfo73 and _pf73,
      [l.strip() for l in _pfo73.splitlines() if "G39" in l][:1])
-show("① few-shot 쌍이 서로 맞는다 — 스키마의 meta 필드를 어댑터도 낸다",
-     all(k in (_refmod72.ADAPTER["expects"]["columns"] or {}) for k in _metaf72),
-     str(sorted(_refmod72.ADAPTER["expects"]["columns"]))[:70])
-# ════════════════════════════════════════════════════════════════════
-# B76 ② 대장은 스키마 fields 전부를 덮는다 · ③ 예외는 문면으로 죽는다
-# ════════════════════════════════════════════════════════════════════
-print("\n■ B76 ② 열 판정 대장 커버리지 (G4G)")
-
-reset("ipqc")
-# B67 ②와 **같은 명령**(같은 표본 · 같은 플래그)의 산출을 되놓는다 — 다시 돌리지 않는다(B121 ②ⓓ).
-shutil.copytree(_snap67, REVIEW / "ipqc")
-_st76 = R._state("ipqc")
-_sch76 = json.loads((Rdraft._at(_st76["schema"])).read_text(encoding="utf-8"))
-_fld76, _ = R.load_blocks(_sch76)
-from gate_tables import structural_fields as _sf76                 # noqa: E402
-_struct76 = set(_sf76())
-_have76 = {r.get("field") for r in Rledger.read_ledger("ipqc") if r.get("field")}
-show("② 스키마 필드 전부에 대장 행이 있다 (구조 필드 제외)",
-     all(f in _have76 for f in _fld76 if f not in _struct76),
-     str([f for f in _fld76 if f not in _struct76 and f not in _have76]))
-
-# **프로파일 밖 열을 쓰는 어댑터** — 패키지의 열 프로파일에서 한 열을 지운다.
-_pkg76 = REVIEW / "ipqc" / "input_package.json"
-_pj76 = json.loads(_pkg76.read_text(encoding="utf-8"))
-# **구조 필드는 G4G의 대상이 아니다** — 스키마 `fields`가 아니라 블록의 것이다.
-_drop76 = next(r["col"] for r in Rledger.read_ledger("ipqc")
-               if r.get("field") and r["field"] in _fld76
-               and r["field"] not in _struct76)
-_field76 = next(r["field"] for r in Rledger.read_ledger("ipqc") if r["col"] == _drop76)
-for _h76 in ((_pj76.get("system") or {}).get("reader_head") or []):
-    for _pp76 in (_h76.get("열_프로파일") or []):
-        (_pp76.get("열") or {}).pop(_drop76, None)
-_pkg76.write_text(json.dumps(_pj76, ensure_ascii=False), encoding="utf-8")
-Rledger.sync_ledger("ipqc", R._state("ipqc"))
-show("② 프로파일 밖 열을 쓰는 어댑터도 대장 행을 갖는다 (합집합으로 돈다)",
-     any(r.get("col") == _drop76 and r.get("field") == _field76
-         for r in Rledger.read_ledger("ipqc")),
-     f"{_drop76}열 · 필드 {_field76}")
-
-# 대장 행을 지우면 G4G가 붉는다 — 사람이 판정한 것이 아니라 기계가 빠뜨린 것이다
-_lp76 = Rledger.ledger_path("ipqc")
-_save76 = _lp76.read_text(encoding="utf-8")
-_led76 = json.loads(_save76)
-_led76["columns"] = [r for r in _led76["columns"] if r.get("field") != _field76]
-_lp76.write_text(json.dumps(_led76, ensure_ascii=False), encoding="utf-8")
-_ok76g, _out76g = Rgate.harness(Rdraft._at(_st76["adapter"]), Rdraft._at(_st76["schema"]),
-                            [RAW / "IPQC01.xlsx"], doc_type="ipqc")
-_g4g76 = [l.strip() for l in _out76g.splitlines() if "G4G" in l]
-show("② 대장에 없는 필드가 있으면 G4G FAIL이고 문면이 그 필드를 말한다",
-     _g4g76 and "[FAIL]" in _g4g76[0] and _field76 in _g4g76[0],
-     (_g4g76[0] if _g4g76 else "G4G 줄 없음")[:100])
-show("② G4G는 재생성으로 고칠 수 없다 — 관문 자체 결함으로 분류된다",
-     "G4G" in Rgate.GATE_SELF)
-_lp76.write_text(_save76, encoding="utf-8")
-_ok76h, _out76h = Rgate.harness(Rdraft._at(_st76["adapter"]), Rdraft._at(_st76["schema"]),
-                            [RAW / "IPQC01.xlsx"], doc_type="ipqc")
-show("② 대장이 덮으면 G4G PASS (관문이 대장을 만들지 않고 읽는다)",
-     "[PASS] G4G" in _out76h)
-show("② `role_table`이 어댑터 `columns`를 읽지 않는다 (폴백이 없다 — 둘째 원인)",
-     "_led_cols.get(r[\"field\"]) or (" not in
-     _reg_src())
-
-# ① 합치기 리스트여도 기계 제안 대조가 돈다(죽지 않는다)
-_mod76r = R._load(Rdraft._at(_st76["adapter"]), "p3_b76r")
-_two76 = [r for r in Rledger.read_ledger("ipqc") if r.get("field")][:2]
-if len(_two76) == 2:
-    _rows76 = json.loads(_lp76.read_text(encoding="utf-8"))
-    for r in _rows76["columns"]:
-        if r.get("col") == _two76[1]["col"]:
-            r["field"] = _two76[0]["field"]        # 한 필드가 열 둘 — 합치기 꼴
-    _lp76.write_text(json.dumps(_rows76, ensure_ascii=False), encoding="utf-8")
-_prof76b = Rledger._profiles("ipqc")
-_rt76 = Rledger.role_table(_sch76, _mod76r, R._state("ipqc"), _prof76b)
-show("① 한 필드가 열 여럿이어도 `role_table`이 죽지 않고 표를 낸다",
-     isinstance(_rt76, list) and _rt76 and all("field" in r for r in _rt76),
-     f"{len(_rt76)}행")
-_lp76.write_text(_save76, encoding="utf-8")
-
-# ── B162 — 한 열을 필드 둘이 읽는다: 대장 행은 (열 · 필드) 쌍마다 ─────────────
-# 사내 품질 표: 셀 하나를 이름 · 서술 둘로 나누어 읽는 어댑터 — 열마다 행 하나면 둘째
-# 필드가 대장에서 빠져 G4G가 막았다. 같은 스냅샷에 둘째 필드를 같은 열로 더한 사본이다.
-print("\n■ B162 한 열 · 필드 둘 — 대장 행은 (열 · 필드) 쌍마다")
-reset("ipqc")
-shutil.copytree(_snap67, REVIEW / "ipqc")
-_st162 = R._state("ipqc")
-_base162 = next(r for r in Rledger.read_ledger("ipqc")
-                if r.get("field") in _fld76 and r["field"] not in _struct76)
-_col162, _bf162 = _base162["col"], _base162["field"]
-_new162 = f"{_bf162} 설명"                 # 이름이 다른 필드를 품는 꼴 — 지시 매칭이 갈라야 한다
-_ap162, _sp162 = Rdraft._at(_st162["adapter"]), Rdraft._at(_st162["schema"])
-_src162 = _ap162.read_text(encoding="utf-8")
-_ap162.write_text(_src162.replace('"columns": {', f'"columns": {{"{_new162}": "{_col162}", ', 1),
-                  encoding="utf-8")
-_sj162 = json.loads(_sp162.read_text(encoding="utf-8"))
-_sj162["fields"][_new162] = {"role": "content", "정의문": "같은 셀의 서술 부분(시험 창작 꼴)"}
-_sp162.write_text(json.dumps(_sj162, ensure_ascii=False), encoding="utf-8")
-Rledger.sync_ledger("ipqc", _st162)
-_on162 = [r for r in Rledger.read_ledger("ipqc") if r.get("col") == _col162]
-_ok162, _out162 = Rgate.harness(_ap162, _sp162, [RAW / "IPQC01.xlsx"], doc_type="ipqc")
-_head162 = Rledger.ledger_block("ipqc").splitlines()[0]
-_ncol162 = len({r.get("col") for r in Rledger.read_ledger("ipqc")})
-show("ⓐ 한 열 · 필드 둘 → 대장 행 둘(같은 열 · 각자 필드) · G4G PASS · 머리 줄 열 수 = 서로 다른 열 수",
-     len(_on162) == 2 and {r.get("field") for r in _on162} == {_bf162, _new162}
-     and "[PASS] G4G" in _out162 and f"— {_ncol162}열 · " in _head162,
-     f"{_col162}열 {[r.get('field') for r in _on162]} · {_head162.strip()[:40]}")
-
-# ⓒ 열문자만 부르는 지시는 어느 필드인지 못 정한다 — 이력에만(문서 6 「못 집으면 이력에만」)
-_hc162 = Rledger.set_role("ipqc", _col162, "content", "instruct rev 162")                       # 고침(B242 — told `role.<열문자|필드>`)
-_same162 = [r for r in Rledger.read_ledger("ipqc") if r.get("col") == _col162] == _on162
-_hf162 = Rledger.set_role("ipqc", _new162, "content", "instruct rev 162")
-_by162 = {r.get("field"): r.get("by") for r in Rledger.read_ledger("ipqc") if r.get("col") == _col162}
-show("ⓒ --instruct가 열문자만 부르면 그 열 두 행 변화 0 · 필드 이름을 부르면 그 행만 바뀐다",
-     _hc162 == 0 and _same162 and _hf162 == 1
-     and _by162[_new162] == "instruct rev 162" and _by162[_bf162] != "instruct rev 162",
-     f"열만 {_hc162}행 · 필드 {_hf162}행 · {_by162}")
-
-# ⓑ 그 행은 앞자리다(어댑터 columns 맨 앞) — 열 하나를 열쇠로 이으면 뒤 행의 판단이 덮는다
-Rgate.regate("ipqc", R._state("ipqc"))
-_kept162 = next(r for r in Rledger.read_ledger("ipqc")
-                if (r.get("col"), r.get("field")) == (_col162, _new162))
-show("ⓑ 그 열의 한 행을 사람이 정한 뒤 관문을 다시 돌려도 그 행의 by · role이 남는다",
-     _kept162.get("by") == "instruct rev 162" and _kept162.get("role") == "content",
-     f"by {_kept162.get('by')} · role {_kept162.get('role')}")
-
-# ⓔ 기계 제안은 열마다 하나다 — 두 필드 모두 그 열에 대조되면 둘 다 열문자를 가진 것이다
-_other162 = next(x for x in Rdraft._ROLES if x not in {_base162.get("role"), "content"})
-_rt162 = Rledger.role_table(_sj162, R._load(_ap162, "p3_b162"), R._state("ipqc"),
-                            [{"열": {_col162: {"기계제안": {"제안": _other162}}}}])
-_ms162 = {r["field"]: r.get("machine_suggest") for r in _rt162 if r["field"] in (_bf162, _new162)}
-show("ⓔ `role_table`에서 두 필드 모두 열문자를 갖는다 (같은 열의 기계 제안이 둘 다에 대조된다)",
-     _ms162 == {_bf162: _other162, _new162: _other162}, str(_ms162))
-
-# ⓓ 대장에서 한 행을 지우면 — 원인이 보이는 문면(그 필드 · 어댑터 열 · 같은 열의 다른 필드)
-_lj162 = json.loads(_lp76.read_text(encoding="utf-8"))
-_lj162["columns"] = [r for r in _lj162["columns"] if r.get("field") != _new162]
-_lp76.write_text(json.dumps(_lj162, ensure_ascii=False), encoding="utf-8")
-_ok162d, _out162d = Rgate.harness(_ap162, _sp162, [RAW / "IPQC01.xlsx"], doc_type="ipqc")
-_g4g162 = next((l.strip() for l in _out162d.splitlines() if "G4G" in l), "")
-show("ⓓ G4G 문면에 「프로파일 밖」 0 · 행이 빠지면 FAIL 줄이 그 필드와 같은 열의 다른 필드를 말한다",
-     "[FAIL]" in _g4g162 and _new162 in _g4g162 and f"같은 열의 대장 행 {_bf162}" in _g4g162
-     and "프로파일 밖" not in _g4g162, _g4g162[:120])
-
 print("\n■ B76 ③ 등록 흐름의 예외는 문면으로 죽는다")
 _dl76 = store.path(store.DEFECTS)
 _before76 = _dl76.read_text(encoding="utf-8") if _dl76.exists() else ""

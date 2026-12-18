@@ -19,19 +19,11 @@ import sys                                                  # noqa: E402
 sys.path.insert(0, str(ROOT))
 
 ROLES = {"anchor", "entity", "attribute", "content", "meta"}
-BANNED_IMPORTS = {"requests", "urllib", "httpx", "openai", "anthropic", "socket"}
-
-# 규약 10(B31) — 자기완결 연산을 어댑터가 재구현하면 여기서 잡는다.
-# **AST로 함수 정의를 본다**(문자열 검색이 아니다): 주석·docstring에 이름이 나오는
-# 것과 실제로 정의한 것은 다르고, 이 프로젝트는 문자열을 세어 있는 것처럼 보고한
-# 실사고를 겪었다.
-SELFMADE = {"_expand_merged", "_col_to_idx", "_idx_to_col", "_col", "_resolve_ditto",
-            "_split_multi", "_ditto", "_expand_multi"}
 
 # 구조 필드 — role 배정 대상이 아닌 것들(C17). 공용 블록이 선언하지 **않는** 것만 여기 둔다.
 # `process_group`·`process_ref`·`process_no`·`source_locator`는 `schemas/blocks.json`이
 # 소유하므로 아래에 중복해 적지 않는다 — 적어 두면 블록 파일이 바뀌어도 하네스가 모른다.
-STRUCT_ONLY = {"electrode_type", "context", "doc_type", "section"}
+STRUCT_ONLY = {"electrode_type", "context", "doc_type", "section", "carried"}   # carried — 맥락 표지(B265)
 BLOCKS_PATH = ROOT / "schemas" / "blocks.json"   # 킷은 core를 import하지 않는다
 
 
@@ -58,13 +50,6 @@ def load_blocks(schema, path=None):
             from_blocks.add(f)
             merged.setdefault(f, spec)          # 스키마 선언이 블록을 이긴다
     return merged, from_blocks
-
-# **공개 API는 모듈이 정본이다**(B65 ①) — 목록을 여기 베끼면 normalizer가 자랄 때
-# 관문이 옛 목록으로 판정하고, 그 거짓 검출을 지우려 다시 베끼게 된다.
-from parser import normalizer as normalizer_mod            # noqa: E402
-
-NORMALIZER_API = tuple(x for x in dir(normalizer_mod) if not x.startswith("_")
-                       and callable(getattr(normalizer_mod, x)))
 
 
 # ---------------------------------------------------------------- ① 형 검사 (B76 ①)
@@ -117,8 +102,6 @@ SHAPE_KNOWN_ADAPTER = ("doc_type", "adapter_version", "payload_kind", "expects",
 # 상수만 뽑는다** — 못 찾으면 조용히 넘기지 않고 그 판정을 붉게 한다.
 _STRUCTURAL_SRC = Path(__file__).resolve().parent.parent / "core" / "build" / "loop.py"
 G39 = "G39  어댑터가 내는 키가 전부 스키마 fields에 있다"
-# **라벨 한 자리**(B59 ①) — G26은 한 태그·한 라벨이고 원인은 상세가 가른다.
-G26 = "G26  columns 값이 header_row의 헤더로 확정된다"
 
 
 def structural_fields():
@@ -181,14 +164,8 @@ SHEET_ROLES_FLAG = "--sheet-roles"
 SHEET_ROLES = None
 
 
-# 열 판정 대장의 자리 — **관문은 그것을 계산하지 않고 읽는다**(B76 ②).
-# 없으면 커버리지 검사를 돌리지 않는다: 킷은 등록 흐름 밖에서도 단독으로 돈다.
-LEDGER_FLAG = "--ledger"
-LEDGER = None
-
-# **변형**(B220 ① ⑤ — 같은 doc_type의 다른 양식) — 켜지면 G4G는 그 양식이 읽는 필드만 · 부착 · 관계를 그 양식 기준으로 한 번 더(G4P).
-VARIANT_FLAG = "--variant"
-VARIANT = False
+# **대응표**(B265 — 같은 doc_type의 양식마다 하나) — 켜지면 G4A는 그 양식이 읽는 필드만 · 부착 · 관계를 그 양식 기준으로 한 번 더(G4P).
+MAP = False
 
 # ⑤단 레코드를 **내려쓰는 자리**(B166 ① — G4L) — attribute 기수는 구축의 노드 열쇠(core)로 재므로 등록 흐름이 센다.
 # 킷은 파서 산출을 그 파일에 한 문서 한 줄로 덧붙일 뿐이다(core를 모른다). 없으면 쓰지 않는다(단독 실행).
