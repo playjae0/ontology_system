@@ -303,11 +303,11 @@ with tempfile.TemporaryDirectory() as _td79:
     _dst79 = Path(_td79) / "core" / "llm"
     _dst79.mkdir(parents=True)
     _src79 = (ROOT / "core" / "llm" / "points.py").read_text(encoding="utf-8")
-    (_dst79 / "points.py").write_text(_src79.replace("\nimport json\n", "\n", 1),
+    (_dst79 / "points.py").write_text(_src79.replace("\nfrom core.llm import fanout, gateway\n", "\nfrom core.llm import gateway\n", 1),
                                       encoding="utf-8")
     _mut79 = _NS79.scan(_td79)
 show("import 한 줄을 빼면 그 줄을 짚어 붉어진다 (검사기가 실제로 잰다)",
-     any(n == "json" and f.endswith("points.py") for f, _l, n in _mut79),
+     any(n == "fanout" and f.endswith("points.py") for f, _l, n in _mut79),
      str(_mut79[:3]))
 
 # ── B79 ④ — **루트의 출처를 화면이 말한다 · 자산은 레포 판인가** ────────

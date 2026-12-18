@@ -22,7 +22,6 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 from pathlib import Path
 
@@ -462,16 +461,16 @@ def _chunk_info(entry, i, m, locator, label, tokens, lens, place=None, coord=Non
 def _call_unit(doc_id, unit, cfg, vocab, hints, pages):
     """**추출 단위 하나**(B125 ① — 슬라이드 · 쪽 = 한 호출 · 그 밖은 청크 하나) — 근거 청크마다의 항목 목록.
 
-    힌트(mock 자산 — 청크 위치가 열쇠인 답)는 청크마다(한 호출로 센다) · 그 밖은 묶음을 합친 한 청크 + 캡처(있으면)로 한 번 묻고 답을
-    근거 청크로 나눈다(`extract_unit.split` — 개체는 그 글자가 든 청크 · 관계 · 관련 링크는 본문 청크 · mock도 같은 길 — 답만 문형 규칙 · B262)."""
+    묶음을 합친 한 청크 + 캡처(있으면)로 한 번 묻고 답을 근거 청크로 나눈다(`extract_unit.split` — 개체는 그 글자가 든 청크 · 관계 ·
+    관련 링크는 본문 청크) · mock도 같은 길 — 답만 문형 규칙 · 힌트(mock 자산 — 청크 위치가 열쇠인 답 · 합친 청크는 단위 힌트를 잇는다 · B264 ④)."""
     from core.build import extract_unit as EU
-    if hints:
-        return [_call_chunk(doc_id, cid, c, cfg, vocab, hints) for cid, c in unit]
     unit, sent, bid = EU.sent(unit, pages)         # 보낼 입력 — 판독이 있는 쪽은 판독을 실은 뒤(B170)
     if bid is None:
-        return [_call_chunk(doc_id, cid, c, cfg, vocab, None) for cid, c, _img in sent]
+        return [_call_chunk(doc_id, cid, c, cfg, vocab, hints) for cid, c, _img in sent]
     _bid, chunk, img = sent[0]
-    entry = _call_chunk(doc_id, bid, chunk, cfg, vocab, None, image=img)
+    hs = [hints[c["source_locator"]] for _cid, c in unit if hints and c.get("source_locator") in hints]
+    one = {k: [x for h in hs for x in h.get(k) or []] for k in {k for h in hs for k in h}} if hs else None
+    entry = _call_chunk(doc_id, bid, chunk, cfg, vocab, one and {chunk.get("source_locator"): one}, image=img)
     entry["capture"] = "page" if img is not None else "none"      # 그 호출이 캡처를 봤나 (B125 ② — slide_render)
     return EU.split(entry, unit, bid)
 
@@ -540,18 +539,18 @@ def _todo(env, chunk_ids_by_locator, skip):
     return rows, ref, lens_sk
 
 
-def _unit_keys(unit, cfg, hints, pages):
-    """그 단위의 호출 열쇠 — `_call_unit`과 같은 입력(`extract_unit.sent` — 판독을 실은 뒤) · mock · 힌트면 None."""
+def _unit_keys(unit, cfg, pages):
+    """그 단위의 호출 열쇠 — `_call_unit`과 같은 입력(`extract_unit.sent` — 판독을 실은 뒤) · mock(호출 보존 없음)이면 None."""
     from core.build import extract_unit as EU
-    if not _CALLS or hints:
+    if not _CALLS:
         return None
     return [_call_key(c, cfg, img) for _id, c, img in EU.sent(unit, pages)[1]]
 
 
-def _unit_hit(unit, cfg, hints, pages):
+def _unit_hit(unit, cfg, pages):
     """그 단위를 **다시 쓰는가**(보낼 입력이 같은 답이 남아 있다 — LLM 0 · B135 ①)."""
     from core.build import extract_calls as EC
-    ks = _unit_keys(unit, cfg, hints, pages)
+    ks = _unit_keys(unit, cfg, pages)
     return bool(ks) and all((EC.folder(_CALLS["doc"], _CALLS["lens"]) / f"{k}.json").exists() for k in ks)
 
 
@@ -651,7 +650,7 @@ def extract(env, cfg, chunk_ids_by_locator, vocab, *, lens=None, skip=(), notice
     if env.get("capture") and units:
         has = sum(1 for u in units if pages.get(EU.page_of(u)) is not None)
         cap = {"있음": has, "없음": len(units) - has, **({"사유": cap_why} if cap_why else {})}
-    again = {n for n, u in enumerate(units) if _unit_hit(u, cfg, hints, pages)}     # 다시 쓸 단위 (B135 ①)
+    again = {n for n, u in enumerate(units) if _unit_hit(u, cfg, pages)}     # 다시 쓸 단위 (B135 ①)
     first = {u[0][0]: (n, u) for n, u in enumerate(units)}
     m = len(units) - len(again)
     reused = sum(len(units[n]) for n in again)

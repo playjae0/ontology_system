@@ -11,7 +11,7 @@ import cli.register as _pkg
 
 from cli import _io
 from cli._gate import require_live_or_allow
-from core.state import fixtures, log, registry, store
+from core.state import log, registry
 import json
 import sys
 from pathlib import Path

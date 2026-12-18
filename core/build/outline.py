@@ -221,8 +221,7 @@ def _ask(heads, cfg, stats):
     from core.build.extract import categories_with_also
     out = gateway.chat(
         [{"role": "system", "content": gateway.prompt_for(PROMPT, {cfg.get("layer") or "-": cfg}, "structure")},
-         {"role": "user", "content": json.dumps({"categories": categories_with_also(cfg), "toc": _toc(heads, stats)},
-                                                ensure_ascii=False)}],
+         {"role": "user", "content": gateway.as_json({"categories": categories_with_also(cfg), "toc": _toc(heads, stats)})}],
         json_schema=SCHEMA, point="outline")
     return {x.get("id"): x for x in (out or {}).get("headings") or [] if isinstance(x, dict)}
 

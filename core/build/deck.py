@@ -174,8 +174,7 @@ def _live(doc_id, slides):
         try:
             out = gateway.chat(
                 [{"role": "system", "content": gateway.prompt(PROMPT)},
-                 {"role": "user", "content": json.dumps({"deck": True, "previous": prev, "slides": batch},
-                                                        ensure_ascii=False)}],
+                 {"role": "user", "content": gateway.as_json({"deck": True, "previous": prev, "slides": batch})}],
                 json_schema=SCHEMA, point=TAG)
         except Exception as e:                                       # noqa: BLE001 — 그 덱은 지금 방식
             store.append_defect(f"{doc_id}: 덱 구조 호출 실패 — {type(e).__name__}: {e} → 지금 방식")

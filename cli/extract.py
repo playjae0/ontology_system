@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 
 from core.build import extract as EX
-from core.state import log, store
+from core.state import store
 from core.state.bootstrap import coord_layer, load_config
 from core.build.ingest import ingest, load_schema
 

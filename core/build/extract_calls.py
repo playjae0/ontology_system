@@ -17,7 +17,6 @@ from __future__ import annotations
 import hashlib
 import json
 
-from core import paths
 from core.llm import gateway
 from core.state import log, store
 

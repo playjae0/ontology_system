@@ -19,7 +19,6 @@
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
 
 from core.state import alias_book, oplog, store
 from core.state.bootstrap import load_config

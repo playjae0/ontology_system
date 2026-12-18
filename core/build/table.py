@@ -8,12 +8,10 @@ from __future__ import annotations
 
 from core.state.bootstrap import COORD_CATEGORY
 from core.build.build_coord import coord_judged, judge_cells
-from core import matcher
 from core.build import gate, loop, provisional
 from core.build.build import Builder
 from core.build.ledger import Ledger
 from core.state import log, store
-from core.state.status import is_live
 from parser.normalizer import null_marker            # 빈칸 표시 — 산문과 같은 함수 (B113 ②)
 
 _LOG = log.get(__name__)

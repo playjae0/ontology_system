@@ -17,7 +17,6 @@ USE_MOCK=1에서는 ③이 문자열 정규화 규칙이다(구현문서 §8) �
 """
 from __future__ import annotations
 
-import json
 
 from core.llm import gateway, narrow
 from core.state import log
@@ -504,7 +503,7 @@ def judge(surface, pool, category, cfg=None, *, path=None, context=None, where=N
         # **지시문은 파일이 정본이다**(§7.6-B-5). 층 어휘(정의문·비대칭 기준)는
         # config `prompts.judge`가 소유하고 실행 시 조립된다(B9).
         [{"role": "system", "content": gateway.prompt_for("judge", {(cfg or {}).get("layer") or "-": cfg}, "judge")},
-         {"role": "user", "content": json.dumps(body, ensure_ascii=False)}],
+         {"role": "user", "content": gateway.as_json(body)}],
         json_schema=JUDGE_SCHEMA, point=point)
     vtype = out.get("type")
     mid = out.get("matched_id")

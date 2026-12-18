@@ -17,8 +17,7 @@ config에서 받는 통로가 지점마다 갈리고**, 층 어휘 0(문서 1 A/
 """
 from __future__ import annotations
 
-from core.state import log, store
-from core.state.ids import norm
+from core.state import log
 
 _LOG = log.get(__name__)
 

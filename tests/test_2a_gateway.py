@@ -565,6 +565,15 @@ show("B252 ⓒ llm-check --all — 머리에 지점별 설정 · 지점 줄에 �
      and re.search(r"가장 느린 지점 셋\n\s+②judge", _s252) is not None and re.search(r"응답 받음 · 기본 왕복 \d+\.\d초", _s252) is not None,
      _s252[-300:])
 
+import datetime as _dt264, inspect as _in264                         # noqa: E401,E402
+_root264 = Path(__file__).resolve().parent.parent
+_bad264 = [f"{p.relative_to(_root264)}:{i}" for d in ("cli", "core", "parser") for p in sorted((_root264 / d).rglob("*.py"))
+           for i, ln in enumerate(p.read_text(encoding="utf-8").splitlines(), 1) if '"content": json.dumps(' in ln]
+_src264 = _in264.getsource(llm._post)
+show("B264 ① LLM 본문 JSON은 한 함수(gateway.as_json) — 메시지 본문에 json.dumps 0 · 전송 본문도 그 함수 · 날짜 → ISO 글자",
+     not _bad264 and "as_json(" in _src264 and "json.dumps(" not in _src264
+     and llm.as_json({"d": _dt264.datetime(2026, 1, 5)}) == '{"d": "2026-01-05T00:00:00"}', str(_bad264))
+
 print("\n" + "=" * 62)
 print(f"전체 결과: {'PASS — 게이트웨이 골조 성립' if not _fail else f'FAIL {_fail}건'}")
 sys.exit(1 if _fail else 0)

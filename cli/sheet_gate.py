@@ -18,7 +18,6 @@ LLM은 표본 줄만 · 층과 그래프 상태가 바뀌어도 같은 시트의
 """
 from __future__ import annotations
 
-import sys
 from pathlib import Path
 
 from cli import sheet_screen as SCR

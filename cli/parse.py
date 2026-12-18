@@ -33,7 +33,7 @@ from core.state.bootstrap import coord_layer
 from core import paths
 from core.build import deck as deck_mod, link as link_mod, reading as reading_mod, structure as structure_mod
 from core.llm import gateway, points, struct_map_pass
-from parser import pipeline, preflight, reader, validator
+from parser import pipeline, preflight, reader
 
 PARSED_DIR = paths.parsed()    # 운영 산출 자리 (문서 7 §7.8 — 파일 존재 = 파싱 완료)
 REVIEW = paths.review()

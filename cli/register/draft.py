@@ -8,10 +8,10 @@ from cli.prompt import (  # noqa: F401
     _reference_adapter, generate_template, _render_template, _vocab_excerpt, _sent_size)
 from core import paths
 from cli import _screen
-from core.llm import check, gateway, points
-from core.state import fixtures, log, registry, store
+from core.llm import gateway
+from core.state import registry, store
 from parser import form
-from parser import pipeline, preflight, profile, reader, tagger
+from parser import reader
 from parser.adapters import basic_ppt, basic_prose_xlsx
 from pathlib import Path
 import json

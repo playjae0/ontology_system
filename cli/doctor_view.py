@@ -250,8 +250,21 @@ def state_line():
         pass                                         # 카탈로그 거부는 bootstrap이 말한다
 
 
+def seed_copy_line():
+    """**운영 층 자산이 레포 mock seed 사본이면 주의**(B264 ③) — 층 이름이 달라도 파일 바이트가 같으면(사내 골격이 아니다)."""
+    from core import paths
+    if paths.is_mock_home() or not paths.layers().is_dir():
+        return
+    seed = {p.read_bytes(): p for p in paths.seed_layers().glob("*/*.json")}
+    same = [f"{p.parent.name}/{p.name} = 레포 layers/{seed[b].parent.name}/{seed[b].name}"
+            for p in sorted(paths.layers().glob("*/*.json")) if (b := p.read_bytes()) in seed]
+    if same:
+        line(WARN, "층 자산 = 레포 mock seed", " · ".join(same) + " — 바이트가 같다(사내 공정 체계로 고친 뒤 skeleton-confirm)")
+
+
 def _head_view():
     state_line()
+    seed_copy_line()
     layer_name_line()
     integrity_line()
 

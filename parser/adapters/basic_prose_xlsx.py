@@ -39,7 +39,6 @@ ADAPTER = {
     },
 }
 
-PATH_HEADING = "heading"        # 계층 분할 — 정상 경로
 PATH_FLAT = "flat"              # 헤딩 0건 — 시트 통째 (조용한 오파싱을 만들지 않는다)
 PATH_IMAGE = "image"            # 시트 그림 — ④ 이미지 요약 placeholder (B88 ①)
 CONTEXT_CHARS = 1500            # 그림에 딸려 보내는 맥락 — 같은 청크 본문 앞부분 (PDF 쪽 맥락과 같은 폭)

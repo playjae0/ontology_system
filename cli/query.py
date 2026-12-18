@@ -359,14 +359,13 @@ def generate(res):
     out = gateway.chat(
         [{"role": "system", "content": gateway.prompt("answer")},
          # 사실·청크에 **번호를 붙여** 넘긴다 — 무엇을 썼는지 되돌려 받으려면 양쪽이 같은 번호를 봐야 한다.
-         {"role": "user", "content": json.dumps(
+         {"role": "user", "content": gateway.as_json(
              {"question": res["question"],
               "그래프_사실": [{"i": i, "문장": f} for i, f in enumerate(res["facts"])],
               **{ch.replace(" ", "_"): [{"i": i, "출처": f"{c['doc_id']} {c.get('source_locator') or ''}",
                                          "원문": c["text"]} for i, cch, c in nums if cch == ch]
                  for ch in ("노드 근거", "문서 검색", "관련 원문")
-                 if any(cch == ch for _i, cch, _c in nums)}},
-             ensure_ascii=False)}],
+                 if any(cch == ch for _i, cch, _c in nums)}})}],
         json_schema=ANSWER_SCHEMA, point="answer")
 
     # **필터가 실제로 좁혔는가를 기록한다**(문서 5 §5.3 Q5). 답변 LLM이 고른

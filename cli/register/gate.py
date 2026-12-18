@@ -12,8 +12,8 @@ from cli.prompt import (  # noqa: F401
     _reference_adapter, generate_template, _render_template, _vocab_excerpt, _sent_size)
 from core import paths
 from cli import _screen
-from core.state import fixtures, log, registry, store
-from parser import pipeline, preflight, profile, reader, tagger
+from core.state import registry, store
+from parser import preflight, reader
 from pathlib import Path
 import json
 import os

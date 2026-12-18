@@ -33,7 +33,6 @@ from core.state import store
 LINK_TOP_K = 20
 #: 링킹 단계 — `보충`(사전이 잡은 노드가 있어도 더 찾는다 · 사용자 결정 2026-10-07) | `폴백`(사전 미스일 때만)
 LINK_MODE = "보충"
-LINK_MODES = ("보충", "폴백")
 #: 문서 검색 채널 — 임베딩 상위 k + BM25 상위 k(사내 손잡이 `query_doc_top_k` · 창작 기본값)
 DOC_TOP_K = 8
 #: 문서 검색 채널의 임베딩 유사도 문턱(%) — 넘는 청크만(사내 손잡이 `query_doc_min_sim` · 창작 기본값 ·

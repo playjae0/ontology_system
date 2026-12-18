@@ -514,7 +514,7 @@ def _neo244(*args, env=None):
     _os244.environ.update(env or {"NEO4J_URL": f"http://127.0.0.1:{_srv.server_port}", "NEO4J_PASSWORD": "시험"})
     try:
         with contextlib.redirect_stdout(io.StringIO()) as b:
-            rc = EX.cmd_neo4j(list(args))
+            rc = EX.cmd_neo4j([*args, "--allow-mock"])
         return rc, b.getvalue()
     except SystemExit as e:
         return 1, str(e)
@@ -523,10 +523,10 @@ def _neo244(*args, env=None):
 
 
 _ok244 = _neo244()
-_kinds = [next(k for k, m in (("wipe", "MATCH (n) WHERE"), ("con", "CONSTRAINT"), ("value", "HAS_VALUE"), ("doc", "(x:`Doc`)"), ("node", "(x:`Node`"),
+_kinds = [next(k for k, m in (("foreign", "WHERE NOT"), ("wipe", "MATCH (n) WHERE"), ("con", "CONSTRAINT"), ("value", "HAS_VALUE"), ("doc", "(x:`Doc`)"), ("node", "(x:`Node`"),
                                 ("chunk", "(x:`Chunk`)"), ("edge", "")) if m in q) for _p, _a, q, _k in _got244]
-show("B244 ⓑ 적재 — 지움(0이 될 때까지) → 제약 → 문서 → 노드 → 청크 → 값 → 엣지 차례 · /db/neo4j/tx/commit · Basic 인증 · 묶음 ≤ 2 · 종류별 합 = 행 · 끝 줄",
-     _ok244[0] == 0 and [k for i, k in enumerate(_kinds) if not i or _kinds[i - 1] != k] == ["wipe", "con", "doc", "node", "chunk", "value", "edge"]
+show("B244 ⓑ 적재 — 지움(0이 될 때까지) → 제약 → 문서 → 노드 → 청크 → 값 → 엣지 → 밖 노드 셈 차례 · /db/neo4j/tx/commit · Basic 인증 · 묶음 ≤ 2 · 종류별 합 = 행 · 끝 줄",
+     _ok244[0] == 0 and [k for i, k in enumerate(_kinds) if not i or _kinds[i - 1] != k] == ["wipe", "con", "doc", "node", "chunk", "value", "edge", "foreign"]
      and _kinds.count("wipe") == 2 and {p for p, *_r in _got244} == {"/db/neo4j/tx/commit"} and all(str(a).startswith("Basic ") for _p, a, *_r in _got244)
      and max(k for *_r, k in _got244) <= 2 and [sum(k for (*_r, k), x in zip(_got244, _kinds) if x == t) for t in ("doc", "node", "chunk", "value", "edge")] == [2, 2, 2, 3, 1]
      and "[neo4j] 노드 2 · 값 3 · 문서 2 · 청크 2 · 엣지 1" in _ok244[1] and "/browser/" in _ok244[1], f"{_kinds} · {_ok244[1][-300:]}")
@@ -540,7 +540,7 @@ _bad.append(_neo244())
 show("B244 ⓓ 문면 — 비밀번호 없음(칠 줄) · 연결 거부(Desktop Start · 포트) · 401(NEO4J_PASSWORD) · 문법 오류(그 문장) · 고정 이름 충돌(적재 0) · --dry-run 접속 0",
      "NEO4J_PASSWORD" in _bad[0][1] and "Neo4j Desktop에서 DBMS를 Start" in _bad[1][1] and "인증 실패" in _bad[2][1]
      and "문장 오류 — Invalid input 'X'" in _bad[3][1] and "고정 이름" in _bad[5][1] and "'Value'" in _bad[5][1] and len(_got244) == _sent
-     and _bad[4][1].startswith("[neo4j] 시험 — 접속 0"), " ‖ ".join(b[1][:120] for b in _bad))
+     and "[neo4j] 시험 — 접속 0" in _bad[4][1], " ‖ ".join(b[1][:120] for b in _bad))
 _srv.shutdown()
 EX._world, EX.store, EX._also_of, EX.BATCH = _keep244
 

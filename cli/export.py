@@ -136,7 +136,9 @@ def plan(R):
     return out + [(q, rs[k:k + BATCH]) for q, rs in cyp for k in range(0, len(rs), BATCH)]
 
 
-WIPE = "MATCH (n) WHERE n:`Node` OR n:`Value` OR n:`Doc` OR n:`Chunk` WITH n LIMIT 1000 DETACH DELETE n RETURN count(*)"
+OURS = "n:`Node` OR n:`Value` OR n:`Doc` OR n:`Chunk`"
+WIPE = f"MATCH (n) WHERE {OURS} WITH n LIMIT 1000 DETACH DELETE n RETURN count(*)"
+FOREIGN = f"MATCH (n) WHERE NOT ({OURS}) RETURN count(n)"
 LOOK = [f"MATCH (p:{_bq(COORD_CATEGORY)})-[r]->(q:{_bq(COORD_CATEGORY)}) RETURN p, type(r), q;",
         "MATCH (n)-[r]-(m) WHERE n.name CONTAINS '노칭' RETURN n, r, m;",
         f"MATCH (x)-[r]->(p:{_bq(COORD_CATEGORY)}) WHERE NOT x:{_bq(COORD_CATEGORY)} RETURN labels(x), type(r), p.name;",
@@ -191,6 +193,10 @@ def cmd_neo4j(args):
     """`export neo4j [--dry-run]` — 로컬 Neo4j에 통째로(지움 → 제약 → 문서 → 노드 → 청크 → 값 → 엣지 · B244 ②) · 접속은 환경변수뿐."""
     import os
     import time
+    from cli._gate import require_live_or_allow
+    from core.llm import gateway
+    print(f"[neo4j] 상태 폴더 {paths.home()} · 모드 {'mock' if gateway.use_mock() else '실호출'}")   # 어느 세계를 올리나(B264 ②)
+    args = require_live_or_allow(args, command="neo4j")
     R, t0 = rows(), time.time()
     steps = plan(R)
     from core.state.bootstrap import load_config
@@ -213,6 +219,8 @@ def cmd_neo4j(args):
         _post(url, auth, [(q, {"rows": rs} if rs is not None else None)], " — 앞서 올린 것은 지웠다 · 다시 치면 처음부터 올린다(파생물)")
     print(f"[neo4j] {_counts(R, steps)} · 초 {time.time() - t0:.1f} → {base}/browser/")
     print("  볼 만한 질의:\n" + "\n".join("    " + x for x in LOOK))
+    if n := _post(url, auth, [(FOREIGN, None)])["results"][0]["data"][0]["row"][0]:     # 우리가 지우지 않는 것(B264 ②)
+        print(f"[neo4j] 우리 라벨 밖 노드 {n}개가 DB에 남아 있다 — 지우려면: MATCH (n) WHERE NOT ({OURS}) DETACH DELETE n")
     return 0
 
 

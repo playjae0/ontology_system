@@ -7,7 +7,6 @@
     take     적용 — 같은 무리의 새것은 처음 것이 만든 노드에 붙는다 · 표에 없으면 「판정 표 누락」 결함 + 애매
 """
 
-import json
 
 from core import matcher
 from core.build import replay as RP
@@ -116,7 +115,7 @@ def _ask(job):
         out = shape.check(SCHEMA, _mock(job))
     else:
         out = gateway.chat([{"role": "system", "content": gateway.prompt_for("judge_batch", {it0["layer"]: it0["cfg"]}, "judge")},
-                            {"role": "user", "content": json.dumps(body, ensure_ascii=False)}], json_schema=SCHEMA, point="judge_batch")
+                            {"role": "user", "content": gateway.as_json(body)}], json_schema=SCHEMA, point="judge_batch")
     return {r["no"]: r for r in out["mentions"]}
 
 

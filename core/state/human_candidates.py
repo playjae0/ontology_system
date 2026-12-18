@@ -19,8 +19,6 @@ from core import paths
 from core.state import store
 
 NEW, SAME = "새것", "같은 것"
-#: 위 노드의 종류(닫힌 셋)
-UPPER_KINDS = ("제목 개체", "노드", "골격")
 #: 기록의 행위자 — 인입 관문의 답(사람이 친 답 · 행위자 이름을 받지 않는 자리)
 BY = "관문"
 

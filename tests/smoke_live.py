@@ -114,6 +114,8 @@ def _setup(code, out):
             _ = [ws.merge_cells(start_row=r1 + k * (r1 >= 3), start_column=c1, end_row=r2 + k * (r1 >= 3), end_column=c2) for c1, r1, c2, r2 in mg]
         for a, v in spec.get("cell", {}).items():
             ws[a] = v
+        for a, v in spec.get("date", {}).items():            # 엑셀 날짜 칸(B264 ⓐ — 읽으면 datetime)
+            ws[a] = __import__("datetime").datetime.fromisoformat(v)
         for c, v in spec.get("head2", {}).items():           # 두 줄 헤더(B259 ⑦) — 한 단 열은 세로 병합 · 위 칸은 `merge`
             ws[f"{c}3"], ws[f"{c}4"] = v if isinstance(v, list) else (v, None)
             _ = None if isinstance(v, list) else ws.merge_cells(f"{c}3:{c}4")

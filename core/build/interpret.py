@@ -273,7 +273,7 @@ def interpreter(notice=None):
     def file(doc_id, pages, names=()):
         try:
             got = (gateway.chat([{"role": "system", "content": _system("\n\n(파일 요약 몫)")},
-                                 {"role": "user", "content": json.dumps({"file": pages}, ensure_ascii=False)}],
+                                 {"role": "user", "content": gateway.as_json({"file": pages})}],
                                 json_schema=FILE_SCHEMA, point="interpret") if live else (hint_answer(doc_id) or {}).get("file"))
         except gateway.NotConfigured:
             raise

@@ -24,15 +24,13 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 from core import paths
 from core.state import alias_book, store
 from core.dictionary import Dictionary
 from core.graph import GraphStore
 from core.state.ids import norm
-from core.state.skeleton import (KEY_ALIASES, KEY_LABELS, KEY_TREE, SEED_PROV,
-                       SEED_STATUS, SeedError, _pad, _register_aliases, plant)
+from core.state.skeleton import KEY_LABELS, SEED_PROV, SEED_STATUS, SeedError, plant
 
 ROOT = paths.ROOT                  # 레포 루트는 자리 소유자가 안다 (B78)
 #: 층별 마지막 표기 대장 별칭 갈래 싣기 — `{층: {loaded, already, missing, rejected}}`(B108 ① · 화면 · 시험)
