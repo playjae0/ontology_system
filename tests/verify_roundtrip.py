@@ -44,11 +44,10 @@ ADAPTERS = Path(__file__).resolve().parent / "fixtures" / "adapters"
 
 
 def _adapter(name):
-    import importlib.util
-    spec = importlib.util.spec_from_file_location(f"_ad_{name}", ADAPTERS / f"{name}.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod.ADAPTER
+    """레포 fixture 대응표(B265 — 대응표가 곧 어댑터)의 선언 — 파일을 그대로 읽는다(열 → 필드 목록을 필드 → 열로)."""
+    m = json.loads((ADAPTERS / f"{name}.json").read_text(encoding="utf-8"))
+    return {"expects": {"header_labels": m["header_labels"],
+                        "columns": {f: c for c, fs in m["columns"].items() for f in fs}}}
 
 
 def header_to_field(adapter_name):
@@ -173,7 +172,7 @@ def _declared(adapter_path):
     return list(mod.ADAPTER["expects"]["header_labels"])
 
 
-CP_COLS = _declared(ROOT_ / "tests/fixtures/adapters/cp.py")
+CP_COLS = _declared(ROOT_ / "tests/fixtures/old_adapters/cp.py")
 
 # ============================================================
 print("\n■ CP01.xlsx — 역산 정합 prefix 12건 + 확대분")

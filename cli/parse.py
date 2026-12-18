@@ -78,10 +78,8 @@ def injections():
 
 
 def load_adapter(path):
-    spec = importlib.util.spec_from_file_location(f"ad_{Path(path).stem}", path)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    from parser import table_read
+    return table_read.load(path)                 # 대응표(.json) · 옛 어댑터(.py) — 읽는 자리 하나(B265)
 
 
 # 좌표 태깅 상한의 **정본**(B69 ③) — 묻는 **표기 종수**의 기본 상한.

@@ -33,7 +33,7 @@ CHAT_PROMPTS = ("extract", "outline", "deck", "sheet_tree", "judge", "judge_batc
                 "extract_reading",                                                            # 추출의 판독 절(B170)
                 "alias_review",                                                               # 동의어 점검(B200 ②)
                 "gate_judge", "gate_say",                                                     # 골격 칸 판단 · 사람 말(B202)
-                "interpret", "column_map", "column_say")                                                                # 쪽 해석 ④(B233 — 시험 운행)
+                "interpret", "table_map")                                                  # 쪽 해석 ④(B233) · 표 대응표(B265)
 
 
 def run(*, chat=True, embed=False, images=False, catalog=True, capture=()):

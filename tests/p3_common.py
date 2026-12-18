@@ -30,8 +30,7 @@ sys.path.insert(0, str(ROOT / "kit"))
 
 from cli import register as R                              # noqa: E402
 from cli.register import (__main__ as Rmain, confirm as Rconfirm,   # noqa: E402
-                          draft as Rdraft, gate as Rgate, generate as Rgen,
-                          interview as Rivlog, ledger as Rledger, view as Rview)
+                          draft as Rdraft, gate as Rgate, generate as Rgen, view as Rview)
 from core.state import init, registry, store                           # noqa: E402
 from core import paths as _P               # 상태 자리는 한 모듈이 안다 (B78 1a)
 from core.state.bootstrap import bootstrap                       # noqa: E402
@@ -60,13 +59,6 @@ def run(*args):
     # **회귀는 mock 관문 비대상이다**(B48) — 구현 환경에는 게이트웨이가 없고
     # 그 환경의 실행이 검증의 바닥이다(B12).
     flag = ["--allow-mock"] if args and args[0] in ("generate", "review", "confirm") else []
-    # **LLM 생성 경로를 재는 시험은 `--no-basic`을 붙인다**(B59 ③). 표본이 전부 산문
-    # 포맷이면 `generate`는 이제 **고정 어댑터로 간다** — 그것이 새 기본값이고,
-    # TOC 표본은 형태 판정이 prose다. 이 헬퍼로 도는 시험들은 생성 세션(초안·
-    # 재생성·문답)을 재므로 그 경로를 명시해야 한다. ③의 기본값 자체를 재는
-    # 어서션은 이 헬퍼를 쓰지 않고 플래그 없이 직접 부른다.
-    if args and args[0] == "generate":
-        flag.append("--no-basic")
     return subprocess.run([sys.executable, str(ROOT / "run.py"), "register",
                            *args, *flag],
                           capture_output=True, text=True, cwd=str(ROOT), stdin=subprocess.DEVNULL)

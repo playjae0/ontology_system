@@ -287,9 +287,9 @@ show("B223 ⓐ 렌더러 — 예고 · 끝은 늘 · 진행은 처음 · 보폭 
      len(_ln) == 6 and _ln[0].startswith("■ 판독 예고 — 12쪽") and [x.split("/")[0].split()[-1] for x in _ln[1:5]] == ["1", "5", "10", "12"]
      and all("누계 토큰" in x for x in _ln[1:5]) and "토큰 +" in _ln[5] and "\r" not in _buf.getvalue(),
      " | ".join(x.strip() for x in _ln))
-_rc, _o = _run("-m", "cli.register", "generate", "b223pdf", "process", str(_PDF223), "--use-basic", "--allow-mock")
+_rc, _o = _run("-m", "cli.register", "generate", "b223pdf", "process", str(_PDF223), "--allow-mock")
 _at = lambda s: next((i for i, x in enumerate(_o.splitlines()) if s in x), -1)    # noqa: E731
-show("B223 ⓑ generate --use-basic — 리허설의 그림 요약 예고 · 진행 · 끝 줄(표본 라벨) · 어댑터 단계 호출 0 · 「LLM 사용량」은 명령 끝(뷰 뒤)",
+show("B223 ⓑ generate(산문 — 고정 어댑터) — 리허설의 그림 요약 예고 · 진행 · 끝 줄(표본 라벨) · 어댑터 단계 호출 0 · 「LLM 사용량」은 명령 끝(뷰 뒤)",
      _rc == 0 and -1 < _at("어댑터 단계 — 호출 0") < _at("기계 관문 PASS") < _at("■ 그림 요약 예고 1/1 (PDF_basic.pdf)")
      < _at("그림 요약 끝") < _at("LLM 사용량 — 이 명령에서 호출"),
      f"rc {_rc} · " + " / ".join(x.strip() for x in _o.splitlines() if "그림 요약" in x or "LLM 사용량" in x or "어댑터 단계" in x)[:400])

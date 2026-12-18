@@ -78,7 +78,7 @@ class Site:
         self.rv = _P.review() / DT
         # 어댑터·스키마는 **참조 어댑터의 사본**이다(이름만 이 등록의 것) — 새로
         # 짜면 그 코드가 또 하나의 mock 자산이 된다.
-        src = (ROOT / "tests" / "fixtures" / "adapters" / "cp.py").read_text(encoding="utf-8")
+        src = (ROOT / "tests" / "fixtures" / "old_adapters" / "cp.py").read_text(encoding="utf-8")
         _P.ensure(self.ad)
         self.ad.write_text(src.replace('"doc_type": "cp"', f'"doc_type": {DT!r}'),
                            encoding="utf-8")

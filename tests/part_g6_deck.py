@@ -232,9 +232,9 @@ def _sub(*a):
 
 
 # B143 ⓐ — 공정 목록(슬라이드 5 노칭 · 스태킹)이 든 덱으로 등록 실경로 — 좌표 쌍 표가 목록을 받는다
-_rg = _sub("register", "generate", "b143_reg", "process", str(_dir / f"{DID}.pptx"), "--use-basic", "--allow-mock")
+_rg = _sub("register", "generate", "b143_reg", "process", str(_dir / f"{DID}.pptx"), "--allow-mock")
 _rs = _sub("register", "status", "b143_reg", "--allow-mock")
-show("B143 ⓐ 공정 목록이 둘 이상인 슬라이드가 든 덱 — register generate --use-basic → status가 끝까지 돈다(좌표 쌍 표 · 관문 줄)",
+show("B143 ⓐ 공정 목록이 둘 이상인 슬라이드가 든 덱 — register generate(산문 — 기본 어댑터) → status가 끝까지 돈다(좌표 쌍 표 · 관문 줄)",
      _rg.returncode == 0 and "공정 짝 —" in _rg.stdout and "[결함]" not in _rg.stdout + _rg.stderr
      and _rs.returncode == 0 and "기계 관문(하네스): PASS" in _rs.stdout,
      f"generate rc {_rg.returncode} · status rc {_rs.returncode} · "

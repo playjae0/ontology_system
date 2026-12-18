@@ -1,0 +1,114 @@
+{
+ "form": "map",
+ "doc_type": "pfmea",
+ "name": "pfmea",
+ "map_version": 1,
+ "payload_kind": "table",
+ "sheet": null,
+ "header_row": 3,
+ "header_labels": [
+  "공정구분",
+  "공정번호",
+  "공정명",
+  "극성",
+  "고장모드",
+  "고장원인",
+  "영향분류",
+  "심각도",
+  "관리항목(모드)",
+  "관리항목(원인)",
+  "예방관리",
+  "검출관리",
+  "비고"
+ ],
+ "data_start_row": 4,
+ "data_end_row": null,
+ "skip_rows": [],
+ "columns": {
+  "A": [
+   "process_group"
+  ],
+  "B": [
+   "process_no"
+  ],
+  "C": [
+   "process_ref"
+  ],
+  "D": [
+   "electrode_type"
+  ],
+  "E": [
+   "failure_mode"
+  ],
+  "F": [
+   "cause"
+  ],
+  "G": [
+   "effect_category"
+  ],
+  "H": [
+   "severity"
+  ],
+  "I": [
+   "control_item_for_fm"
+  ],
+  "J": [
+   "control_item_for_cause"
+  ],
+  "K": [
+   "prevention_control"
+  ],
+  "L": [
+   "detection_control"
+  ],
+  "M": [
+   "비고"
+  ]
+ },
+ "blank": {
+  "process_ref": "있어야 하는데 없음",
+  "failure_mode": "있어야 하는데 없음",
+  "cause": "있어야 하는데 없음"
+ },
+ "approved_blank": {},
+ "multi_value_fields": [
+  "failure_mode",
+  "cause"
+ ],
+ "multi_value_seps": [
+  ",",
+  "/",
+  "\n"
+ ],
+ "multi_value_groups": [],
+ "context_key": "",
+ "int_fields": [
+  "severity"
+ ],
+ "doc_info": {},
+ "evidence": [
+  {
+   "what": "이행",
+   "quote": "ref-1.0"
+  }
+ ],
+ "blank_rate": {
+  "process_group": 0.0,
+  "process_no": 0.0,
+  "process_ref": 0.0,
+  "electrode_type": 0.0,
+  "failure_mode": 0.0,
+  "cause": 0.0,
+  "effect_category": 0.0,
+  "severity": 0.0,
+  "control_item_for_fm": 1.0,
+  "control_item_for_cause": 0.156,
+  "prevention_control": 0.0,
+  "detection_control": 0.0,
+  "비고": 0.969
+ },
+ "approved": {
+  "by": "이행 — 레포 fixture(B265)",
+  "at": null
+ }
+}

@@ -76,9 +76,14 @@ REC = _P.struct_maps(f"{DID}@structure.json")
 MD = _P.export(f"split_{DID}.md")
 
 
-def run(*a):
-    r = subprocess.run([sys.executable, str(ROOT / "run.py"), *a], capture_output=True, text=True, cwd=str(ROOT),
-                       env={**os.environ, "USE_MOCK": "1"}, stdin=subprocess.DEVNULL)
+def run(*a, inp=None):
+    """`inp`가 있으면 묻는 자리에 친 답을 표준 입력으로 넣는다(물려받는 표준 입력은 없다 · B110)."""
+    if inp is None:
+        r = subprocess.run([sys.executable, str(ROOT / "run.py"), *a], capture_output=True, text=True, cwd=str(ROOT),
+                           env={**os.environ, "USE_MOCK": "1"}, stdin=subprocess.DEVNULL)
+    else:
+        r = subprocess.run([sys.executable, str(ROOT / "run.py"), *a], capture_output=True, text=True, cwd=str(ROOT),
+                           env={**os.environ, "USE_MOCK": "1"}, input=inp)
     return r.returncode, r.stdout + r.stderr
 
 
@@ -103,9 +108,9 @@ def calls(out, sheets):
 
 print("\n■ B236 — 산문 구조는 새 길 하나 · 시트 사이 공유 · 번지기 · 옛 길 확정 참고 · 청크 줄")
 for a in (("init", "--fresh", "--all"), ("bootstrap",),
-          ("register", "generate", "b236x", "process", str(DOC), "--use-basic", "--allow-mock", "--sheets", "*:read"),
+          ("register", "generate", "b236x", "process", str(DOC), "--allow-mock", "--sheets", "*:read"),
           ("register", "confirm", "b236x", "--by", "시험", "--allow-mock")):
-    _rc, _o = run(*a)
+    _rc, _o = run(*a, inp="prose\n" if a[1:2] == ("generate",) else None)   # 형태 판정이 서지 않으면 사람이 답한다(C37)
     if _rc:
         print(_o[-800:])
 LB = {sh["name"]: BX._prep(sh)["labs"] for sh in read(str(DOC))["sheets"]}

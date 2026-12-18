@@ -3,7 +3,7 @@
 
 지문 스캔은 **어댑터(변형) 단위**로 대조하고(`cli.scan` — 같은 doc_type의 변형이 서로 덮이지 않는다) 고른 어댑터의
 doc_type · 스키마로 간다 · `--doc-type` 지정이면 그 doc_type의 변형 중에서 지문으로 고른다(변형이 하나면 지금처럼 그것) ·
-일치 0건이면 가장 가까운 doc_type으로 완성된 `--variant` 등록 줄(`next`) · 고른 변형은 선택 근거(`basis.variant`)에 실려 화면과
+일치 0건이면 가장 가까운 doc_type으로 완성된 등록 줄(`next`) · 고른 변형은 선택 근거(`basis.variant`)에 실려 화면과
 문서 대장(`routing`)에 남는다.
 """
 from __future__ import annotations
@@ -158,7 +158,7 @@ def _pick_variant(p, doc_type, adapter_paths, out, basis):
 
 
 def _variant_next(p, eligible):
-    """일치 0건의 다음 줄 — **가장 가까운 doc_type**(누락 + 잉여가 가장 적은 것)으로 완성된 `--variant` 등록 한 줄(B190 ②) ·
+    """일치 0건의 다음 줄 — **가장 가까운 doc_type**(누락 + 잉여가 가장 적은 것)으로 완성된 등록 한 줄(B190 ② · 옵션 없음 — B265) ·
     동률이면 그 doc_type 전부(이름순) 한 줄씩 — 사람이 고른다(B192 ⓪)."""
     if not eligible:
         return []
@@ -172,7 +172,7 @@ def _variant_next(p, eligible):
     head = (f"가장 가까운 doc_type '{x0['doc_type']}'(누락 {len(x0['missing'])}·잉여 {len(x0['extra'])})" if len(near) == 1 else
             f"가장 가까운 doc_type {len(near)}개가 동률(누락+잉여 {low}) — 그중 하나")
     from cli.register.recheck import variant_line
-    out = [f"▶ 같은 종류의 다른 양식이면 — {head}에 변형으로 등록한다(스키마 그대로 · 어댑터만):"]
+    out = [f"▶ 같은 종류의 다른 양식이면 — {head}에 대응표 하나를 더한다(스키마 그대로):"]
     for dt in sorted(near):
         out.append(f"   {variant_line(dt, p)}")
     return out

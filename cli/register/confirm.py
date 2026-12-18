@@ -3,9 +3,7 @@
 
 from __future__ import annotations
 
-from cli.prompt import (  # noqa: F401
-    KIT_NOTE, VOCAB_SECTIONS, _dir, _strip_kit_notes, _dump_prompt, _strip_module_doc,
-    _reference_adapter, generate_template, _render_template, _vocab_excerpt, _sent_size)
+from cli.prompt import _dir
 from core import paths
 from core.state import registry, store
 import json
@@ -39,22 +37,6 @@ def cmd_confirm(doc_type, approved_by, fresh=False):
 
     mod = _load(draft_mod._at(st["adapter"]), f"reg_{doc_type}")
     at = store._now()
-    from cli.register import variant as variant_mod
-    if variant_mod.of(doc_type):                       # 같은 종류의 다른 양식 — 그 doc_type에 변형을 더한다 (B190 ①)
-        return variant_mod.confirm(doc_type, st, approved_by, mod, at)
-    if draft_mod.schema_only_of(doc_type):
-        # **스키마는 전 변형이 공유한다**(§6.5-1) — 새 스키마로 다른 변형도 관문을 다시 지나야 확정한다(B190 ③)
-        _bad = [x for x in variant_mod.gate_all(doc_type, draft_mod._at(st["schema"]), skip=(registry.BASE_VARIANT,))
-                if not x[1]]
-        if _bad:
-            print(f"■ 확정 멈춤 — 새 스키마로 변형 {len(_bad)}개가 관문 FAIL "
-                  f"({' · '.join(f'{n}(표본 {k}부)' for n, _ok, k, _o in _bad)}) — 스키마는 전 변형이 함께 쓴다")
-            for n, _ok, _k, o in _bad:
-                for code, label, detail in gate.fail_lines(o)[:3]:
-                    print(f"  [FAIL] {n} · {code or ''}  {label}" + (f" — {detail}" if detail else ""))
-            print(f"  ▶ 다음 줄 — 변형 어댑터를 새 스키마에 맞춘다: python -m cli.register generate {doc_type} "
-                  f"{st.get('layer') or '<층>'} <그 변형 표본...> --variant <이름>  (그 뒤 이 확정을 다시)")
-            return 1
     # **등재가 먼저, 승격이 나중이다.** 반대로 하면 등재가 거부됐을 때 승격된
     # 파일만 남아 조회에는 잡히고 등록부에는 없는 반쪽 상태가 되고, 그 이름의
     # 재등록이 「내장 중복」으로 영영 막힌다(실측).
@@ -110,10 +92,6 @@ def cmd_confirm(doc_type, approved_by, fresh=False):
               f"**재인입은 사람이 정한다**(자동으로 다시 읽지 않는다)")
         print(f"     {', '.join(_ing[:8])}" + (f" 외 {len(_ing) - 8}건" if len(_ing) > 8 else ""))
     print(f"   승인 기록 → {paths.show(_dir(doc_type) / 'approval.json')}")
-    from cli.register import interview as _iv
-    _g, _r = _iv.purge_dropped(doc_type)          # 버린 문답(보관)은 새 판 확정 때 정리(B206 ⑥)
-    if _g:
-        print(f"   버린 문답 정리 — 보관 {_g}묶음 · 라운드 {_r} 지움")
     # **등록은 여기서 끝이고 인입은 자동으로 이어지지 않는다** — 그래프까지 간 줄 알고
     # 멈춘 실측이 있어 다음 두 줄을 그대로 낸다(등록개선 ③).
     # **가이드가 사람에게 시키는 흐름 그대로다**(B66 ③) — 구판은 `parse run`·`build`
@@ -128,23 +106,8 @@ def cmd_confirm(doc_type, approved_by, fresh=False):
     return 0
 
 
-def cmd_confirm_named(doc_type, approved_by, variant=None):
-    """**doc_type 이름 하나로 확정**(B219 ③) — `--variant` · 작업 중 자리 하나면 그것 · 둘 이상이면 목록 멈춤 · `<dt>@<이름>`은 그대로."""
-    from cli.register import variant as variant_mod
-    if variant:
-        return cmd_confirm(doc_type if variant == registry.BASE_VARIANT else variant_mod.work(doc_type, variant), approved_by)
-    if variant_mod.split(doc_type)[1] or not registry.lookup(doc_type):
-        return cmd_confirm(doc_type, approved_by)
-    busy = [s for s in variant_mod.spots(doc_type) if s["busy"]]
-    if len(busy) > 1:
-        print(f"■ 확정 멈춤 — '{doc_type}'의 작업 중 자리 {len(busy)}개 — 하나를 고른다:")
-        for s in busy:
-            print(f"     python -m cli.register confirm {doc_type} --variant {s['name']} --by {approved_by or '<승인자>'}")
-        return 1
-    if busy:
-        s = busy[0]
-        print("■ " + ("기본 새 판" if s["name"] == registry.BASE_VARIANT else f"변형 '{s['name']}'") + f" 확정 — 작업 자리 {s['work']}")
-        return cmd_confirm(s["work"], approved_by)
+def cmd_confirm_named(doc_type, approved_by):
+    """**doc_type 이름 하나로 확정**(B219 ③) — 산문 검수 자리(표는 등록 한 흐름의 한 화면에서 확정한다 · B265)."""
     return cmd_confirm(doc_type, approved_by)
 
 
@@ -179,22 +142,19 @@ def cmd_doctypes():
     # **역방향도 본다**(B77 ③) — 승인 산출은 있는데 등록부에 이름이 없는 경우다.
     # 한쪽만 재면 「옮기다 빠진 것」이 화면에서 사라진다(사내 실측).
     for o in orphan_reviews():
-        print(f"  ⚠ 등록부 누락(옮기다 빠짐) — " + ("변형 " if "@" in o["doc_type"] else "") + f"'{o['doc_type']}' · 근거 {o['path']}"
+        print("  ⚠ 등록부 누락(옮기다 빠짐) — " + ("변형 " if "@" in o["doc_type"] else "") + f"'{o['doc_type']}' · 근거 {o['path']}"
               + (f" (승인 {o['approved_by']})" if o.get("approved_by") else "")
               + f" · {paths.registry(store.DOC_TYPES)}에 키 없음")
 
 
 def _variant_lines(dt, m):
-    """`list`의 doc_type 줄 아래 — 변형마다(어댑터 실물 ✓/✗ · 승인 · 헤더 수) · 작업 중 자리마다 한 줄(B219 ④)."""
-    from core.state import registry
-    from cli.register import variant as variant_mod
+    """`list`의 doc_type 줄 아래 — 기본 밖의 대응표 · 어댑터마다(실물 ✓/✗ · 승인 · 헤더 수 — B265)."""
     out = []
     for vn, v in sorted((m.get("variants") or {}).items()):
         p = registry.at(v.get("adapter") or "")
-        n = len(variant_mod.header_labels(p))
-        out.append(f"      변형 {vn:<12} adapter {'✓' if p.is_file() else '✗'} · 승인={v.get('approved_by') or '—'} · 헤더 {n}")
-    return out + [f"      작업 중 {s['name']:<10} review/{s['work']} (확정 전)"
-                  for s in (variant_mod.spots(dt) if m.get("adapter") else []) if s["busy"]]
+        n = len(json.loads(p.read_text(encoding="utf-8")).get("header_labels") or []) if p.suffix == ".json" and p.is_file() else 0
+        out.append(f"      대응표 {vn:<12} {'✓' if p.is_file() else '✗'} · 승인={v.get('approved_by') or '—'} · 헤더 {n}")
+    return out
 
 
 def cmd_list():

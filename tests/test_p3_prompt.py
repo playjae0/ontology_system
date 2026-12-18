@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""P3 ② 조립 — 골격 확정 · 전송 프롬프트 · 문답 어휘 주입 · 열 프로파일 · 예산."""
+"""P3 ② 조립 — 골격 확정 · 열 프로파일 · 예산."""
 from __future__ import annotations
 
 import sys
@@ -66,110 +66,7 @@ show("골격을 인라인 선언한 층은 대상이 아님을 말한다",
 show("문법 깨진 seed 는 loader 실패 문면으로 멈춘다", _SK.seed_path("process").name
      == "skeleton.json" and _SK.seed_path("quality") is None)
 
-# ============================================================ B29 조립 프롬프트
-# **전송분을 직접 잰다.** 지금까지 「킷 주석 0·`{{` 0」은 수동 탐침이었고 어서션이
-# 아니었다 — 조립이 조용히 어긋나도 회귀가 몰랐다. 네 항을 함께 세운다.
-print("\n■ B29 — 조립된 전송 프롬프트 (스켈레톤 본문 · 참조 어댑터 few-shot)")
-_pkg29 = json.loads(_P.review("ipqc", "input_package.json").read_text(encoding="utf-8")) \
-    if _P.review("ipqc", "input_package.json").exists() else None
-if _pkg29 is None:
-    # 패키지만 필요하다 — 초안 수령은 fixture 소관이라 여기서 SystemExit로 끝난다
-    # (D-10). 패키지는 그 전에 이미 파일로 서 있다.
-    try:
-        Rgen.cmd_generate("b29probe", "process",
-                       [str(ROOT / "tests/fixtures/raw/IPQC01.xlsx")], "")
-    except SystemExit:
-        pass
-    _pkg29 = json.loads(
-        _P.review("b29probe", "input_package.json").read_text(encoding="utf-8"))
-_sent = R._render_template(
-    R.generate_template(), _pkg29)
-
-show("ⓐ 스켈레톤 **본문**이 실렸다 (경로 문자열이 아니다)",
-     "from parser import normalizer" in _sent
-     and "normalizer.expand_merged(sheet)" in _sent,
-     f"{len(_sent):,}B")
-show("ⓐ 스켈레톤의 **사람용 안내**는 실리지 않는다 (모듈 docstring 위치로 판정)",
-     "FAIL 4건" not in _sent and "빈칸 상태로 하네스에 넣으면" not in _sent)
-show("ⓑ 참조 어댑터가 few-shot으로 실렸다 — ADAPTER 선언 2개 (스켈레톤 1 + 전시물 1)",
-     _sent.count("ADAPTER = {") == 2, str(_sent.count("ADAPTER = {")))
-show("ⓑ 전시물은 표본의 **reader 형식**으로 고른다 (xlsx·csv → cp · pptx → toc_report)",
-     R._reference_adapter(["a.xlsx"])[0] == "cp.py"
-     and R._reference_adapter(["a.csv"])[0] == "cp.py"
-     and R._reference_adapter(["a.pptx"])[0] == "toc_report.py",
-     str([R._reference_adapter([x])[0] for x in ("a.xlsx", "a.csv", "a.pptx")]))
-# **기존 두 항이 스켈레톤 본문·전시물이 실려도 깨지지 않는지** — 그것이 이 항의 일이다.
-show("치환 누락 0 (`{{` 잔존 0) — 주입 자리가 늘어도 유지된다", "{{" not in _sent)
-show("킷 유지 주석 0 — 전시물 머리의 출처 표기는 킷 주석이 아니다",
-     not any(m in _sent for m in R.KIT_NOTE) and "# 원본:" in _sent)
-show("조립은 결정적이다 (같은 패키지 → 같은 전송분)",
-     _sent == R._render_template(
-         R.generate_template(), _pkg29))
-show("시스템 키는 5 그대로다 (값의 형태만 바뀌었다)", len(_pkg29["system"]) == 5,
-     str(list(_pkg29["system"])))
-
-# ============================================================ 등록 2차 개선
-print("\n■ B30·B32·B34 — 문답 어휘 주입 · 크기 손잡이 · 관찰 범위")
 from core.llm import check, gateway                                        # noqa: E402
-from core.state.bootstrap import load_config                      # noqa: E402
-
-# ① B32 — 문답 system에 판정 어휘가 이어 붙는다. **정본은 생성 템플릿 하나다.**
-_voc = R._vocab_excerpt(_pkg29)
-show("① 문답 system 발췌에 role 어휘 구획이 실린다",
-     "UNMAPPABLE" in _voc and "## [role 어휘" in _voc, f"{len(_voc):,}B")
-show("① 발췌에 **지정 층의 카테고리 이름**이 실린다 (렌더 뒤 앵커)",
-     all(c in _voc for c in load_config("process")["categories"]),
-     str(list(load_config("process")["categories"])))
-show("① 구획 셋이 전부 실린다 (role 어휘 · 비배정 필드 · 층 어휘)",
-     all(s in _voc for s in R.VOCAB_SECTIONS), str(R.VOCAB_SECTIONS))
-# **금지된 것은 이름의 등장이 아니라 정의의 복제다.** iv-2.0은 role 이름을
-# 「뒤에 어휘가 붙어 온다」는 전제와 선택지 표기로만 쓴다 — 그것은 포인터이지
-# 정의가 아니다. 정의가 두 곳에 살면 한쪽이 낡고, 그때 문답이 묻는 어휘와 생성이
-# 쓰는 어휘가 갈린다.
-_iv = gateway.prompt("interview")
-_defs = ("| role | 뜻 | 판별 |", "그 필드의 값으로 그래프에 수행하는 쓰기 동작",
-         "이것에 대해 더 말할 게 생기는가")
-show("① interview.md는 어휘를 **가리키기만** 한다 (정의는 생성 템플릿 하나가 갖는다)",
-     not any(d in _iv for d in _defs) and any(d in _voc for d in _defs),
-     str([d for d in _defs if d in _iv]))
-
-# ② B30 — 전시물 손잡이. 스켈레톤 본문은 유지된다.
-# **재현 조건은 `hint` 안에 산다** — 사람 4키를 늘리지 않기 위해(D-101과 같은 자리).
-_pkg_off = dict(_pkg29)
-_pkg_off["human"] = {**_pkg29["human"],
-                     "hint": {"text": "", "no_fewshot": True}}
-_off = R._render_template(R.generate_template(), _pkg_off)
-_on = R._render_template(R.generate_template(), _pkg29)
-show("② --no-fewshot이면 ADAPTER 선언이 1개다 (스켈레톤뿐)",
-     _off.count("ADAPTER = {") == 1 and _on.count("ADAPTER = {") == 2,
-     f"끔 {_off.count('ADAPTER = {')} / 켬 {_on.count('ADAPTER = {')}")
-show("② 끄더라도 스켈레톤 **본문**은 남는다 (규약 문면과 뼈대는 유지)",
-     "normalizer.expand_merged(sheet)" in _off and len(_off) < len(_on),
-     f"{len(_off):,}B < {len(_on):,}B")
-_h_off = _pkg_off["human"]["hint"]
-show("② 끈 사실이 패키지에 기록되되 **사람 4키는 그대로다** (재현 조건)",
-     _h_off.get("no_fewshot") is True
-     and set(_pkg_off["human"]) == {"samples", "doc_type", "layer", "hint"},
-     str(sorted(_pkg_off["human"])))
-
-# ④ⓐ 판 꼬리표 소거 — **같은 유형 세 번째다**(v0.5 잔재·v0.6 정리·이번)
-show("④ 전송분에 판 꼬리표가 없다 (`[v0.` 0건)", "[v0." not in _on,
-     str([l for l in _on.split("\n") if "[v0." in l][:2]))
-
-# ⑤ⓑ 그래프 입장 시험 발췌
-show("⑤ 전송분에 그래프 입장 시험이 실린다 (질문 시험·의심스러우면 내린다)",
-     "질문 시험" in _on and "의심스러우면 내린다" in _on and "충돌 시험" in _on)
-show("⑤ 정본이 문서 2임을 병기한다 (발췌가 갈리면 문서 2가 이긴다)",
-     "문서 2" in _on and "이긴다" in _on)
-show("⑤ 문답 발췌에도 함께 실린다 (B32 배선이 role 구획을 나른다)",
-     "질문 시험" in _voc and "의심스러우면 내린다" in _voc)
-
-# ⑥ B34 — 관찰 범위 20
-show("⑥ 관찰 범위 기본값이 20이다 (다단 헤더에서 12줄은 얕다)",
-     reader.OBSERVE_ROWS == 20 and
-     max(int("".join(ch for ch in a if ch.isdigit()))
-         for a in (_pkg29["system"]["reader_head"][0]["head"]["sheets"][0]["cells"])) <= 20,
-     str(reader.OBSERVE_ROWS))
 
 # ============================================================ B39 열 프로파일
 print("\n■ B39 — 열 프로파일 · 3단 깔때기 (무LLM · 결정적)")
@@ -217,32 +114,6 @@ show("② 희소 열은 판정 보류 제안 (적용모델 2/30행)",
      _pr["열"]["J"]["기계제안"]["사유"])
 show("② 임계는 한 곳에 모여 있다 (가결정 — 실측 후 조정)",
      isinstance(_PF.SPARSE_EMPTY_RATIO, float) and 0 < _PF.SPARSE_EMPTY_RATIO < 1)
-
-# ③ 템플릿 v0.9 — 근거 3원천·깔때기가 지시문에 실린다
-_sent39 = R._render_template(R.generate_template(), _pkg29)
-for _k, _lbl in (("근거는 셋뿐이다", "근거 3원천"),
-                 ("기계 제안은 재료다", "제안의 지위"),
-                 ("확신 경계선", "경계선"),
-                 ("배정 통계를 스스로 보고", "자기 보고"),
-                 ("정의문이 이긴다", "정의문 우선")):
-    show(f"③ 전송분에 {_lbl} 규율이 실린다", _k in _sent39)
-show("③ 판 꼬리표는 여전히 0건이다 (v0.9도)", "[v0." not in _sent39)
-
-# 산출 스키마 — 기존 소비처를 깨지 않는다
-# [B44] strict 요건이 「required = properties 전량」을 강제한다 — 선택 항목이라는
-# 개념 자체가 없다. 못 채울 수 있는 것은 **타입으로** 연다(confidence_cut: null 허용).
-show("③ GENERATE_SCHEMA가 랭킹·경계선·통계를 담고 strict를 지킨다",
-     set(Rdraft.GENERATE_SCHEMA["required"]) == set(Rdraft.GENERATE_SCHEMA["properties"])
-     and {"role_counts", "attribute_ranking", "confidence_cut"}
-     <= set(Rdraft.GENERATE_SCHEMA["properties"]))
-
-# 패키지 — 시스템 키 5 불변
-_pkg39 = json.loads(
-    _P.review("b29probe", "input_package.json").read_text(encoding="utf-8"))
-show("ⓑ 시스템 키는 5 그대로다 (프로파일은 그릇 안의 항목)",
-     len(_pkg39["system"]) == 5
-     and "열_프로파일" in _pkg39["system"]["reader_head"][0],
-     str(list(_pkg39["system"])))
 
 # ============================================================ B40~B42
 print("\n■ B40·B41·B42 — 행 번호 병기 · 예산 대조 · 설정 파일 USE_MOCK")

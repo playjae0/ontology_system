@@ -46,10 +46,8 @@ def _refuse_missing(miss):
 
 
 def _load(path):
-    spec = importlib.util.spec_from_file_location(f"scan_{Path(path).stem}", path)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    from parser import table_read
+    return table_read.load(path)                 # 대응표(.json) · 옛 어댑터(.py) — 읽는 자리 하나(B265)
 
 
 def adapters(paths=None):
@@ -73,7 +71,7 @@ def adapters(paths=None):
         files += [p for _dt, p in adapter_paths()]
     for p in (paths if paths else (ADAPTER_DIRS if gateway.use_mock() else [])):
         p = Path(p)
-        files += sorted(p.glob("*.py")) if p.is_dir() else [p]
+        files += sorted([*p.glob("*.py"), *p.glob("*.json")]) if p.is_dir() else [p]   # 대응표도 어댑터다(B265)
     out, seen = [], set()
     for f in files:
         if f.stem.startswith("_") or f.resolve() in seen:

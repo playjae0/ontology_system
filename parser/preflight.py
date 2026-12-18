@@ -86,53 +86,6 @@ def row_facts(sh, n=None):
             for k in [sum(1 for c in range(1, w + 1) if norm_label(cells.get(f"{_col(c)}{r}")))] for on in [[m for m in mg if m[1] <= r <= m[3]]]]
 
 
-def header_candidate(raw, exp):
-    """**헤더 범위 후보**(B239 ① · B240 ① — 사실에서 · LLM 0) — `({header_row, data_start_row}, 글)` · 고를 목록 `({ends, data, start, rows}, 글)` ·
-    `(None, 까닭)`: 데이터 첫 행에서 위로 빈 행을 건너뛴 행 = 끝 · 위로 빈 행 · 제목 의심 전까지 = 시작 · 끝과 데이터 사이에 빈 행이 없으면 어디까지 헤더인지
-    사실로 안 갈린다 — 시작부터 데이터 위까지 중 매핑한 열 전부에 이름이 서고 병합을 가르지 않는 행이 둘 이상이면 고를 목록(행 미리보기와)."""
-    (sh, err), sp = sheet_of(raw, exp), span((exp or {}).get("header_row"))
-    if err or not sp:
-        return None, "후보 없음 — 시트 · 헤더 행을 모른다"
-    f, d0 = {x["행"]: x for x in row_facts(sh)}, int(exp.get("data_start_row") or sp[1] + 1)
-    d = next(r for r in range(d0, 10 ** 6) if not f.get(r, {}).get("빈 행"))
-    e = next((r for r in range(d - 1, 0, -1) if not f.get(r, {}).get("빈 행", True)), 0)
-    a = next((r + 1 for r in range(e - 1, 0, -1) if f[r]["빈 행"] or f[r]["제목 의심"]), 1)
-    if e < 1 or f.get(e, {}).get("제목 의심"):
-        return None, "후보 없음 — 데이터 위에 헤더로 볼 행이 없다"
-    cut = {r for m in ([v for x in str(g).split(":", 1) for v in _idx(x)] for g in sh.get("merged") or [] if ":" in str(g)) for r in range(m[1], m[3])}
-    ends = [r for r in range(a, d) if r not in cut and not header_row_suspect(raw, {**exp, "header_row": [a, r]})] if e == d - 1 else [e]
-    if len(ends) > 1:                                                                  # 사람이 고른다 (B240 ② — 물음은 관문)
-        cells, ds = sh.get("cells") or {}, sorted({d0, d})
-        rows = {r: " · ".join([t for t in (norm_label(cells.get(f"{_col(c)}{r}")) for c in range(1, (sh.get("max_col") or 0) + 1)) if t][:3])[:30]
-                for r in range(a, d)}
-        return ({"ends": ends, "data": ds, "start": a, "rows": rows},
-                f"코드가 가르지 못함 — 헤더 끝 후보 {' · '.join(map(str, ends))}(행 미리보기는 물음에) · 데이터 첫 행 후보 {' · '.join(map(str, ds))}")
-    e = (ends or [e])[0]
-    miss = header_row_suspect(raw, {**exp, "header_row": [a, e]})                     # 매핑한 열 전부에 이름이 서나 — 같은 판정
-    if miss:
-        return None, f"후보 없음 — {', '.join(miss['empty_columns'])}열은 {a}~{e}행에 이름이 없다"
-    gap = [str(r) for r in range(e + 1, d) if f[r]["빈 행"]]
-    return ({"header_row": [a, e], "data_start_row": d},
-            f"코드가 본 후보: header_row [{a}, {e}] · data_start_row {d}" + (f" ({', '.join(gap)}행 빈 행)" if gap else ""))
-
-
-def title_row_suspect(raw, exp):
-    """**제목 행 의심**(경고 — FAIL 아님) — 범위 맨 윗행이 사용 열 전부에 걸친 병합 하나면 그 행 번호 · 아니면 None."""
-    hr = (exp or {}).get("header_row")
-    sh, err = sheet_of(raw, exp)
-    if err or not is_range(hr) or not span(hr):
-        return None
-    cols = [_idx(f"{c}1")[0] for c in merged_names(sh, hr)]
-    for rng in sh.get("merged") or []:
-        try:
-            (c1, r1), (c2, r2) = (_idx(x) for x in str(rng).split(":", 1))
-        except ValueError:
-            continue
-        if cols and r1 == r2 == span(hr)[0] and c1 <= min(cols) and c2 >= max(cols):
-            return r1
-    return None
-
-
 def header_labels(raw, header_row, expects=None):
     """그 행의 실물 헤더 문자열 배열 — 지문. 빈 셀은 건너뛴다.
 
@@ -177,14 +130,6 @@ def label_columns(raw, exp):
         if digits and int(digits) == int(hr) and norm_label(v):
             out.setdefault(norm_label(v), []).append(letters)
     return {lab: sorted(cs, key=lambda c: (len(c), c)) for lab, cs in out.items()}
-
-
-def col_heads(raw, exp):
-    """**대응표의 컬럼 이름**(B259 ⑥) — `{이름: 열문자}` 왼쪽부터 · 여러 줄 헤더는 `merged_names`의 「위 › 아래」 그대로 · 같은 이름이
-    둘 이상이면 왼쪽부터 「이름 (1)」 「이름 (2)」(`label_columns`의 꼴은 그대로)."""
-    lab = label_columns(raw, exp)
-    return {(h if len(lab[h]) == 1 else f"{h} ({lab[h].index(c) + 1})"): c
-            for c, h in sorted(((c, h) for h, cs in lab.items() for c in cs), key=lambda t: (len(t[0]), t[0]))}
 
 
 def resolve_columns(raw, exp):

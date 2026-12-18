@@ -17,8 +17,8 @@ import sys
 RS = "\x1e"
 #: 묻는 자리 이름 — 요청문 §4 표 그대로(레포 전체에서 고유 · 점 표기). need의 `site`는 이 중 하나다(`tools/io_compare.py`가 잰다).
 SITES = frozenset({
-    "prep.skeleton_confirm", "register.form", "register.basic", "register.variant", "register.sheet_roles", "register.interview",
-    "register.interview_prior", "register.header_range", "register.orphans", "register.gate_more", "register.coord_llm",
+    "prep.skeleton_confirm", "register.form", "register.basic", "register.sheet_roles", "register.table",
+    "register.gate_more", "register.coord_llm",
     "register.rehearsal", "ingest.doc_coord", "ingest.sheet_roles", "ingest.structure.sheet", "ingest.structure.spread",
     "ingest.deck", "ingest.reading", "ingest.interpret", "ingest.gate_table", "ingest.provisional", "ingest.human_gate",
     "ingest.go.step", "ingest.go.judge_preview", "ingest.go.extract", "ingest.go.lens_preview", "ingest.go.lens_cap",

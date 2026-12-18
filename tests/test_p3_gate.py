@@ -1,24 +1,16 @@
 # -*- coding: utf-8 -*-
-"""P3 ③ 관문 — 스키마 strict · 오류 본문 · 분할 레벨 · mock 관문 · --resume.
-
-`--resume` 두 꼴은 B45 생성 직후 루트의 **사본 둘**에서 돈다(`ONTO_MOCK_HOME` — 사본의 이름도 mock 자리 그대로라 같은 갈래를
-탄다) — 루트가 달라 서로 · 이 스위트의 나머지와 동시에 돈다(같은 루트에 두 실행을 겹치지 않는다 · B121 ②ⓓ).
-"""
+"""P3 ③ 관문 — 스키마 strict · 오류 본문 · 분할 레벨 · 산문 고정 어댑터 · mock 관문."""
 from __future__ import annotations
 
 import sys
-import tempfile as _tf
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from p3_common import *                       # noqa: F401,F403 — 바닥은 하나다
 from p3_common import _P, _reg_src            # noqa: F401 — `*`는 밑줄 이름을 건너뛴다
-from core.state.bootstrap import coord_layer      # 좌표 층은 묻는다 (B85)
 
 from core.llm import gateway, shape
-import os as _os
 
 setup()
 
@@ -43,16 +35,6 @@ for _m in ("cli.register", "cli.query", "core.query", "core.llm", "core.matcher"
 _viol = [(n, b) for n, s in _schemas for b in [_strict(s, n)] if b]
 show(f"① 전 구조화 출력 스키마 {len(_schemas)}종이 strict 요건을 지킨다",
      not _viol, str(_viol))
-show("① 자유 키 사전이 0건이다 (role_counts는 고정 키)",
-     Rdraft.GENERATE_SCHEMA["properties"]["role_counts"]["additionalProperties"] is False
-     and set(Rdraft.GENERATE_SCHEMA["properties"]["role_counts"]["properties"]) == set(Rdraft._ROLES))
-show("① 못 채울 수 있는 필드는 required에서 빼지 않고 null을 연다",
-     Rdraft.GENERATE_SCHEMA["properties"]["confidence_cut"]["type"] == ["integer", "null"]
-     and "confidence_cut" in Rdraft.GENERATE_SCHEMA["required"])
-show("① 한글 키 `근거`가 `reason`으로 바뀌었다 (소비처 포함)",
-     Rdraft.GENERATE_SCHEMA["properties"]["attribute_ranking"]["items"]["required"]
-     == ["field", "rank", "reason"])
-
 # ② 오류 본문 보존 — 키는 남기지 않는다
 show("② GatewayError가 상태 코드와 본문을 지닌다",
      hasattr(gateway, "GatewayError") and hasattr(gateway, "LAST_ERROR")
@@ -140,18 +122,6 @@ show("④ 이미 값이 있으면 덮지 않는다", _out[2]["process_ref"] == "
 show("④ 대조는 좌표 태깅과 **같은 연산**을 재사용한다 (새로 짜지 않았다)",
      "surfaces(nodes)" in (ROOT / "parser/tagger.py").read_text(encoding="utf-8"))
 
-# ⑤⑥ resume · 진행 · 근거
-_src5 = _reg_src()
-_src5i = (ROOT / "cli/interview.py").read_text(encoding="utf-8")   # 문답은 제 모듈로 갔다
-show("⑤ --resume이 사용법과 파싱에 있다",
-     "--resume" in _src5 and "resume=resume" in _src5)
-show("⑤ 문답이 라운드마다 즉시 저장된다 (중간에 죽어도 잃지 않는다)",
-     "on_round(history)" in _src5i)
-show("⑥ 문답 스키마가 진행 재료와 중요도를 요구한다",
-     "progress" in R.INTERVIEW_SCHEMA["required"]
-     and "importance" in R.INTERVIEW_SCHEMA["properties"]["questions"]["items"]["required"])
-show("⑥ 판정 근거(프로파일)를 사람 화면에도 낸다", "_prof_hint(pkg, out)" in _src5i)      # 고침(B215 ③ — 주요 열)
-
 # ============================================================ B45 분할 분포
 print("\n■ B45 — 분할 크기 분포를 검수 뷰에 (자르는 규칙은 안 건드린다)")
 _g45 = run("generate", "toc_report", "process", str(RAW / "TOC01.xlsx"),
@@ -159,28 +129,6 @@ _g45 = run("generate", "toc_report", "process", str(RAW / "TOC01.xlsx"),
 _g45_made = (_P.review() / "toc_report" / "input_package.json").exists()
 run("review", "toc_report")
 
-# ── --resume 두 꼴(아래 「--resume 인자」)은 이 바닥의 사본에서 지금 돈다 (B121 ②ⓓ)
-_HOMES = Path(_tf.mkdtemp(prefix="p3gate_"))
-
-
-def _home(name):
-    """B45 직후 루트의 사본 — 폴더 이름이 지금 루트와 같다(mock 자리 판정 `paths.is_mock_home`이 같다)."""
-    d = _HOMES / name / _P.home().name
-    shutil.copytree(_P.home(), d)
-    return d
-
-
-def _resume_at(home, *argv):
-    """사본 루트 `home`에서 `register generate <argv> --allow-mock --no-basic`(`p3_common.run`과 같은 플래그)."""
-    return subprocess.run([sys.executable, str(ROOT / "run.py"), "register", "generate", *argv,
-                           "--allow-mock", "--no-basic"], capture_output=True, text=True, cwd=str(ROOT),
-                          env={**_os.environ, _P.MOCK_HOME_ENV: str(home)}, stdin=subprocess.DEVNULL)
-
-
-_H = [_home("r1"), _home("r2")]                 # 사본을 다 뜬 다음에 돈다 — 이 루트는 아래에서 계속 쓴다
-_pool = ThreadPoolExecutor(max_workers=2)
-_RS = [_pool.submit(_resume_at, _H[0], "toc_report", "--resume"),
-       _pool.submit(_resume_at, _H[1], "toc_report", "quality", str(RAW / "TOC01.xlsx"), "--resume")]
 _v45 = view_of("toc_report")
 _sp = (_v45["sections"]["parse_result"]["summary"] or {}).get("split") or []
 show("① 분포가 뷰 데이터에 실린다 (표본마다 1건)", len(_sp) == 2, str(len(_sp)))
@@ -201,94 +149,19 @@ show("② 구획 1의 3층 계약을 지킨다 (split은 summary 안이다 — D
      set(_v45["sections"]["parse_result"]) == {"summary", "anomalies", "normal"})
 # 「③ 어댑터 경로 산출은 바뀌지 않는다」는 아래 B45 정정 ⓑ(같은 스냅샷 어댑터 · 같은 표본 · 같은 계산)가 잰다(B121 ②ⓔ)
 
-# ============================================================ B45 정정
-print("\n■ B45 정정 — 어댑터 경로에도 분할 레벨 상수 (판정이 뒤집혔다)")
-import importlib.util as _iu45                                      # noqa: E402
-
-
-def _load45(path, name):
-    s = _iu45.spec_from_file_location(name, ROOT / path)
-    m = _iu45.module_from_spec(s); s.loader.exec_module(m); return m
-
-
-_old45 = _load45("tests/fixtures/fixtures/adapters/toc_report.py", "t45o")  # 스냅샷
-_new45 = _load45("kit/참조어댑터/toc_report.py", "t45n")                      # 전시물
-# **[정정] 46이 판단 상수를 폐지했다** — 구판 전시물은 `expects.split_level=1`을
-# 박고 「결정은 등록 때 한 번」이라 적었다. 지금 전시물은 규칙을 부른다.
-show("① 전시물에 분할 레벨 상수가 없다 ([정정] 46 — 레벨은 인입마다 규칙이 센다)",
-     "split_level" not in _new45.ADAPTER["expects"]
-     and "split_level" not in _old45.ADAPTER["expects"])
-show("① 전시물이 규칙을 **부른다** (재구현하지 않는다 — 규약 10과 같은 결)",
-     "struct_map.choose_level(" in
-     (ROOT / "kit" / "참조어댑터" / "toc_report.py").read_text(encoding="utf-8"))
-
-
-def _d45(mod, doc):
-    ch = [x for x in mod.extract(reader.read(str(RAW / f"{doc}.xlsx")))
-          if "text" in x]
-    sz = [len(x["text"].split("\n")) for x in ch]
-    return ch, len(ch), sum(1 for s in sz if s < _SM.CHUNK_MIN)
-
-
-_a01, _n01, _s01 = _d45(_old45, "TOC01")
-_b01, _m01, _t01 = _d45(_new45, "TOC01")
-show("ⓐ 규칙이 고른 레벨에서만 자른다 — 청크가 굵어진다",
-     _m01 < _n01 and _t01 < _s01, f"청크 {_n01}→{_m01} · 짧음 {_s01}→{_t01}")
-show("ⓑ 규칙을 부르지 않는 구판 스냅샷은 종전 동작 그대로다 (전 헤딩 분할)",
-     _n01 == 9, f"{_n01}")
-show("ⓒ 산출 유실 0 — 내용이 하나도 새지 않는다",
-     not [x for x in _a01 if x["text"] not in "\n".join(y["text"] for y in _b01)])
-show("ⓒ `section` 경로는 상수와 무관하게 전 헤딩을 반영한다 (좌표 파생의 재료)",
-     max(len(x["section"].split(" > ")) for x in _b01) == 3,
-     f"최대 깊이 {max(len(x['section'].split(' > ')) for x in _b01)}단")
-show("④ 어댑터 경로도 레벨별 분포를 낸다 (지도 경로와 같은 형태)",
-     (lambda r: bool((r.report.get("split") or {}).get("레벨_선택")))(
-         pipeline.parse(_new45, "T45", str(RAW / "TOC01.xlsx"),
-                        layer=coord_layer())))
-# **화면이 「규칙이 고른 레벨」을 밝힌다**(§6.6-1) — 구판은 여기서
-# `expects.split_level=1`이라는 **폐지된 상수**를 찍었다. 사유가 상수를 가리키면
-# 승인자는 규칙이 무엇을 골랐는지 끝내 못 본다.
-_pk45 = pipeline.parse(_new45, "T45", str(RAW / "TOC01.xlsx"),
-                       layer=coord_layer()).report["split"]["레벨_선택"][0]
-show("④ 화면이 규칙이 고른 레벨과 그 사유를 밝힌다 (폐지된 상수를 읽지 않는다)",
-     _pk45["분할_레벨"] == 1 and "구간" in _pk45["분할_레벨_사유"]
-     and _pk45["분할_레벨_구간밖"] is False
-     and "split_level=" not in str(_pk45),
-     _pk45["분할_레벨_사유"][:44])
-# **같은 doc_type의 다른 판본이 갈린다** — 상수를 버린 근거가 바로 이것이다.
-_pk46 = pipeline.parse(_new45, "T46", str(RAW / "TOC02.xlsx"),
-                       layer=coord_layer()).report["split"]["레벨_선택"][0]
-show("④ 같은 어댑터의 다른 판본이 갈린다 (상수를 버린 근거 — [정정] 46)",
-     _pk46["분할_레벨_구간밖"] is True and _pk45["분할_레벨_구간밖"] is False,
-     f"TOC01 구간내 · TOC02 {_pk46['분할_레벨_사유'][:30]}")
-show("fixture는 손대지 않았다 (D-26)", "split_level" not in
-     (ROOT / "tests/fixtures/fixtures/adapters/toc_report.py").read_text(
-         encoding="utf-8"))
-
 # ============================================================ 등록개선 5건 (②·③·⑤)
-print("\n■ 등록개선 — ② --use-basic · ③ 확정 안내 · ⑤ 문답 번호 선택지")
+print("\n■ 등록개선 — ② 산문 고정 어댑터 · ③ 확정 안내")
 import contextlib as _ctx                                           # noqa: E402
 import io as _io                                                    # noqa: E402
-from cli import interview as _IV                                    # noqa: E402
 from core.state import registry as _REG                                   # noqa: E402
 _PPT = str(ROOT / "tests/fixtures/raw/PPT_basic.xlsx").replace(".xlsx", ".pptx")
-# ② 거부 — 제안이 서지 않는 표본(정형)
-try:
-    Rgen.cmd_generate("cpx_basic", "process", [str(RAW / "CP01.xlsx")], use_basic=True)
-    show("② 제안 없는 표본에 --use-basic은 거부된다", False)
-except SystemExit as e:
-    # **문면을 세지 않는다** — 잠글 성질은 「거부 + 사유(어느 표본) + 다음 줄」이다.
-    # 계열 이름을 박으면 계열이 늘 때(B58 ③이 격자 산문을 더했다) 이 줄이 깨진다.
-    show("② 제안 없는 표본에 --use-basic은 거부되고 사유를 말한다",
-         "거부" in str(e) and "CP01.xlsx" in str(e) and "--no-basic" in str(e))
-show("② 거부는 검수 자리를 만들지 않는다", not (_P.review() / "cpx_basic").exists())
 # ② 수용 — PPT 표본: LLM 호출 0회로 생성 → 검수 → 확정
 _calls0 = gateway.usage_total()["calls"]
 _buf = _io.StringIO()
 with _ctx.redirect_stdout(_buf):
-    Rgen.cmd_generate("pptb_t", "quality", [_PPT], use_basic=True)
+    Rgen.cmd_generate("pptb_t", "quality", [_PPT])
 _gen = _buf.getvalue()
-show("② --use-basic — 위임 래퍼 어댑터가 검수 자리에 선다 (상수는 basic_ppt 한 곳 — D-111)",
+show("② 산문 표본 — 위임 래퍼 어댑터가 검수 자리에 선다 (상수는 basic_ppt 한 곳 — D-111)",
      "from parser.adapters import basic_ppt" in _P.review("pptb_t", "adapter.py").read_text(encoding="utf-8")
      and "max_chars" not in _P.review("pptb_t", "adapter.py").read_text(encoding="utf-8"))
 show("② 매칭 스키마는 prose 계약 — fields {} · layer 선언",
@@ -324,85 +197,8 @@ _REG.unregister("pptb_t")
 for _p in (_P.adapters("pptb_t.py"), _P.schemas("pptb_t.json")):
     _p.unlink(missing_ok=True)
 shutil.rmtree(_P.review("pptb_t"), ignore_errors=True)
-shutil.rmtree(_P.review("cpx_basic"), ignore_errors=True)
-# ⑤ 번호 선택지
-_opts = ["위 값 채움", "행 독립", "모름"]
-show("⑤ 번호만 쳐도 통한다 — «1» → 첫째", _IV._pick_option("1", _opts) == "위 값 채움")
-show("⑤ 문장으로 써도 통한다 — «2번으로 진행» → 둘째", _IV._pick_option("2번으로 진행", _opts) == "행 독립")
-show("⑤ «3)»·«3.» 표기도", _IV._pick_option("3)", _opts) == "모름" and _IV._pick_option("3.", _opts) == "모름")
-show("⑤ 범위 밖·비번호는 문장 그대로 (None)", _IV._pick_option("9", _opts) is None
-     and _IV._pick_option("병합은 위 값", _opts) is None)
-show("⑤ 중요도 정렬 — 높음이 앞", [q["q"] for q in sorted(
-    [{"q": "b", "importance": "낮음"}, {"q": "a", "importance": "높음 — 좌표"}, {"q": "c"}], key=_IV._rank)] == ["a", "b", "c"])
-_feed = iter(["1", "", "진행"])
-_orig_ask = _IV._ask
-_IV._ask = lambda prompt="": next(_feed)
-_buf = _io.StringIO()
-# 패키지는 최소형 — 문답 화면·번호 풀이를 재는 것이지 관찰 재료를 재는 것이 아니다
-_pkg = {"human": {"doc_type": "ivx", "layer": "quality", "samples": [], "hint": ""},
-        "system": {"reader_head": [], "skeleton_closed_list": {}, "layer_vocabulary": {},
-                   "blocks": {}, "adapter_skeleton": ""}}
-with _ctx.redirect_stdout(_buf):
-    _hist = _IV._interview(_pkg)
-_IV._ask = _orig_ask
-_scr = _buf.getvalue()
-show("⑤ 화면 — 질문마다 구분선 + 번호 선택지 «1) …  2) …»", "─" in _scr and "1) " in _scr and "2) " in _scr)
-show("⑤ 번호 답이 선택지 본문으로 풀려 기록된다 (모델은 «1»이 무엇인지 모른다)",
-     _hist[0]["answers"][0]["answer"] == "1" and _hist[0]["answers"][0]["chosen"] == _hist[0]["questions"][0]["options"][0]
-     and _hist[0]["questions"][0]["options"][0] in _hist[0]["answer"])
-show("⑤ «진행»은 어느 자리에서든 종료다 — 라운드 2에서 멈춤", len(_hist) == 2)
-
-# B206 ⓓ~ⓕ — 문답 라운드 열 표 · 생성 전 확정 확인(문답 · 힌트만 · 이어가기 한 자리) · 버린 문답은 보관 → 새 판 확정 때 정리
-from cli.register import generate as _GN6, interview as _RV6        # noqa: E402
-from cli import prompt as _PR6                                      # noqa: E402
-_pk6 = {"human": {"doc_type": "ivb206", "layer": "quality", "samples": [], "hint": ""},
-        "system": {"reader_head": [{"head": {"sheets": [{"cells": {"A1": "공정", "B1": "관리항목", "C1": "비고"}}]}}],
-                   "skeleton_closed_list": {}, "layer_vocabulary": {}, "blocks": {}, "adapter_skeleton": ""}}
-
-
-def _run6(feed, fn, *a):
-    it = iter(feed)
-    _IV._ask = lambda prompt="": next(it)
-    b6 = _io.StringIO()
-    try:
-        with _ctx.redirect_stdout(b6):
-            out = fn(*a)
-    finally:
-        _IV._ask = _orig_ask
-    return out, b6.getvalue()
-
-
-_h6, _s6 = _run6(["1", "관리항목은 행마다 다르다", "진행"], _IV._interview, _pk6)
-show("B206 ⓓ 문답 라운드 — 살아남은 열 표(열 · role · 붙는 곳 · 저장명 · 맥락형) · 제외 한 줄 · 교정으로 바뀐 열 ✎",
-     len(_h6) == 2 and "제외 1열: 비고" in _s6 and any("관리항목" in ln and "✎" in ln for ln in _s6.splitlines())
-     and not any(ln.startswith("   공정 ") and "✎" in ln for ln in _s6.splitlines()), f"{[c['role'] for c in _h6[-1]['columns']]}")
-_d6, _f6 = _run6(["수정 2", "관리항목은 행 맥락", "y"], _IV.finalize, _pk6, _h6)
-_dh, _fh = _run6(["추가 헤더는 1행", "y"], _IV.confirm, _RV6.hint_only_decisions("병합 셀은 위 값"))
-_d = _P.review("ivb206")
-_P.ensure(_d / "x")
-_RV6.write_rounds("ivb206", "T1", [], _h6)
-_pky = dict(_pk6, human=dict(_pk6["human"], hint={"text": "", "interview": [{"samples": [], "at": "T1", "decisions": [dict(x) for x in _d6]}]}))
-_, _fy = _run6(["수정 1", "공정 열은 anchor", "y"], _GN6._cmd_generate_interview, "ivb206", [], "", _pky, _d, False)
-_yb = _RV6._hint_batches(json.loads((_d / "input_package.json").read_text(encoding="utf-8"))["human"]["hint"])[-1]
-_, _fn = _run6([], _IV.confirm, [{"topic": "t", "decision": "d", "reason": "r", "round": None}])
-show("B206 ⓔ 생성 전 확정 확인 — 문답(`수정 2`가 결정을 바꿈) · 힌트만(`추가`) · 이어가기(y — 이전 요약 · 열 표 · `수정 1`) 세 길이 같은 "
-     "물음 · 비대화형은 확인 없이 한 줄",
-     _d6[1]["decision"] == "관리항목은 행 맥락" and _dh[-1]["decision"] == "헤더는 1행"
-     and "이어가기 — 이전 확정 요약" in _fy and "제외 1열: 비고" in _fy and _yb["decisions"][0]["decision"] == "공정 열은 anchor"
-     and "비대화형 — 확인 없이" in _fn, f"{_d6[1]['decision']} · {_yb['decisions'][0]['decision']}")
-_pkd = dict(_pkg, human=dict(_pkg["human"], hint=_RV6._merge_hint("", _RV6.drop_batches([_yb]))))
-(_d / "input_package.json").write_text(json.dumps(_pkd, ensure_ascii=False), encoding="utf-8")
-_before = _RV6._hint_batches(json.loads((_d / "input_package.json").read_text(encoding="utf-8"))["human"]["hint"])
-_g6, _r6 = _RV6.purge_dropped("ivb206")
-show("B206 ⓕ n → 보관(dropped · 이번 입력의 확정 사항 밖) · 확정 전에는 그대로 · 새 판 확정 때 정리(묶음 · 로그 전문)",
-     len(_before) == 1 and _before[0].get("dropped") and "공정 열은 anchor" not in _PR6._decisions_block(_before)
-     and (_g6, _r6) == (1, 2) and not _RV6._hint_batches(json.loads((_d / "input_package.json").read_text(encoding="utf-8"))["human"]["hint"])
-     and not _RV6.read_log("ivb206").get("T1"), f"{_g6} · {_r6}")
-shutil.rmtree(_d, ignore_errors=True)
-
 # ============================================================ mock 관문 (B48 ③)
 print("\n■ mock 관문 — 운영 명령은 mock에서 실행 전에 멈춘다 (문서 7 §7.6-B-1)")
-from cli import _gate as _G                                         # noqa: E402
 _bare = subprocess.run([sys.executable, "-m", "cli.register", "generate", "gate_t", "process"],
                        capture_output=True, text=True, cwd=str(ROOT), stdin=subprocess.DEVNULL)
 show("③ 설정 없이 register generate → 종료 코드 ≠ 0", _bare.returncode != 0, str(_bare.returncode))
@@ -436,95 +232,8 @@ show("③ 관문 호출은 CLI 진입점 6곳뿐이다 — core·parser에는 �
      len(_gcalls) == 6 and not any(g.startswith(("core/", "parser/")) for g in _gcalls),
      str(_gcalls))
 
-# ============================================================ --resume 인자 (후속 ①)
-print("\n■ --resume은 층·표본을 요구하지 않는다 (실사용 IndexError 수리)")
-_r1, _r2 = (f.result() for f in _RS)          # B45 직후 사본 둘에서 돌았다
-_pool.shutdown()
-shutil.rmtree(_HOMES, ignore_errors=True)
-show("① doc_type 하나로 돈다 (IndexError 0)",
-     _r1.returncode == 0 and "이어하기" in _r1.stdout, _r1.stderr.strip()[-70:])
-show("① 층·표본을 줘도 돌고, 무시한다는 경고가 뜬다 (침묵으로 넘기지 않는다)",
-     _r2.returncode == 0 and "층·표본 인자는 무시한다" in _r2.stdout
-     and "layer=" in _r2.stdout,
-     [l for l in _r2.stdout.splitlines() if "무시한다" in l][:1])
 _r3 = run("generate")
 show("① 위치 인자 0개면 죽지 않고 사용법을 낸다",
      "generate <doc_type>" in (_r3.stdout + _r3.stderr))
-show("① 사용법에 resume 단독 줄이 있다",
-     "generate <doc_type> --resume" in _reg_src())
-
-# ============================================================ B49 전 열 판정
-print("\n■ B49 — 모든 열은 판정을 갖는다 (C19 개정 · 부재로 추론하지 않는다)")
-_DEMO = _P.review() / "b49demo"
-_DEMO.mkdir(parents=True, exist_ok=True)
-(_DEMO / "adapter.py").write_text(
-    '# -*- coding: utf-8 -*-\n'
-    'ADAPTER = {"doc_type": "b49demo", "adapter_version": "1.0", "payload_kind": "table",\n'
-    '           "expects": {"header_row": 1,\n'
-    '                       "header_labels": ["공정명", "규격", "비고", "최근 불량 이력", "신규 열"],\n'
-    '                       "columns": {"process_ref": "A", "규격": "B"}}}\n'
-    'def extract(raw):\n    return []\n', encoding="utf-8")
-_dsch = {"doc_type": "b49demo", "schema_version": 1, "layer": "quality",
-         "payload_kind": "table", "use_blocks": [],
-         "fields": {"규격": {"role": "attribute", "attr_name": "규격",
-                           "attach_to_field": "process_ref"}},
-         "edges": [],
-         "unmappable": [
-             {"field": "최근 불량 이력", "kind": "excluded",
-              "reason": "집계 이력 — 개체도 값도 아니고 시점마다 바뀐다"},
-             {"field": "비고", "kind": "undecided",
-              "reason": "표본 3부 전부 비어 있어 무엇이 오는지 관찰되지 않았다"}]}
-(_DEMO / "schema.json").write_text(json.dumps(_dsch, ensure_ascii=False, indent=2),
-                                   encoding="utf-8")
-_dst = {"doc_type": "b49demo", "layer": "quality",
-        "samples": [str(RAW / "IPQC01.xlsx")],
-        "adapter": "review/b49demo/adapter.py", "schema": "review/b49demo/schema.json"}
-_dmod = R._load(Rdraft._at(_dst["adapter"]), "reg_b49demo_t")
-_ex, _un, _orp = Rledger.unmappable_of(_dsch, _dmod)
-show("① 셋으로 갈린다 — excluded · undecided · orphan (구판은 셋이 같은 질문이었다)",
-     [u["field"] for u in _ex] == ["최근 불량 이력"]
-     and [u["field"] for u in _un] == ["비고"]
-     and [u["field"] for u in _orp] == ["신규 열"],
-     f"{[u['field'] for u in _ex]} / {[u['field'] for u in _un]} / {[u['field'] for u in _orp]}")
-_dv = Rview.build_view(_dst, [], True, "")
-_dpr = _dv["sections"]["parse_result"]
-show("① excluded는 anomalies에 0건이다 — 판정이 끝난 열은 질문이 아니다",
-     not [a for a in _dpr["anomalies"] if "최근 불량 이력" in a["message"]]
-     and [u["field"] for u in _dpr["normal"]["excluded"]] == ["최근 불량 이력"])
-show("① undecided는 question이다 — 사유가 문면에 실린다",
-     any(a["kind"] == "question" and "'비고'" in a["message"]
-         and "표본 3부 전부 비어" in a["message"] for a in _dpr["anomalies"]))
-show("① orphan은 failure다 — 「사람이 판정할 것」이 아니라 「대장이 어긋났다」",
-     any(a["kind"] == "failure" and "'신규 열'" in a["message"]
-         and "스키마 대장에 없다" in a["message"] for a in _dpr["anomalies"]))
-show("① 배정표(6지선다)에는 undecided만 오른다",
-     [r["field"] for r in _dv["sections"]["role_table"] if r.get("role") == "UNMAPPABLE"]
-     == ["비고"])
-show("① orphan이 있으면 기계 관문이 막힌다 (하네스·파싱이 통과여도)",
-     Rledger.gate_verdict(True, True, _orp) == "FAIL"
-     and Rledger.gate_verdict(True, True, []) == "PASS")
-_legacy = {**_dsch}
-del _legacy["unmappable"]
-_lex, _lun, _lorp = Rledger.unmappable_of(_legacy, _dmod)
-show("① 구판 스키마(키 없음)는 차집합 전량을 undecided로 — 기존 등록분이 안 깨진다",
-     not _lex and not _lorp
-     and sorted(u["field"] for u in _lun) == sorted(
-         ["비고", "신규 열", "최근 불량 이력"]),
-     str([u["field"] for u in _lun]))
-show("① kind가 닫힌 2값 밖이면 undecided로 받는다 (모르면 묻는다)",
-     Rledger.unmappable_of({**_dsch, "unmappable": [{"field": "X", "kind": "몰라", "reason": ""}]},
-                     _dmod)[1][0]["kind"] == "undecided")
-show("① 생성 스키마가 unmappable을 required로 요구한다 (strict — B44)",
-     "unmappable" in Rdraft.GENERATE_SCHEMA["required"]
-     and Rdraft.GENERATE_SCHEMA["properties"]["unmappable"]["items"]["properties"]["kind"]
-     ["enum"] == ["excluded", "undecided"])
-# **판 번호를 박지 않는다**(B63 ① — 지시문은 이제 한 판이다). 잠글 성질은 그대로다:
-# 「쓰지 않기로 한 열」을 스키마에 싣도록 지시문이 말한다.
-show("① 생성 지시문이 UNMAPPABLE을 스키마에 싣도록 지시한다 (산출물 3만 적던 것을 고쳤다)",
-     (lambda t: "쓰지 않기로 한 열" in t and '"kind": "excluded"' in t
-      and "스키마·출력에는 넣지 않는다" not in t)(R.generate_template()))
-shutil.rmtree(_DEMO, ignore_errors=True)
-
-# ============================================================ B50 생성 안의 관문
 
 done()

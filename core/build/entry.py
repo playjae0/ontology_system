@@ -323,6 +323,9 @@ def run_document(path_or_env, layer=None, *, allow_duplicate=False,
     doc_id, doc_type = env["doc_id"], env["doc_type"]
 
     kind = env.get("payload_kind")
+    if kind == "table":
+        from core.build.table import seen_env
+        env = seen_env(env)                                   # 맥락 표지 → 이 행이 쓰는 값(B265 — 구축의 모든 단계가 같은 값을 본다)
     if kind not in loop.PAYLOAD_KINDS:                        # 닫힌 2값 (B2)
         return _reject(doc_id, f"payload_kind가 닫힌 2값 밖이다 — {kind!r}",
                        {"payload_kind": kind, "doc_type": doc_type})

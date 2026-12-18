@@ -99,8 +99,8 @@
    ],
    "단계": "인입",
    "주체": "기계",
-   "bytes": 22405,
-   "금지": 28,
+   "bytes": 23267,
+   "금지": 29,
    "표행": 22,
    "조항": [
     "B53",
@@ -477,7 +477,7 @@
    ],
    "단계": "저장",
    "주체": "기계",
-   "bytes": 54900,
+   "bytes": 54914,
    "금지": 53,
    "표행": 11,
    "조항": [
@@ -551,7 +551,7 @@
    ],
    "단계": "인입",
    "주체": "LLM",
-   "bytes": 22406,
+   "bytes": 22348,
    "금지": 22,
    "표행": 0,
    "조항": [
@@ -594,8 +594,8 @@
    ],
    "단계": "등록",
    "주체": "LLM생성·사람확정",
-   "bytes": 73091,
-   "금지": 73,
+   "bytes": 48592,
+   "금지": 57,
    "표행": 30,
    "조항": [
     "A11",
@@ -603,13 +603,9 @@
     "B29",
     "B30",
     "B31",
-    "B32",
     "B34",
     "B36",
-    "B37",
-    "B38",
     "B39",
-    "B44",
     "B46",
     "B47",
     "B49",
@@ -640,7 +636,6 @@
     "C38",
     "G26",
     "G31",
-    "I4",
     "I6",
     "J10",
     "L3",
@@ -653,15 +648,15 @@
     "kit/check_vocab.py",
     "kit/run_adapter.py",
     "layers/{층}/skeleton.json",
+    "registry/maps/<doc_type>/<이름>.json",
     "registry/review/<dt>/sheet_roles/",
-    "schemas/<dt>.json",
     "schemas/{doc_type}.json",
-    "tests/fixtures/skeleton_min/",
     "work/extract/rehearsal/<doc_type>/<doc_id>/"
    ],
    "코드": [
     "kit/check_vocab.py",
-    "kit/run_adapter.py"
+    "kit/run_adapter.py",
+    "parser/table_read.py"
    ],
    "좌표없음": []
   },

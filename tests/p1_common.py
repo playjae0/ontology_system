@@ -55,8 +55,8 @@ def load_adapter(path, name):
     return mod
 
 
-CP = load_adapter("tests/fixtures/adapters/cp.py", "ad_cp")
-PFMEA = load_adapter("tests/fixtures/adapters/pfmea.py", "ad_pfmea")
+CP = load_adapter("tests/fixtures/old_adapters/cp.py", "ad_cp")
+PFMEA = load_adapter("tests/fixtures/old_adapters/pfmea.py", "ad_pfmea")
 TOC = load_adapter("tests/fixtures/fixtures/adapters/toc_report.py", "ad_toc")
 IPQC = load_adapter("tests/fixtures/fixtures/adapters/ipqc.py", "ad_ipqc")
 

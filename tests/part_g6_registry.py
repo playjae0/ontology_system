@@ -35,11 +35,11 @@ try:
          str(sorted(Path(f).name for f, _m in SC.adapters()))[:80])
     show("① 사람이 준 경로는 그대로 쓴다 — 명시는 의도다",
          [f.name for f, _m in SC.adapters(
-             [str(ROOT / "tests/fixtures/adapters/cp.py")])] == ["cp.py"])
+             [str(ROOT / "tests/fixtures/old_adapters/cp.py")])] == ["cp.py"])
     _live70(False)                                  # USE_MOCK=1 — 지금과 같다
     show("① USE_MOCK=1은 지금 그대로다 (내장 + 기본 소재지 · 회귀가 이 세계에서 돈다)",
          {"cp", "pfmea"} <= set(_RG.all_doc_types())
-         and any(f.name == "cp.py" for f, _m in SC.adapters()))
+         and any(f.name == "cp.json" for f, _m in SC.adapters()))   # 내장 표 어댑터 = 대응표(B265)
 
     # ② **결손은 빼지 않고 막는다** — 빼면 지금과 같은 「조용한 화면」이다.
     _ad70 = _P.adapters() / "b70x.py"

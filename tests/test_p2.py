@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """P2 완료판정 — n8 어댑터 생성 킷 6종.
 
-  킷 실물 6종이 kit/에 선다            (①v0.4 · ②스켈레톤 · ③정의 주입 · ④예시 · ⑤렌더러 · ⑥하네스)
+  킷 실물이 kit/에 선다                (③정의 주입 · ⑤렌더러 · ⑥하네스 — 생성 지시문 · 스켈레톤 · 참조 어댑터는 B265에서 지웠다)
   v0.3 공식 하네스 재실행 판정 불변    (봉인 로그의 43판정이 전건 보존 — 추가만 허용)
   렌더러 실증                          (3구획 존재 · 이상 신호 전량 · 접힘 동작 · 두 payload_kind)
   뷰 데이터 스키마                     (P3 n6과의 경계 계약 — 렌더러가 계산하지 않는다)
@@ -67,60 +67,12 @@ def verdicts(text):
 # ============================================================ 킷 6종 실물
 print("\n■ 킷 6종 실물 — 외부 전달물 (파서_명세 §9)")
 KIT_ITEMS = {
-    # **①의 자리가 옮겨졌다**(B63 ① · 칸 1.4) — 지시문 9종이 한 폴더에 산다.
-    "① 생성 지시문": ROOT / "prompts" / "1.4_generate.md",
-    "② 어댑터 스켈레톤": KIT / "어댑터_스켈레톤.py",
     "③ 표적 출력 정의 주입": KIT / "표적출력_정의.md",
-    "④ 참조 어댑터 예시": KIT / "참조어댑터" / "README.md",
     "⑤ 검수 뷰 렌더러": KIT / "render_review.py",
     "⑥ 실행 하네스": KIT / "run_adapter.py",
 }
 for label, p in KIT_ITEMS.items():
     show(f"{label} 실물", p.exists(), str(p.relative_to(ROOT)))
-# **판 계보의 자리가 바뀌었다**(B63 ①) — 파일로 보존하던 것을 git 이력이 갖는다.
-# 잠글 성질은 그 뒤집힘 그대로다: **쓰이는 판이 목록에 하나로 보인다.** 구판은
-# 12개가 나란히 있고 코드가 glob으로 골라, 어느 것이 쓰이는지 목록이 답하지 못했다.
-show("판은 하나다 — kit에 템플릿 0 · 지시문 1개 · 판 번호는 머리말이 말한다",
-     not list(KIT.glob("생성프롬프트_템플릿_v*.md"))
-     and (ROOT / "prompts" / "1.4_generate.md").read_text(
-         encoding="utf-8").split("\n")[1].startswith("version:"))
-
-# ---- ② 스켈레톤이 자기 안내대로 거동하는가 ----
-r = subprocess.run([sys.executable, str(KIT / "run_adapter.py"),
-                    str(KIT / "어댑터_스켈레톤.py"), str(ROOT / "tests/fixtures/schemas/cp.json"),
-                    str(ROOT / "tests/fixtures/raw/CP01.xlsx")],
-                   capture_output=True, text=True, cwd=str(ROOT), stdin=subprocess.DEVNULL)
-fail_labels = {label_of(ln) for ln in r.stdout.splitlines()
-               if ln.strip().startswith("[FAIL]")}
-EXPECT_FAIL = {
-    "payload_kind가 닫힌 2값",
-    "adapter.doc_type == schema.doc_type",
-    "expects.header_row 선언됨",
-    "payload_kind가 스키마 또는 어댑터에 선언됨 (fields 판정의 전제)",
-    # **하네스 수리분**(B50): 구판은 0건일 때 이 검사에 닿기 전에 돌아가 **아무것도
-    # 추출하지 못한 어댑터가 PASS로 통과했다.** 빈칸 스켈레톤이 바로 그 상태다.
-    "조각 n건 산출 (0건 아님)",
-    # **⑤ 파서 전 구간**(B58 ②) — 관문이 extract에서 멈추지 않고 tagger·validator까지
-    # 돈다. 빈칸 스켈레톤은 `expects`가 비어 preflight가 다시 걸리므로, ②단의 FAIL과
-    # **같은 빈칸**을 ⑤단에서 한 번 더 말한다. 중복이지만 지우지 않는다 — 관문이
-    # 「어디까지 돌았나」를 화면이 그대로 보여야 사내가 다음 칸을 안다.
-    "계약 self-check 통과"}
-# **태그로 잰다**(B59 ①) — 라벨 문면은 바뀌지만 G11·G12·G1A는 그 검사에 박힌
-# 고정값이다. 문면을 세면 한 글자 수정에 이 줄이 깨진다.
-_pass_codes = {m.group(1) for m in
-               (re.match(r"\[PASS\]\s+(G[0-9A-Z]{2})", ln.strip())
-                for ln in r.stdout.splitlines()) if m}
-show("② 스켈레톤이 하네스 ①단에서 문법·순수성·인터페이스를 통과한다",
-     {"G11", "G12", "G1A"} <= _pass_codes, str(sorted(_pass_codes))[:70])
-show("② 빈칸 상태의 FAIL이 전부 '아직 안 채웠다'다 (동봉 안내와 일치)",
-     # **수를 박지 않고 집합을 본다** — 관문은 자란다(B31이 2종, B58 ②가 ⑤단을
-     # 더했다). 수를 박으면 관문 강화가 이 줄을 깨, 어서션이 개선을 막는 자리가 된다.
-     fail_labels == EXPECT_FAIL,
-     f"FAIL {r.stdout.count('[FAIL]')}건 · 예상 밖 {sorted(fail_labels - EXPECT_FAIL)}")
-sk = (KIT / "어댑터_스켈레톤.py").read_text(encoding="utf-8")
-show("② 안내가 '필수 키 4종은 PASS'를 정확히 적었다 (키 존재만 보고 값은 안 본다)",
-     "`필수 키 4종`은 **PASS다**" in sk)
-
 # ---- ③ 정의 주입은 복제가 아니라 발췌+참조 ----
 inject = (KIT / "표적출력_정의.md").read_text(encoding="utf-8")
 show("③ 정본은 CH2 2.2이고 어긋나면 그쪽이 이긴다고 명시",
@@ -128,51 +80,6 @@ show("③ 정본은 CH2 2.2이고 어긋나면 그쪽이 이긴다고 명시",
 show("③ 3층 구조와 닫힌 2값·정본 id 금지가 주입 블록에 실려 있다",
      all(k in inject for k in ("문서 봉투", "조각 공통", "payload_kind",
                                "정본 id를 만들지 않는다", "임의 딕셔너리")))
-
-# ---- ④ 참조 어댑터는 원본 무손질 복사본 ----
-REFS = {"ipqc.py": ROOT / "tests/fixtures/fixtures/adapters/ipqc.py",
-        "toc_report.py": ROOT / "tests/fixtures/fixtures/adapters/toc_report.py",
-        "cp.py": ROOT / "tests/fixtures/adapters/cp.py"}
-show("④ few-shot 3종 실물 (어댑터 + 매칭 스키마 쌍)",
-     all((KIT / "참조어댑터" / f).exists() for f in REFS)
-     and all((KIT / "참조어댑터" / f).exists()
-             for f in ("ipqc.json", "toc_report.json", "cp.json")))
-# [B27 — 판정필요-13 판정] `kit/참조어댑터/`는 **모범 전시장**이고 스냅샷 보관은
-# fixture 몫이다. 그래서 「바이트 동일」이 아니라 **전시물의 자격**을 잰다 —
-# 어서션을 지우지 않고 표적을 바꾼다. 원본은 fixture에 그대로 남아 있고(아래 ⓒ),
-# 전시물은 규약 10을 지키며 자기 출처를 밝힌다.
-_undeclared = [f for f in REFS
-               if "# 원본:" not in (KIT / "참조어댑터" / f).read_text(encoding="utf-8")]
-show("④ⓑ 전시물이 **출처를 밝힌다** — 머리에 원본 경로 (B27)",
-     not _undeclared, str(_undeclared))
-_selfmade, _nocore = [], []
-for f in REFS:
-    _src = (KIT / "참조어댑터" / f).read_text(encoding="utf-8")
-    if any(k in _src for k in ("def _expand_merged", "def _col_to_idx",
-                               "def _idx_to_col")):
-        _selfmade.append(f)
-    _mod = importlib.util.module_from_spec(
-        importlib.util.spec_from_file_location(f"chk_{f[:-3]}", KIT / "참조어댑터" / f))
-    _mod.__spec__.loader.exec_module(_mod)
-    # **table 계열만 공용 코어 의무다** — prose는 병합·상동·복수값 개념이 없다.
-    if _mod.ADAPTER["payload_kind"] == "table" and \
-            "from parser import normalizer" not in _src:
-        _nocore.append(f)
-show("④ⓐ 전시물에 자기 재구현이 0건이다 (규약 10 — 전 계열)",
-     not _selfmade, str(_selfmade))
-show("④ⓐ table 계열 전시물은 공용 코어를 호출한다 (prose는 의무 없음)",
-     not _nocore, str(_nocore))
-show("④ⓒ 스냅샷 원본은 fixture에 그대로 있다 (1바이트도 손대지 않는다)",
-     all(src.exists() and src.read_bytes() for src in REFS.values()),
-     str({f: src.stat().st_size for f, src in REFS.items()}))
-kinds = {}
-for f in REFS:
-    spec = importlib.util.spec_from_file_location(f"ref_{f[:-3]}", KIT / "참조어댑터" / f)
-    m = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(m)
-    kinds[f] = m.ADAPTER["payload_kind"]
-show("④ table 1·prose 1 포함 조건 충족", set(kinds.values()) == {"table", "prose"},
-     str(kinds))
 
 # ============================================================ ⑥ 하네스 — 판정 불변
 print("\n■ ⑥ 하네스 use_blocks 보강 — v0.3 공식 재실행 (봉인 로그 대비)")
@@ -184,10 +91,17 @@ SEALED = {
             ["tests/fixtures/fixtures/adapters/toc_report.py", "tests/fixtures/fixtures/schemas/toc_report.json",
              "tests/fixtures/raw/TOC01.xlsx", "tests/fixtures/raw/TOC02.xlsx"]),
 }
+# **B265가 지운 코드 검사 관문**(문법 · 순수성 · extract 코드 검사)의 판정은 봉인 대조에서 뺀다 — 스키마 · 내용 검사는 그대로 잰다.
+GONE_B265 = {"문법 오류 없음", "순수 함수 계약", "locate 함수 없음 (§5 규약 1", "list[dict] 반환", "상동 기호가 해소됨 (계약 ③)",
+             "정본 id를 파서가 부여하지 않음 (chunk_id/record_id 부재", "header_row 3행에 헤더 16개 존재",
+             "원본 헤더 문자열이 전부 expects에 실림 → 표류 감지 가능",
+             "분할 신호 상수가 expects에 선언됨 (prose는 header_row 대상 아님)", "prose 조각에 text 또는 image_ref 존재"}
+RENAMED_B265 = {"import 성공": "읽음 (대응표 · 어댑터 import)"}     # G15 — 대응표도 읽는 한 칸이 되며 이름이 바뀌었다
 for name, (sealed, args) in SEALED.items():
     out = subprocess.run([sys.executable, str(KIT / "run_adapter.py")] + args,
                          capture_output=True, text=True, cwd=str(ROOT), stdin=subprocess.DEVNULL).stdout
     old, new = verdicts(sealed.read_text(encoding="utf-8")), verdicts(out)
+    old = Counter({RENAMED_B265.get(k, k): v for k, v in old.items() if k not in GONE_B265})
     lost = [k for k in old if new[k] < old[k]]
     added = [k for k in new if new[k] > old.get(k, 0)]
     # [B31] **판정 수는 늘 수 있다.** 하네스에 규약 10 판정 2종이 들어왔고,
@@ -356,9 +270,6 @@ def mutate76(src, old, new, name):
 _r76, _h76 = _NM76.resolve_ditto([{"a": "x"}, {"a": "〃"}], marks=None)
 show("④ⓐ 공용 코어가 `marks=None`에 죽지 않는다 (「상동 없음」이다 · 치환 0)",
      _h76 == 0 and _r76[1]["a"] == "〃", f"치환 {_h76}건")
-show("④ⓑ 스켈레톤은 상동 기호가 없으면 **빈 집합**을 넘긴다",
-     "else set())" in (KIT / "어댑터_스켈레톤.py").read_text(encoding="utf-8"))
-
 _ok76, _out76 = gate76(SKEL / "skelmin.py", SKEL / "skelmin.json")
 show("④ⓒ `ditto_mark` 없는 **스켈레톤 최소 어댑터**가 관문 전 구간을 지난다",
      _ok76 and "[FAIL]" not in _out76,
@@ -380,37 +291,17 @@ show("④ⓓ G31 FAIL 문면이 **어댑터 파일:줄**을 말한다 (예외명
      (_g31[0] if _g31 else "G31 FAIL 없음")[:100])
 _sh76.rmtree(_d76, ignore_errors=True)
 
-_m76c, _d76c = mutate76(SKEL / "skelmin.py",
-                        'rec[field] = "" if v is None else str(v).strip()',
-                        'rec[field] = v.strip()', "셀에 직접 strip")
-_ok76c, _out76c = gate76(_m76c, SKEL / "skelmin.json",
-                         ROOT / "tests/fixtures/raw/CSV01.csv")
-_g3a = [l.strip() for l in _out76c.splitlines() if "G3A" in l]
-show("④ⓔ 셀 하나가 `None`이면 죽는 어댑터를 관문이 잡는다 (표본에 빈 칸이 없어도)",
-     _g3a and "[FAIL]" in _g3a[0] and "None으로 두면" in _g3a[0],
-     (_g3a[0] if _g3a else "G3A 줄 없음")[:90])
-_sh76.rmtree(_d76c, ignore_errors=True)
-show("④ⓔ 참조 어댑터·스켈레톤 어댑터는 셀 None 변이를 지난다",
-     "[PASS] G3A" in _out76 and "[PASS] G3A" in subprocess.run(
-         [sys.executable, str(KIT / "run_adapter.py"),
-          "tests/fixtures/adapters/cp.py", "tests/fixtures/schemas/cp.json",
-          "tests/fixtures/raw/CP01.xlsx"],
-         capture_output=True, text=True, cwd=str(ROOT), stdin=subprocess.DEVNULL).stdout)
-show("④ 셀 접근 규약이 실렸다",            # 기대 변경(B147 ⓕ — 판 번호는 마감의 「바뀐 지시문」 점검이 잰다 · 규약 문면만)
-     "셀 값은 스켈레톤의 읽기 꼴로만" in
-     (ROOT / "prompts/1.4_generate.md").read_text(encoding="utf-8"))
-
 print("\n── B76 ① 형 검사 관문 G4F ──")
 show("① 내장 참조 자산이 전부 G4F를 지난다 (형 표가 실물과 어긋나지 않는다)",
      all("[PASS] G4F" in subprocess.run(
          [sys.executable, str(KIT / "run_adapter.py"), a, sc, doc],
          capture_output=True, text=True, cwd=str(ROOT), stdin=subprocess.DEVNULL).stdout
          for a, sc, doc in (
-             ("tests/fixtures/adapters/cp.py", "tests/fixtures/schemas/cp.json",
+             ("tests/fixtures/old_adapters/cp.py", "tests/fixtures/schemas/cp.json",
               "tests/fixtures/raw/CP01.xlsx"),
-             ("tests/fixtures/adapters/pfmea.py", "tests/fixtures/schemas/pfmea.json",
+             ("tests/fixtures/old_adapters/pfmea.py", "tests/fixtures/schemas/pfmea.json",
               "tests/fixtures/raw/PFMEA01.xlsx"),
-             ("kit/참조어댑터/ipqc.py", "kit/참조어댑터/ipqc.json",
+             ("tests/fixtures/fixtures/adapters/ipqc.py", "tests/fixtures/fixtures/schemas/ipqc.json",
               "tests/fixtures/raw/IPQC01.xlsx"))))
 
 _sch76 = json.loads((SKEL / "skelmin.json").read_text(encoding="utf-8"))
@@ -458,24 +349,6 @@ show("① 표에 없는 키는 막지 않고 **보고**한다 (모양이 자라�
      [l.strip() for l in _o76.splitlines() if "[모양]" in l][:1])
 _sh76.rmtree(_sd76, ignore_errors=True)
 
-# ── B77 ② 전시물과 표본은 짝이다 — **실행으로** 상시 ─────────────────────
-# 전시물(few-shot)은 회귀에 **문자열로만** 있었고(규약 10 호출부 검사), 그래서
-# `kit/참조어댑터/cp.py`가 표본에 없는 열을 내는 상태가 회차 둘을 살아남았다.
-# 관문을 실제로 돌려 짝을 잰다 — 전시물이 규약을 보이려면 먼저 돌아야 한다.
-_bad77 = []
-for _n77, _doc77 in (("cp", "CP01.xlsx"), ("ipqc", "IPQC01.xlsx"),
-                     ("toc_report", "TOC01.xlsx")):
-    _r77 = subprocess.run(
-        [sys.executable, str(KIT / "run_adapter.py"),
-         str(KIT / "참조어댑터" / f"{_n77}.py"), str(KIT / "참조어댑터" / f"{_n77}.json"),
-         str(ROOT / "tests/fixtures/raw" / _doc77)],
-        capture_output=True, text=True, cwd=str(ROOT), stdin=subprocess.DEVNULL)
-    if _r77.returncode != 0 or "[FAIL]" in _r77.stdout:
-        _bad77 += [f"{_n77}: {l.strip()}" for l in _r77.stdout.splitlines()
-                   if "[FAIL]" in l][:1] or [f"{_n77}: rc={_r77.returncode}"]
-show("② 전시물 3쌍이 제 표본으로 관문 전 구간을 지난다 (문자열이 아니라 실행)",
-     not _bad77, " ‖ ".join(_bad77) or "FAIL 0")
-
 # ── B147 ① 부착 대상 규칙 — 관문 G4J (킷 하네스 실경로 · 대역 없이) ─────────
 # 값(속성 · 내용)은 그 행의 개체 열에 붙는다 — 좌표를 가리킨 스키마는 FAIL이고 문면이 붙일 수 있는 선언 필드를 담는다.
 from tools import four_way as _FW147                                  # noqa: E402 — 바닥 D의 재료(사내 꼴 표 · 창작)
@@ -499,7 +372,7 @@ def _g4j(out):
 
 _ob147 = _g4j(gate76(_d147 / f"{_FW147.CPU_DT}.py", _d147 / "bad.json", _d147 / "FWCPU.xlsx")[1])
 _og147 = _g4j(gate76(_d147 / f"{_FW147.CPU_DT}.py", _d147 / "good.json", _d147 / "FWCPU.xlsx")[1])
-_op147 = _g4j(gate76(ROOT / "tests/fixtures/adapters/pfmea.py", ROOT / "tests/fixtures/schemas/pfmea.json",
+_op147 = _g4j(gate76(ROOT / "tests/fixtures/old_adapters/pfmea.py", ROOT / "tests/fixtures/schemas/pfmea.json",
                      ROOT / "tests/fixtures/raw/PFMEA01.xlsx")[1])
 show("ⓐ G4J — 속성이 좌표(process_ref)를 가리키면 FAIL · 문면에 그것이 무엇인지 · 붙일 수 있는 선언 필드(관리항목) · 개체 열로 "
      "고치면 PASS · pfmea(선언 anchor 대상) PASS 그대로",
