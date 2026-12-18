@@ -45,7 +45,6 @@ import re
 import sys
 from pathlib import Path
 
-from cli import scan as scan_mod
 from cli._gate import require_live_or_allow    # mock 관문 (B48)
 from cli.parse import CAP_DEFAULT, coord_cap_of, run_parse
 from cli import _screen
@@ -67,8 +66,6 @@ _LOG = log.get("cli.ingest")
 # reader가 여는 포맷 — 그 밖은 「지원 밖」으로 목록에만 남긴다.
 # **목록은 리더가 소유한다**(B53) — 여기에 복제하면 리더에 포맷을 더해도 투입이 막는다.
 from parser.reader import GRID_EXT, PROSE_EXT, SUPPORTED   # noqa: E402,F401
-from parser.reader import LEGACY_BINARY, legacy_note         # noqa: E402
-from parser import form as form_mod, reader as reader_mod  # noqa: E402
 from parser.reader import MissingDependency              # noqa: E402
 
 OK, FAIL, SKIP = "성공", "실패", "미선택"

@@ -7,7 +7,7 @@ from cli.prompt import (  # noqa: F401
     KIT_NOTE, VOCAB_SECTIONS, _dir, _strip_kit_notes, _dump_prompt, _strip_module_doc,
     _reference_adapter, generate_template, _render_template, _vocab_excerpt, _sent_size)
 from core import paths
-from core.state import fixtures, log, registry, store
+from core.state import registry, store
 import json
 from cli.register import draft as draft_mod
 from cli.register import gate

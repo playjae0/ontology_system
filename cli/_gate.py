@@ -100,7 +100,6 @@ def require_live_or_allow(argv, *, command=""):
 def approved(yes, next_line):
     """**실행 승인** — `--yes`면 실행 · 터미널이면 묻는다 · 비대화형은 계획만(쓰기 0 · B106 — 재구축 · 문서 단위
     확인이 같은 규칙 · `ops review`의 결). 돌려주는 것은 실행할지."""
-    import sys
     if yes:
         return True
     from cli import _screen

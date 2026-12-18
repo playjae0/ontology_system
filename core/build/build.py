@@ -23,16 +23,15 @@ from core.state import store
 from core.dictionary import Dictionary
 from core.state import alias_book
 from core.state.ids import norm
-from core.matcher import MATCH, NEW, UNCERTAIN, gated
+from core.matcher import MATCH, NEW, gated
 
 #: 이번 문서 실행이 사전·노드에 더한 **LLM 매칭** 별칭(B101 ④ — 결과표의 수) · 문서 시작에 비운다.
 ADDED = []
 #: 값 싣기의 결과(`put_attribute` — 표 · 산문 한 함수 · B120 ①): 새 항목 · 같은 값(출처만 더함) · 같은 맥락 다른 값(spec_conflict)
 ATTR_ADDED, ATTR_SAME, ATTR_CONFLICT = "added", "same", "conflict"
 from core import matcher as _matcher              # noqa: E402 — 2차 판정 · 문장 폭
-from core.state.status import is_live
 from core.build.build_coord import CoordMixin              # 좌표 계보 · 공정 목록 (B125 ④ — 800행 상한으로 나눴다)
-from core.build.naming import scope_categories, scope_canonical, scope_of, base_name_of
+from core.build.naming import scope_categories, scope_canonical
 
 def entity_key(surface, category, cfg, *, parent_canonical=None):
     """**판정이 사전을 여는 키** — 예고와 판정이 이 함수 하나를 부른다 (B74 ①).
@@ -45,9 +44,6 @@ def entity_key(surface, category, cfg, *, parent_canonical=None):
     scoped_category = category in scope_categories(cfg)
     canonical, scoped = scope_canonical(surface, category, parent_canonical, cfg)
     return canonical, scoped, scoped_category
-
-
-ROLE_HANDLERS = ("anchor", "entity", "attribute", "content", "meta")
 
 
 def _name_of(ref):

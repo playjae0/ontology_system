@@ -185,7 +185,7 @@ def chain_ask(doc_id, items, system, page_schema, call, check_one):
     쪽마다 같은 꼴의 최종 답(`check_one`이 검사) · 실패하면 쪽마다 None(1차 그대로 · 결함 로그). 그림은 싣지 않는다(1차 답이 말했다)."""
     body = {"chain": [{"page": it["input"], "first": {k: v for k, v in it["first"].items() if k in page_schema["properties"]}} for it in items]}
     try:
-        got = call([{"role": "system", "content": system}, {"role": "user", "content": json.dumps(body, ensure_ascii=False)}])
+        got = call([{"role": "system", "content": system}, {"role": "user", "content": gateway.as_json(body)}])
     except gateway.NotConfigured:
         raise
     except Exception as e:                                       # noqa: BLE001 — 사슬은 1차 그대로

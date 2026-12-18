@@ -11,17 +11,17 @@ from cli.prompt import (  # noqa: F401
     _reference_adapter, generate_template, _render_template, _vocab_excerpt, _sent_size)
 from core import paths
 from core.llm import gateway, points
-from core.state import fixtures, log, registry, store
+from core.state import registry, store
 from kit.render_review import render
 from parser import form
-from parser import pipeline, preflight, profile, reader, tagger
+from parser import pipeline, reader, tagger
 from pathlib import Path
 import json
 from cli.register import draft as draft_mod
 from cli.register import gate
 from cli.register import interview as ivlog
 from cli.register import ledger
-from cli.register import EXCERPT, REVIEW, ROOT, SOLO_WARNING, _load, _save_state, _state, write_file
+from cli.register import EXCERPT, REVIEW, SOLO_WARNING, _load, _save_state, _state, write_file
 
 
 def _form_of_sample(sample):

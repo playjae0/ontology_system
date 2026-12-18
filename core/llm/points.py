@@ -7,7 +7,6 @@
 """
 from __future__ import annotations
 
-import json
 
 from core.llm import fanout, gateway
 
@@ -115,8 +114,8 @@ def judge_sheet(name, sample):
     빈 시트는 부르지 않는다(호출부가 `skip`). 답이 닫힌 둘 밖이면 `ref`로 읽는다(모르면 ref — 호출부가 그 사실을 이유에 남긴다).
     """
     out = gateway.chat([{"role": "system", "content": gateway.prompt("sheet_role")},
-                        {"role": "user", "content": json.dumps(
-                            {"sheet": name, "head_rows": sample}, ensure_ascii=False)}],
+                        {"role": "user", "content": gateway.as_json(
+                            {"sheet": name, "head_rows": sample})}],
                        json_schema=SHEET_ROLE_SCHEMA, point="sheet_role")
     role = {"prose": "read"}.get(out.get("role"), out.get("role"))       # 옛 이름 (B214 ②)
     reason = str(out.get("reason") or "")[:200]

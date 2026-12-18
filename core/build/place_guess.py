@@ -24,7 +24,6 @@ from core.state.status import is_live
 
 #: 대장 경로 칸의 값 — 「자리 추정 — 유일 후보」(`matcher.PATHS`)
 PATH = "place_guess"
-LABEL = "자리 추정 — 유일 후보"
 #: 노드 칸 — 이 노드에 자리 추정으로 붙은 값 `[{prov, surface, category, field?, electrode_type?}]`(재연결 · 재인입 회수가 읽는다)
 FIELD = "place_guess"
 #: 못 붙인 사유(닫힌 셋 — 큐 재료의 표지 `guess.why` · 대장 `guess.why` · 맞춤표 칸)

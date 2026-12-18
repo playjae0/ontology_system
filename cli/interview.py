@@ -311,11 +311,10 @@ def _summarize(pkg, history, context=None):
         return out
     convo = [{"role": "system",
               "content": gateway.prompt("interview") + "\n\n---\n\n" + _vocab_excerpt(pkg)},
-             {"role": "user", "content": json.dumps(
+             {"role": "user", "content": gateway.as_json(
                  {"입력_패키지": pkg, "문답_전문": history,
                   **({"기계_관문_실패": context} if context else {}),
-                  "요청": "마지막 턴 — 확정 요약을 내라 (지시문 「마지막 턴」 절)"},
-                 ensure_ascii=False)}]
+                  "요청": "마지막 턴 — 확정 요약을 내라 (지시문 「마지막 턴」 절)"})}]
     _sent_size(convo, "문답 확정 요약")
     return (gateway.chat(convo, json_schema=DECISIONS_SCHEMA, point="interview")
             or {}).get("decisions") or []
@@ -408,12 +407,11 @@ def _interview_round(pkg, history, context=None, memory=None, retry=None):
     convo = [{"role": "system",
               "content": gateway.prompt("interview") + "\n\n---\n\n"
                          + _vocab_excerpt(pkg)},
-             {"role": "user", "content": json.dumps(
+             {"role": "user", "content": gateway.as_json(
                  {"입력_패키지": pkg, "지난_문답": fresh + history,
                   **({"기계_관문_실패": context} if context else {}),
                   **({"열_기억": {k: v for k, v in memory.items() if not k.startswith("_")}} if memory else {}),   # 승인된 양식의 열 판정 · 확정 문답 (B215 ② — 메시지에만)
-                  **({"다시_묻는_까닭": retry} if retry else {})},
-                 ensure_ascii=False)}]
+                  **({"다시_묻는_까닭": retry} if retry else {})})}]
     _sent_size(convo, f"문답 라운드 {len(history) + 1}")              # mock도 같은 크기 줄(B210 ② — 보낼 것을 잰다)
     if gateway.use_mock():
         gateway.mock("generate", f"문답 라운드 {len(history) + 1} — 규칙 요약")

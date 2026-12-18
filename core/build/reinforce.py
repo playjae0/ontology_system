@@ -171,7 +171,7 @@ def _ask(payload, cfg=None):
     """지점 ⑫ 실호출 — `{"id", "rel", "evidence"}` 또는 None · 층 힌트 `prompts.reinforce`(B124 ③)."""
     out = gateway.chat([{"role": "system", "content": gateway.prompt_for(PROMPT, {(cfg or {}).get("layer") or "-": cfg},
                                                                          "reinforce")},
-                        {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}],
+                        {"role": "user", "content": gateway.as_json(payload)}],
                        json_schema=SCHEMA, point="reinforce")
     return out["pick"]
 

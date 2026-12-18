@@ -219,7 +219,7 @@ def ask(doc_id, mat, hints, retry=None, k=0, before=None, shadow=True):
         if gateway.use_mock():
             return _mock(doc_id, mat["sheet"], k, bool(hints))
         return gateway.chat([{"role": "system", "content": gateway.prompt(PROMPT)},
-                             {"role": "user", "content": json.dumps(data, ensure_ascii=False)}],
+                             {"role": "user", "content": gateway.as_json(data)}],
                             json_schema=SCHEMA, point="structure")    # 호출 지점 이름은 글자로(칸 대장 L칸 대조 — TAG와 같다)
     finally:
         gateway.set_doc(before.get("doc_id"), before.get("lens"))

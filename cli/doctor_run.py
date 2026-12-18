@@ -202,6 +202,9 @@ def tree_diff(before, after):
 def run(names, serial=False, jobs=JOBS, rec=None, extra=None):
     """고른 스위트를 돌려 **목록 순서로** 결과를 내놓는다(생성기) · 병렬은 긴 것부터 넣는다 · `extra`는 같은 풀에서 함께 도는
     일 하나(완료판정 4) — 그 결과는 마지막에 `("extra", 값)`으로."""
+    import signal
+    if signal.getsignal(signal.SIGINT) == signal.SIG_IGN:      # 무시로 물려받은 Ctrl-C(`nohup` · 비대화 셸의 `&`)는 스위트에 기본으로 넘긴다
+        signal.signal(signal.SIGINT, signal.default_int_handler)   # — exec가 잡은 처리를 기본으로 되돌린다 · 무시는 그대로 물려준다(B264 ⑤)
     rec = rec or load()
     if serial:
         for n in names:

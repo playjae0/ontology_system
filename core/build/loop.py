@@ -8,18 +8,11 @@
 """
 from __future__ import annotations
 
-from pathlib import Path
 
-from core.build import extract as extract_mod
-from core import matcher
 from core.build import gate
 from core.state import log, store
-from core.build.build import Builder
-from core.build.ledger import Ledger, judged
-from core.state.bootstrap import COORD_CATEGORY, load_config, open_graph
-from core.build.ingest import IngestResult, ingest, load_schema
-from core.state.status import is_live
-from core.build.retry import retry_orphans
+from core.build.ledger import judged
+from core.state.bootstrap import COORD_CATEGORY, load_config
 from parser.normalizer import ROW_MARKS
 
 # **구조 필드** — role 핸들러를 타지 않고 시스템이 직접 읽는다(문서 2 §2.5 규약 3).

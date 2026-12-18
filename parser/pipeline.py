@@ -16,7 +16,6 @@ from __future__ import annotations
 import logging
 
 import inspect
-import sys
 
 from . import deck as deck_mod, normalizer, preflight, reading as reading_mod, struct_map, struct_rule, tagger, validator
 from .reader import head, read

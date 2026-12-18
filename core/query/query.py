@@ -88,11 +88,10 @@ def _link_llm(question, graphs, configs=None, exclude=(), stage=None):
     else:
         out = gateway.chat(
             [{"role": "system", "content": gateway.prompt("link")},
-             {"role": "user", "content": json.dumps(
+             {"role": "user", "content": gateway.as_json(
                  {"question": question,
                   "candidates": [{"id": c["id"], "canonical": c["canonical"], "category": c["category"],
-                                  "where": c["where"], "score": c["score"]} for c in cands]},
-                 ensure_ascii=False)}],
+                                  "where": c["where"], "score": c["score"]} for c in cands]})}],
             json_schema=LINK_SCHEMA, point="link")
         picks = out.get("picks") or []
     by = {c["id"]: c for c in cands}

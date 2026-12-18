@@ -654,7 +654,7 @@ class GatewayError(RuntimeError):
 def _post(url, payload, key, timeout):
     """게이트웨이 HTTP 1회(표준 urllib — 외부 의존 0) · **오류 본문을 버리지 않는다**(B44 — 4xx 본문이 게이트웨이가 적은 이유다) ·
     인증 헤더 · 키는 남기지 않는다."""
-    body_bytes = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    body_bytes = as_json(payload).encode("utf-8")
     req = urllib.request.Request(
         url, data=body_bytes,
         headers={"Content-Type": "application/json",
@@ -756,18 +756,18 @@ def chat(messages, *, model=None, json_schema=None, point="chat", temperature=UN
     raise Exhausted(reason)
 
 
+def as_json(o):
+    """**LLM에 보내는 JSON 글 — 한 자리**(B264 ①): 메시지 본문 · 전송 본문 전부 · JSON 밖 값은 `store.plain`(날짜 → ISO 글자)."""
+    from core.state.store import plain
+    return json.dumps(o, ensure_ascii=False, default=plain)
+
+
 def ask(point, prompt_name, data, schema, *, mock=None):
     """**지시문 + JSON 입력 → 구조화 답** 한 자리(골격 칸 판단 · 사람 말 · 동의어 검토) — mock이면 `mock()`."""
     if mock is not None and use_mock():
         return None if (a := mock()) is None else shape.check(schema, a)   # mock 답도 같은 꼴 검사 · None은 「mock 답 없음」(B258 — 어긋나면 mock 답을 고친다)
     return chat([{"role": "system", "content": prompt(prompt_name)},
-                 {"role": "user", "content": json.dumps(data, ensure_ascii=False)}], json_schema=schema, point=point)
-
-
-# 1×1 투명 PNG — `llm-check` ⑦의 왕복 시험에만 쓴다(가장 작은 실제 이미지).
-_PING_PNG = base64.b64decode(
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk"
-    "YPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
+                 {"role": "user", "content": as_json(data)}], json_schema=schema, point=point)
 
 
 def _data_uri(blob, mime):
