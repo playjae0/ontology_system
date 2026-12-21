@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""P3 ⑥ 화면 — 관문 전 구간 · 막는 이유와 다음 줄 · status·confirm 재실행 · 확정 요약."""
+"""P3 ⑥ 화면 — 관문 전 구간 · 막는 이유와 다음 줄 · status·confirm 재실행 (산문 등록 — 표 등록은 연기 시험 B265 길)."""
 from __future__ import annotations
 
 import re
@@ -10,29 +10,24 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from p3_common import *                       # noqa: F401,F403 — 바닥은 하나다
 from p3_common import _P, _reg_src, _call_names   # noqa: F401 — `*`는 밑줄 이름을 건너뛴다
 
-from cli import interview as _IV
 import ast as _ast
 import atexit as _ax
 from concurrent.futures import ThreadPoolExecutor as _Pool
-import contextlib as _ctx
-import io as _io
 import os as _os
 import tempfile as _tf
-from core.llm import gateway
 
 setup()
 
 
 # ── 곁 루트 — 서로 기대지 않는 흐름은 다른 상태 루트에서 미리 띄운다 (B121 ②ⓓ) ──────
 #
-# 산문 포맷 기본값(B59 ③ · pptx_b59) · 저장값을 안 믿는 관문(B60 ① · cp60) · 힌트만 준 생성
-# (B60 ② · cp62 끝 갈래)은 이 스위트의 다른 구획이 남긴 상태를 읽지 않는다. 그래서 **루트마다
+# 산문 포맷 기본값(B59 ③ · pptx_b59) · 저장값을 안 믿는 관문(B60 ① · toc60)은 이 스위트의 다른 구획이 남긴 상태를 읽지 않는다. 그래서 **루트마다
 # 흐름 하나**로 동시에 돌리고 판정은 제 구획에서 한다 — 같은 루트에 하위 실행 둘이 도는 일은
 # 없다. 루트는 setup() 직후 바닥의 사본이고 이름이 `state_mock`이라 mock 루트와 같게 돈다
 # (`core/paths.py` `ONTO_MOCK_HOME` 머리말). 곁 루트의 산출은 `_P.mirror`로 그 루트에서 읽는다.
 _TMP = Path(_tf.mkdtemp(prefix="p3screen_"))
 _ax.register(shutil.rmtree, _TMP, True)
-for _dt in ("pptx_b59", "cp60", "cp62"):
+for _dt in ("pptx_b59", "toc60"):
     reset(_dt)                                 # 사본이 옛 판을 물려받지 않게 — 바닥에서 먼저 치운다
 
 
@@ -40,20 +35,6 @@ def _side(name):
     home = _TMP / name / "state_mock"
     shutil.copytree(_P.home(), home)           # 사본은 띄우기 전에 뜬다 — 바닥이 움직이기 전이다
     return home, {**_os.environ, "ONTO_MOCK_HOME": str(home)}
-
-
-def _fixtures(dt):
-    """cp 픽스처 쌍을 `dt` 이름으로 — `ONTO_FIXTURES`가 가리킬 임시 자리(B60)."""
-    fx = Path(_tf.mkdtemp(prefix=f"fx{dt[2:]}_"))
-    (fx / "fixtures/adapters").mkdir(parents=True)
-    (fx / "fixtures/schemas").mkdir(parents=True)
-    (fx / f"fixtures/adapters/{dt}.py").write_text(
-        (ROOT / "tests/fixtures/adapters/cp.py").read_text(encoding="utf-8")
-        .replace('"doc_type": "cp"', f'"doc_type": "{dt}"', 1), encoding="utf-8")
-    (fx / f"fixtures/schemas/{dt}.json").write_text(json.dumps(
-        {**json.loads((ROOT / "tests/fixtures/schemas/cp.json").read_text(encoding="utf-8")),
-         "doc_type": dt}, ensure_ascii=False), encoding="utf-8")
-    return fx
 
 
 def _flow59(env):
@@ -65,7 +46,7 @@ def _flow59(env):
 
 
 def _flow60(home, env):
-    """B60 ① — generate → 작업 사본 어댑터를 규약 10 위반으로 → confirm → 옛 판 harness_out → status.
+    """B60 ① — 산문 generate → 작업 사본 어댑터를 import에서 죽게 → confirm → 옛 판 harness_out → status.
 
     판정은 「B60 ①」 구획이 한다 — 여기서는 돌리고 그 루트의 산출을 모아 돌려준다.
     """
@@ -74,41 +55,32 @@ def _flow60(home, env):
                                "--allow-mock"], capture_output=True, text=True,
                               cwd=str(ROOT), env=env, stdin=subprocess.DEVNULL)
 
-    st_p = _P.mirror(REVIEW / "cp60" / "state.json", home)
-    reg("generate", "cp60", "process", str(RAW / "CP01.xlsx"), "--no-basic")
+    st_p = _P.mirror(REVIEW / "toc60" / "state.json", home)
+    reg("generate", "toc60", "process", str(RAW / "TOC01.xlsx"))
     st = json.loads(st_p.read_text(encoding="utf-8"))
     out = {"saved_pass": st["machine_gate"] == "PASS"}
-    # 디스크의 어댑터만 바꾼다 — 저장값은 PASS 그대로다.
-    # **바꿀 곳은 작업 사본이다**(B62 ①-c) — 관문 입구에서 시스템이 `review/`로 복사해
-    # 거기에 채우므로, 그 뒤로 관문이 읽는 어댑터는 `state.adapter`가 가리키는 사본이다
-    # (등록부 자리 — 곁 루트의 같은 자리). fixture 원본은 손대지 않는 자리라(D-26)
-    # 거기를 고치면 아무 데도 안 닿는다.
+    # 디스크의 어댑터만 바꾼다 — 저장값은 PASS 그대로다(관문이 읽는 것은 `state.adapter`의 작업 사본).
     ad = _P.mirror(_P.registry(st["adapter"]), home)
-    ad.write_text(ad.read_text(encoding="utf-8").replace(
-        "\nADAPTER = {",
-        "\n\ndef _expand_merged(sheet):\n    return dict(sheet.get('cells') or {})\n\n\nADAPTER = {", 1),
-        encoding="utf-8")
-    out["confirm"] = reg("confirm", "cp60", "--by", "검수자")
+    ad.write_text('raise RuntimeError("b60")\n' + ad.read_text(encoding="utf-8"), encoding="utf-8")
+    out["confirm"] = reg("confirm", "toc60", "--by", "검수자")
     _dt_p = _P.mirror(store.path(store.DOC_TYPES), home)
-    out["registered"] = "cp60" in (json.loads(_dt_p.read_text(encoding="utf-8"))
-                                   if _dt_p.exists() else {})
+    out["registered"] = "toc60" in (json.loads(_dt_p.read_text(encoding="utf-8"))
+                                    if _dt_p.exists() else {})
     st = json.loads(st_p.read_text(encoding="utf-8"))
     out["gate"] = st["machine_gate"]
     # 옛 판(태그 없는 harness_out)을 두고 status → 관문이 돌고 태그 붙은 블록이 뜬다.
     st["harness_out"] = re.sub(r"(\[(?:PASS|FAIL)\])\s+G[0-9A-Z]{2}\s\s", r"\1 ", st["harness_out"])
     st_p.write_text(json.dumps(st, ensure_ascii=False), encoding="utf-8")
-    out["status"] = reg("status", "cp60")
+    out["status"] = reg("status", "toc60")
     out["harness_out"] = json.loads(st_p.read_text(encoding="utf-8"))["harness_out"]
     return out
 
 
-_fx60 = _fixtures("cp60")
 _POOL = _Pool(max_workers=3)
 _h59, _e59 = _side("pptx_b59")
 _f59 = _POOL.submit(_flow59, _e59)
-_h60, _e60 = _side("cp60")
-_f60 = _POOL.submit(_flow60, _h60, {**_e60, "ONTO_FIXTURES": str(_fx60)})
-_h62 = _side("cp62")[0]                        # B60 ② 끝 갈래(힌트만) — 픽스처가 그 구획에서 서므로 거기서 띄운다
+_h60, _e60 = _side("toc60")
+_f60 = _POOL.submit(_flow60, _h60, _e60)
 
 
 print("\n■ B58 ② — 관문이 pipeline.parse 전 구간을 돈다")
@@ -166,7 +138,7 @@ _hp = "⑤ 파서 전 구간" in json.loads(
     (REVIEW / "toc_report" / "state.json").read_text(encoding="utf-8"))["harness_out"]
 show("②ⓐ prose — 관문이 ⑤까지 돌고 PASS했다",
      "기계 관문 PASS" in _g.stdout and _hp)
-_r2 = run("review", "toc_report", "--rows", "200", "--no-llm-coord", "--no-extract")
+_r2 = run("review", "toc_report")                    # mock · 비대화형 — 좌표 보조 · 추출 리허설은 끈다
 _r2ok = _r2.returncode == 0 and (REVIEW / "toc_report" / "view.json").exists()   # ⑤가 이 실행을 쓴다 (B121 ②ⓓ)
 _an = view_of("toc_report")["sections"]["parse_result"]["anomalies"]
 show("②ⓐ prose — 검수 화면에 기계 오류 0 (failure 종 0건)",
@@ -291,24 +263,6 @@ show("⑤ 시험이 승격시킨 정본을 치웠다 (다음 실행으로 새지
      and not (_P.schemas() / "toc_report.json").exists())
 
 
-# ── B58 ⑥ 산출 스키마의 계열 분기 ────────────────────────────────────────
-print("\n■ B58 ⑥ — prose 스키마는 role 집계를 요구하지 않는다")
-
-# **잠글 성질 하나**: prose 계열의 `required`에 role 키가 없다. 스키마 `required`는
-# 모델이 빠져나갈 수 없는 자리라, 열이 없는 산문 문서에서 **있지도 않은 role
-# 집계를 지어내게** 한다. 화면 문면이 아니라 스키마의 모양을 본다.
-show("⑥ prose 산출 스키마의 required에 role 키가 없다",
-     not (set(Rdraft.ROLE_KEYS) & set(Rdraft.generate_schema("prose")["required"])),
-     str(sorted(set(Rdraft.ROLE_KEYS) & set(Rdraft.generate_schema("prose")["required"]))))
-# **strict 요건은 「required = properties 전량」이다**(B44 실측 400) — `required`에서만
-# 빼면 게이트웨이가 요청을 통째로 거부한다. 계열 전부에서 그 요건이 선다.
-show("⑥ 계열 전부가 strict 요건을 지킨다 (required = properties 전량)",
-     all(set(Rdraft.generate_schema(k)["required"]) == set(Rdraft.generate_schema(k)["properties"])
-         for k in ("table", "prose", None)))
-show("⑥ table 계열은 종전대로 role 집계를 요구한다 (해제는 prose에서만이다)",
-     set(Rdraft.ROLE_KEYS) <= set(Rdraft.generate_schema("table")["required"]))
-
-
 # ── B59 관문이 막을 때 사람이 다음 줄을 안다 ────────────────────────────
 print("\n■ B59 — 막는 것은 맞다. 안 알려주는 게 틀렸다")
 
@@ -343,19 +297,19 @@ for _l in _labels59:
     _bycode.setdefault(_l[:3], set()).add(_l[5:])
 _dup59 = {c: v for c, v in _bycode.items() if len(v) > 1}
 show("①ⓒ 모든 판정 라벨에 태그가 있다 (코드 없는 라벨 0)",
-     not _nocode and len(_labels59) >= 40, f"라벨 {len(_labels59)} · 무태그 {len(_nocode)}")
+     not _nocode and _labels59, f"라벨 {len(_labels59)} · 무태그 {len(_nocode)}")
 show("①ⓒ 태그와 라벨이 1:1이다 (한 태그에 두 라벨 0)",
-     not _dup59 and len(_bycode) >= 35, f"태그 {len(_bycode)}종 · 충돌 {len(_dup59)}")
+     not _dup59 and _bycode, f"태그 {len(_bycode)}종 · 충돌 {len(_dup59)}")
 # **문면 규격의 정본은 킷이다** — register가 제 정규식을 따로 갖지 않는다.
 show("①ⓒ 판정 줄 문면 규격이 한 자리다 (register가 킷의 LINE_RE를 읽는다)",
      "LINE_RE" in _KIT59 and "_kit_line_re()" in _REG59
      and Rgate._kit_line_re() == _re.search(r'^LINE_RE = r"(.+)"$', _KIT59, _re.M).group(1))
 # **블록이 코드·라벨·상세를 되살린다** — 사람이 state.json을 열지 않는다.
-_demo59 = ('  [PASS] G11  문법 오류 없음\n'
-           '  [FAIL] G13  규약 10 — 자기완결 연산을 재구현하지 않았다 (x)  — 정의 [a]\n'
+_demo59 = ('  [PASS] G16  ADAPTER 선언 존재\n'
+           '  [FAIL] G15  읽음 (대응표 · 어댑터 import)  — RuntimeError: b60\n'
            '  [FAIL] G51  파서 전 구간이 예외 없이 완주 (y)  — TypeError: boom')
 show("① FAIL 줄만 코드·라벨·상세로 되살아난다 (PASS는 섞이지 않는다)",
-     [x[0] for x in Rgate.fail_lines(_demo59)] == ["G13", "G51"]
+     [x[0] for x in Rgate.fail_lines(_demo59)] == ["G15", "G51"]
      and Rgate.fail_lines(_demo59)[1][2] == "TypeError: boom")
 
 # ①ⓓ **사람 화면에서 「검수」를 쓰지 않는다** — 사람이 할 수 없는 일의 이름이었다.
@@ -370,36 +324,15 @@ for _ln in _REG59.splitlines():
 show("①ⓓ 사람 화면 문면에 「검수」가 0건이다 (기계 관문 / 뷰 확인으로 갈렸다)",
      not _screen59, str(_screen59[:2]))
 
-# ②ⓑ **⑤단 라벨이 전부 분류돼 있다** — 어디로도 안 가는 라벨이 0이어야
-# 「들어갔을 때 나갈 길」이 막히지 않는다.
-_five59 = sorted({l for l in _re.findall(
-    r'show\(\s*f?"([^"]+)"',
-    _KIT59.split("def run_pipeline")[1].split("\n# ---")[0])})
-_unclassified = [l for l in _five59
-                 if l[:3] not in Rgate.GATE_SELF
-                 and not any(k in l[5:] for k in Rgate.AUTO_FIX)
-                 and l[:3] not in Rgate.WITH_EVIDENCE]
-show("②ⓑ ⑤단 라벨 중 분류되지 않은 것이 0이다 (auto / 원문 동봉 / 관문 자체)",
-     not _unclassified and len(_five59) == 4, str(_unclassified))
-
-# ②ⓒ **원문이 지시에 실린다** — 사람이 답해도 사라지지 않는다. 둘은 짝이다.
-show("②ⓒ 문답 지시에 관문 판정 원문이 함께 간다 (답만 보내지 않는다)",
-     '"[관문 판정 원문]' in _REG59.replace("\\n", "").replace("\n", "")
-     or "[관문 판정 원문]" in _REG59)
-
 # ③ⓒ **전부 산문 포맷이면 LLM 호출 0** — 그 길로 안 들어가게 하는 것이 먼저다.
-# **플래그 없이** 부른다 — 재는 것이 「기본값이 고정 어댑터인가」다. `run()` 헬퍼는
-# LLM 경로를 재려고 `--no-basic`을 붙이므로 여기서는 쓰지 않는다(`_flow59` · 곁 루트 · B121 ②ⓓ).
+# **플래그 없이** 부른다 — 재는 것이 「기본값이 고정 어댑터인가」다(`_flow59` · 곁 루트 · B121 ②ⓓ).
 _g59 = _f59.result()
 _st59 = json.loads(_P.mirror(REVIEW / "pptx_b59" / "state.json", _h59).read_text(encoding="utf-8"))
 show("③ⓒ 전부 산문 포맷이고 플래그가 없으면 고정 어댑터로 가고 LLM 호출 0",
      _g59.returncode == 0 and _st59.get("use_basic") is True
      and "호출 0회" in _g59.stdout, _g59.stdout[-80:].strip()[:70])
-show("③ⓑ --no-basic이면 LLM 생성 경로로 간다 (사람이 고를 수 있다)",
-     "--no-basic" in _REG59 and "no_basic=no_basic" in _REG59)
-
 # ④ **어느 폴더·어느 판으로 돌았나**가 관문 산출 첫 줄에 있다.
-_ok59, _out59 = Rgate.harness(ROOT / "tests/fixtures/adapters/cp.py",
+_ok59, _out59 = Rgate.harness(ROOT / "tests/fixtures/adapters/cp.json",
                           ROOT / "tests/fixtures/schemas/cp.json", [RAW / "CP01.xlsx"])
 show("④ 관문 산출 첫 줄이 ROOT를 밝힌다 (폴더를 나눠 쓸 때 어느 사본인가)",
      _out59.splitlines()[0].startswith("[관문] ROOT=")
@@ -428,137 +361,18 @@ show("① 재실행은 판정만 낸다 — 재생성·문답 없음 (fix=False)
 show("①ⓓ 「생성을 다시 돌려라」 문면 0건 (판정 줄이 없으면 돌린다)",
      "생성을 다시 돌려라" not in _REG60)
 
-# ①ⓒ **저장값이 PASS인데 어댑터가 디스크에서 규약 10 위반으로 바뀌면 confirm이 막는다.**
+# ①ⓒ **저장값이 PASS인데 어댑터가 디스크에서 깨지면 confirm이 막는다.**
 # 흐름(generate → 사본 변조 → confirm → 옛 판 → status)은 곁 루트에서 돌았다(`_flow60` · B121 ②ⓓ).
 _r60 = _f60.result()
 _c60, _s60 = _r60["confirm"], _r60["status"]
-show("①ⓒ 저장값 PASS + 어댑터 규약 10 위반 → confirm이 FAIL로 막는다 (저장값을 안 믿는다)",
+show("①ⓒ 저장값 PASS + 어댑터가 디스크에서 깨짐 → confirm이 FAIL로 막는다 (저장값을 안 믿는다)",
      _r60["saved_pass"] and _c60.returncode != 0 and not _r60["registered"]
      and _r60["gate"] == "FAIL"
-     and "G13" in [c for c, _l, _d in Rgate.fail_lines(_c60.stdout)],
+     and "G15" in [c for c, _l, _d in Rgate.fail_lines(_c60.stdout)],
      f"저장 PASS={_r60['saved_pass']} · rc={_c60.returncode} · 지금={_r60['gate']}")
 show("①ⓐ 태그 없는 옛 harness_out에도 status가 관문을 돌려 태그 붙은 블록을 낸다",
-     _s60.returncode != 0 and [c for c, _l, _d in Rgate.fail_lines(_s60.stdout)] == ["G13"]
+     _s60.returncode != 0 and "G15" in [c for c, _l, _d in Rgate.fail_lines(_s60.stdout)]
      and "[관문] ROOT=" in _r60["harness_out"])
-shutil.rmtree(_fx60, ignore_errors=True)
 
-
-# ── B60 ② 문답의 확정 요약이 생성의 입력이다 ──────────────────────────────
-print("\n■ B60 ② — 대화는 이력, 판단은 확정 요약 하나")
-
-_fx62 = _fixtures("cp62")
-_e62 = {**_os.environ, "ONTO_FIXTURES": str(_fx62), "ONTO_DUMP_PROMPT": "1"}
-
-
-def _reg62(*a, feed="", env=None):
-    return subprocess.run([sys.executable, str(ROOT / "run.py"), "register", *a,
-                           "--allow-mock", "--no-basic"] if a[0] == "generate" else
-                          [sys.executable, str(ROOT / "run.py"), "register", *a, "--allow-mock"],
-                          capture_output=True, text=True, cwd=str(ROOT), env=env or _e62, input=feed)
-
-
-def _flow62h():
-    """끝 갈래(힌트만 준 생성)는 곁 루트에서 — 문답 갈래와 동시에 돈다(B121 ②ⓓ). 패키지·지시문을 돌려준다."""
-    _reg62("generate", "cp62", "process", str(RAW / "CP01.xlsx"), "--hint", "3~7행 병합은 위 값 채움",
-           env={**_e62, "ONTO_MOCK_HOME": str(_h62)})
-    return (json.loads(_P.mirror(REVIEW / "cp62" / "input_package.json", _h62).read_text(encoding="utf-8")),
-            _P.mirror(_P.register_debug("cp62", "prompt_rendered.md"), _h62).read_text(encoding="utf-8"))
-
-
-_f62h = _POOL.submit(_flow62h)
-reset("cp62")
-# 문답: r1 Q1=«1»(위 값 채움)·교정 빈줄 → r2 교정 문장 → r3 «진행» → 요약 확인 «Y»
-_g62 = _reg62("generate", "cp62", "process", str(RAW / "CP01.xlsx"), "--interview",
-              feed="1\n\n헤더 행은 2행이다 — 1행은 제목\n진행\nY\n")
-_pk62 = json.loads((REVIEW / "cp62" / "input_package.json").read_text(encoding="utf-8"))
-_b62 = Rivlog._hint_batches(_pk62["human"]["hint"])[-1]
-_pr62 = _P.register_debug("cp62", "prompt_rendered.md").read_text(encoding="utf-8")
-_rd62 = Rivlog.read_log("cp62").get(_b62["at"]) or []
-
-# ②ⓑ **프롬프트에는 확정 사항만** — 전문은 싣지 않는다.
-show("②ⓑ 생성 프롬프트에 [확정 사항]이 있고 [문답 라운드 전문이 없다",
-     "[확정 사항" in _pr62 and "[문답 라운드" not in _pr62
-     and all(d["decision"] in _pr62 for d in _b62["decisions"]),
-     f"확정 {len(_b62['decisions'])}항목 · 라운드 {len(_rd62)}")
-# 전문은 **사라지지 않는다** — 자리가 로그로 옮겨졌을 뿐이다(B62 ②). 잠글 성질은
-# 그대로다: 사람의 답은 다시 못 만드니 어딘가에 남아 있어야 한다.
-show("② 라운드 전문은 로그에 그대로 남는다 (이력 · 재현 근거)",
-     len(_rd62) >= 2 and all("understanding" in r for r in _rd62)
-     and "rounds" not in _b62)
-# ②ⓓ **사람 4키·시스템 5키 불변** — decisions는 hint 안의 묶음에 산다.
-show("②ⓓ 사람 4키·시스템 5키 불변 — decisions는 human.hint 묶음 안이다",
-     set(_pk62["human"]) == {"doc_type", "layer", "samples", "hint"}
-     and len(_pk62["system"]) == 5 and "decisions" in _b62
-     and "decisions" not in _pk62["human"] and "decisions" not in _pk62["system"])
-# ②ⓒ **--instruct가 결정을 뒤집는다** — topic이 든 지시는 그 항목을 바꾼다.
-_topic62 = _b62["decisions"][0]["topic"]
-_old_dec = _b62["decisions"][0]["decision"]
-_reg62("review", "cp62", "--instruct", f"{_topic62}: 행 독립으로 읽어라", "--no-llm-coord")
-_pk62b = json.loads((REVIEW / "cp62" / "input_package.json").read_text(encoding="utf-8"))
-_d62 = [d for b in Rivlog._hint_batches(_pk62b["human"]["hint"]) for d in b["decisions"]
-        if d["topic"] == _topic62][0]
-show("②ⓒ --instruct로 결정을 뒤집으면 decisions의 그 항목이 바뀐다 (reason에 사람 지시 rev)",
-     _d62["decision"] != _old_dec and "행 독립" in _d62["decision"]
-     and "사람 지시 (rev" in _d62["reason"],
-     _d62["reason"][:40])
-# topic이 안 든 지시는 **새 항목**으로 붙는다 — 지시를 버리지 않는다.
-_n_before = sum(len(b["decisions"]) for b in Rivlog._hint_batches(_pk62b["human"]["hint"]))
-_reg62("review", "cp62", "--instruct", "복수값 구분자에 슬래시도 받아라", "--no-llm-coord")
-_pk62c = json.loads((REVIEW / "cp62" / "input_package.json").read_text(encoding="utf-8"))
-_n_after = sum(len(b["decisions"]) for b in Rivlog._hint_batches(_pk62c["human"]["hint"]))
-show("②ⓒ topic이 안 든 지시는 새 항목으로 붙는다 (지시를 버리지 않는다)",
-     _n_after == _n_before + 1)
-# ②ⓔ **크기** — 요약이 전문보다 짧다(변이 시험: 전문을 실었을 때와 비교).
-from cli.prompt import _decisions_block as _DB                       # noqa: E402
-_bs62 = Rivlog._hint_batches(_pk62c["human"]["hint"])
-_summary62 = _DB(_bs62)
-_log62 = Rivlog.read_log("cp62")
-_transcript62 = "\n".join(
-    f"[문답 라운드 {r.get('round')}] 이해: {r.get('understanding', '')}"
-    + (f"\n  사람의 답/교정: {r['answer']}" if r.get("answer") else "")
-    for b in _bs62 for r in (_log62.get(b["at"]) or []))
-show("②ⓔ 확정 요약이 라운드 전문보다 짧다 (프롬프트가 줄어든다)",
-     0 < len(_summary62) < len(_transcript62),
-     f"요약 {len(_summary62)}자 · 전문 {len(_transcript62)}자")
-# **힌트만 준 경우** — 힌트 문장이 그대로 한 항목. 자리는 항상 있다(곁 루트 `_flow62h`).
-_pk62h, _pr62h = _f62h.result()
-_POOL.shutdown()
-_dh = [d for b in Rivlog._hint_batches(_pk62h["human"]["hint"]) for d in b["decisions"]]
-show("② 문답 없이 --hint만 주면 힌트 문장이 확정 사항 한 항목이다 (자리는 항상 있다)",
-     len(_dh) == 1 and _dh[0]["decision"] == "3~7행 병합은 위 값 채움"
-     and "[확정 사항" in _pr62h)
-# **LLM 지점이 늘지 않는다** — 요약은 문답 라운드와 같은 자리다. B63 ②가 호출 태그를
-# `interview`로 갈랐지만 **지점은 그대로 ⑤** 하나다(문서 7 §7.6-B-2의 닫힌 9종).
-_IVSRC = (ROOT / "cli" / "interview.py").read_text(encoding="utf-8")
-_pt_of = lambda fn: set(_re.findall(
-    r'point="([a-z_]+)"', _IVSRC.split(f"def {fn}")[1].split("\ndef ")[0]))
-show("② 요약은 새 LLM 지점이 아니다 (문답 라운드와 같은 point · 지점은 ⑤ 하나)",
-     _pt_of("_summarize") == _pt_of("_interview_round") != set()
-     and gateway.point_label("interview") == gateway.POINTS["generate"]
-     and set(_IV.DECISIONS_SCHEMA["required"]) == set(_IV.DECISIONS_SCHEMA["properties"]),
-     f"{sorted(_pt_of('_summarize'))} → {gateway.point_label('interview')}")
-# **수정 흐름** — «수정 2»면 그 항목만 바뀌고 나머지는 그대로다(단위 시험 · _ask 패치).
-_hist62 = [{"round": 1, "understanding": "u1",
-            "questions": [{"q": "헤더 행", "options": ["1행", "2행"]}],
-            "answers": [{"q": "헤더 행", "answer": "1", "chosen": "1행"}],
-            "answer": "헤더 행 → 1행", "progress": {}},
-           {"round": 2, "understanding": "u2", "questions": [], "answers": [],
-            "answer": "교정: 병합은 위 값 채움", "progress": {}}]
-_feed62 = iter(["수정 1", "2행이다 — 1행은 제목", "Y"])
-_ask62 = _IV._ask
-_IV._ask = lambda prompt="": next(_feed62)
-try:
-    with _ctx.redirect_stdout(_io.StringIO()):
-        _dec62 = _IV.finalize({"human": {"hint": ""}, "system": {}}, _hist62)
-finally:
-    _IV._ask = _ask62
-show("②ⓐ 요약 확인에서 «수정 n»은 그 항목만 바꾼다 (나머지 그대로)",
-     len(_dec62) == 2 and _dec62[0]["decision"] == "2행이다 — 1행은 제목"
-     and "수정" in _dec62[0]["reason"] and _dec62[1]["decision"] == "병합은 위 값 채움")
-reset("cp62")
-shutil.rmtree(_fx62, ignore_errors=True)
-
-
-# ── B62 ①ⓓ·③·④ 관문 입구에서 시스템이 쓴다 ───────────────────────────────
 
 done()

@@ -14,7 +14,7 @@
   ① 응답의 **형**: `response_format`의 JSON 스키마가 요구하는 최소 인스턴스를 만든다
      (enum은 첫 값 · 배열은 원소 하나). 스키마가 없으면 텍스트 한 줄이다.
   ② 두 관용: 키 이름이 `*_json`이면 JSON 문자열, `*_py`면 파이썬 모듈 문자열이다 —
-     형은 string이지만 **내용이 그 형식이어야** 하류(⑤ 생성)가 돈다.
+     형은 string이지만 **내용이 그 형식이어야** 하류가 돈다.
 
 실행: `USE_MOCK=0` + 가짜 설정으로 이 파일을 돌리면 마지막 줄이 `RESULT <json>`이다.
 """
@@ -97,23 +97,10 @@ def cases():
     pool = [{"id": "N1", "canonical": "탭용접", "aliases": [], "category": "Unit"}]
 
     def _generate():
-        """⑤ — 입력 패키지(사람 4 + 시스템 5)가 자리에 있어야 본문이 돈다."""
-        from cli.register import draft as D
-        dt = "b79smoke"
-        pkg = paths.review(dt, "input_package.json")
-        paths.ensure(pkg)
-        pkg.write_text(json.dumps({
-            "_읽는_법": "스모크",
-            "human": {"doc_type": dt, "layer": "process",
-                      "samples": [str(ROOT / "tests/fixtures/raw/CP01.xlsx")],
-                      "hint": ""},
-            "system": {"reader_head": {}, "layer_vocabulary": {"layer": "process"},
-                       "blocks": {}, "skeleton_excerpt": {}, "column_profile": {}},
-        }, ensure_ascii=False), encoding="utf-8")
-        try:
-            return D._draft_live(dt, 0)
-        finally:
-            shutil.rmtree(paths.review(dt), ignore_errors=True)
+        """⑤ — 표 대응표 판단(B265) — 실물 표본의 재료로 본문을 돌린다."""
+        from cli.register import table as T
+        from parser.reader import read
+        return T.judge("b79smoke", T.materials(T.Sheet(read(str(ROOT / "tests/fixtures/raw/CP01.xlsx")))))
 
     return {
         "extract": (
@@ -133,10 +120,9 @@ def cases():
             lambda: points.summarize_image("img_001", image=b"\x89PNG",
                                            mime="image/png", context="맥락"),
             lambda r: isinstance(r, str) and r),
-        # ⑤의 반환 계약은 **떨어뜨린 파일 둘**이다(어댑터·스키마).
+        # ⑤의 반환 계약은 **대응표 답 하나**다(헤더 · 데이터 행 · 열 → 필드 — B265).
         "generate": (_generate,
-                     lambda r: isinstance(r, tuple) and len(r) == 2
-                     and all(Path(x).name.startswith(("adapter", "schema")) for x in r)),
+                     lambda r: isinstance(r, dict) and {"header", "data", "columns"} <= set(r)),
         "link": (
             lambda: Q._link_llm("노칭 다음 공정은?", {"process": g}),
             lambda r: isinstance(r, list)),

@@ -6,9 +6,7 @@ from __future__ import annotations
 from core.state.bootstrap import coord_layer
 from cli import _screen
 from cli.parse import injections
-from cli.prompt import (  # noqa: F401
-    KIT_NOTE, VOCAB_SECTIONS, _dir, _strip_kit_notes, _dump_prompt, _strip_module_doc,
-    _reference_adapter, generate_template, _render_template, _vocab_excerpt, _sent_size)
+from cli.prompt import _dir
 from core import paths
 from core.llm import gateway, points
 from core.state import registry, store
@@ -19,9 +17,7 @@ from pathlib import Path
 import json
 from cli.register import draft as draft_mod
 from cli.register import gate
-from cli.register import interview as ivlog
-from cli.register import ledger
-from cli.register import EXCERPT, REVIEW, SOLO_WARNING, _load, _save_state, _state, write_file
+from cli.register import EXCERPT, SOLO_WARNING, _load, _save_state, _state, write_file
 
 
 def _form_of_sample(sample):
@@ -81,22 +77,7 @@ def _build_view_anomalies(st, results, harness_ok, harness_out, schema, mod):
                               "where": r.doc_id, "detail": f.get("detail") or {}})
     anomalies += [{"kind": "warning", "message": ln.strip().lstrip("⚠ "), "where": "kit/run_adapter.py"}      # 제목 행 의심 (B215 ①)
                   for ln in harness_out.splitlines() if "제목 행으로 보인다" in ln]
-    # **셋을 갈라 낸다**(B49) — 판정된 제외는 질문이 아니고, 대장에 없는 열은 결함이다.
-    from cli.register import variant as variant_mod
-    excluded, undecided, _o = ledger.unmappable_of(variant_mod.own(st["doc_type"], schema), mod)   # 변형의 안 읽음은 판정된 제외(B258)
-    orphan = variant_mod.orphans(st["doc_type"], st, mod)            # 관문 · status와 같은 함수 (B220 ①)
-    for u in undecided:
-        anomalies.append({"kind": "question",
-                          "message": f"'{u['field']}' 열은 role 5종 어디에 배정합니까 — "
-                                     f"생성이 판단하지 못했다: "
-                                     f"{u.get('reason') or '사유 없음'}",
-                          "where": st["doc_type"]})
-    for u in orphan:
-        anomalies.append({"kind": "failure",
-                          "message": f"{' '.join(filter(None, (u.get('col'), repr(u['field']))))} 열이 스키마 대장에 없다 — "
-                                     f"생성이 빠뜨렸거나 문서 양식이 바뀌었다",
-                          "where": st["doc_type"]})
-
+    excluded = (schema.get("unmappable") or [])                  # 판정된 제외 — 승인 재료(B49)
     # **좌표 쌍**(B105 ②) — 등록 관문 G4I와 같은 판정·같은 해소(닫힌 목록) · 어긋남이 있으면 이상 신호로도
     for r in results:
         t = pair_table(r)
@@ -200,10 +181,7 @@ def build_view(st, results, harness_ok, harness_out, rehearsal=None):
             # 배정표, prose는 추출 리허설이 **그 자리에** 선다. 화면의 목적이 같다:
             # 「무엇이 개체·값이 되는가」를 승인 **전에** 본다.
             # **구획 수는 셋 그대로다**(D-79) — 자리를 더하지 않고 갈아 끼운다.
-            **({"extract_rehearsal": rehearsal or {"source": "none"}}
-               if kind == "prose" else
-               {"role_table": ledger.role_table(schema, mod, st,
-                                         ledger._profiles(st["doc_type"]))}),
+            "extract_rehearsal": rehearsal or {"source": "none"},
             "adapter_summary": {
                 "expects": mod.ADAPTER.get("expects") or {},
                 "adapter_version": mod.ADAPTER.get("adapter_version"),
@@ -383,52 +361,6 @@ def _conditions(res):
     return out
 
 
-def _cmd_review_instruct(doc_type, st, instruct):
-    """② -a **재생성 루프 1회** — 지시가 오면 초안을 다시 받고 관문을 다시 지난다.
-
-    `cmd_review`에서 단계로 떼어냈다(B78 2c). 관문이 막으면 **1을 돌려준다** —
-    호출부는 그대로 돌려주고 뷰를 만들지 않는다(막힌 산출로 뷰를 덮지 않는다).
-    """
-    if instruct and st.get("use_basic"):
-        # **고정 어댑터는 재생성하지 않는다**(B65 ④) — 여기서 막지 않으면 `draft_mod.draft`가
-        # LLM으로 가고, 사람은 「지시를 줬다」고 믿는데 산출이 통째로 바뀐다.
-        draft_mod.refuse_regenerate(doc_type, st, "뷰 확인")
-    from cli.register import variant as variant_mod
-    if variant_mod.of(doc_type):                     # 변형은 코드 생성이 없다 — 대응표로 고친다 (B254 ②)
-        return print(f"   {variant_mod.REDO}") or 1
-    st["revision"] += 1
-    st.setdefault("instructions", []).append(
-        {"n": st["revision"], "instruction": instruct, "at": store._now(),
-         "by": "사람(검수 지시)"})
-    # **지시는 확정 사항의 새 항목이다**(B60 ② — draft가 패키지를 읽기 전에) · 어느 결정 · 열을 갈았나는 관문 입구가 `told`로 (B242 ①)
-    _hit = ivlog.apply_instruction_to_decisions(doc_type, instruct, st["revision"])
-    if _hit is not None:
-        print(f"   확정 사항 갱신 — {'항목 ' + str(_hit) + '건 교체' if _hit else '새 항목 추가'}"
-              f" (사람 지시 rev {st['revision']})")
-    ad, sc = draft_mod.draft(doc_type, st["revision"], instruction=instruct,
-                   history=st.get("instructions"))
-    if ad is None:
-        print(f"   ⚠ 재생성 대안본 부재 — 초안을 유지한다 "
-              f"(USE_MOCK: fixture '{doc_type}_rev{st['revision']}' 없음)")
-    else:
-        st["adapter"], st["schema"] = (str(draft_mod._rel(ad)), str(draft_mod._rel(sc)))
-        print(f"   재생성 {st['revision']}회째 → {draft_mod._rel(ad)}")
-        # **지시는 사람 것이지만 산출은 LLM 것이다**([정정] 40 · M9). 관문을
-        # 안 지난 산출이 확정되면 「통과분만 확정」(B50)이 검수 지시 한 번으로
-        # 뚫린다 — 규약 10을 어긴 어댑터가 `--instruct` 한 줄로 등록부에 든다.
-        # **생성 단계와 같은 함수·같은 해소 절차**(자동 1회 → 문답 → [y/N])다.
-        _pkg_path = REVIEW / doc_type / "input_package.json"
-        _pkg = (json.loads(_pkg_path.read_text(encoding="utf-8"))
-                if _pkg_path.exists() else None)
-        st["machine_gate"] = gate.machine_gate(doc_type, st, st["samples"], _pkg)
-        _save_state(doc_type, st)
-        if st["machine_gate"] != "PASS":
-            print(f"   기계 관문 FAIL — **뷰를 만들지 않았다.** 산출은 "
-                  f"{paths.show(REVIEW / doc_type)}에 남겼다\n")
-            gate.gate_block(doc_type, st)
-            return 1
-
-
 def _cmd_review_rehearsal(doc_type, st, results, samples, mod, extract, rs):
     """② -b **추출 리허설** — prose일 때만, 사람이 켜면 돈다. 돌려주는 것은 리허설 요약.
 
@@ -534,13 +466,8 @@ def _review_parse(mod, samples, rows, roles, llm_coord, extract=None):
     return results
 
 
-def cmd_review(doc_type, instruct=None, rows=REHEARSAL_ROWS, llm_coord=None,
-               extract=None):
-    """② 검수 — 기계 관문 → 뷰 데이터 → HTML. 지시가 오면 **재생성 루프**를 돈다.
-
-    **상한은 없다**(§7 규약 2 · A8 — 근거 없는 수치 금지). 매회 지시가 이력에 남고
-    중단은 사람 판단이다. 화면에는 강제 없는 안내만 둔다.
-    """
+def cmd_review(doc_type, rows=REHEARSAL_ROWS, llm_coord=None, extract=None):
+    """② 뷰 확인 — 리허설 파싱 → 뷰 데이터 → HTML(산문 — 표는 등록 한 흐름의 한 화면이 받는다 · B265)."""
     st = _state(doc_type)
     if not st:
         raise SystemExit(f"[뷰 확인] '{doc_type}'의 생성이 먼저다 — "               # [상태]
@@ -548,12 +475,6 @@ def cmd_review(doc_type, instruct=None, rows=REHEARSAL_ROWS, llm_coord=None,
                          f"  ▶ 다음 줄:\n"
                          f"     python -m cli.register generate {doc_type} "
                          f"<층> <표본...>")
-
-    if instruct:                                   # 재생성 루프 1회
-        _rc = _cmd_review_instruct(doc_type, st, instruct)
-        if _rc:
-            return _rc
-        st = _state(doc_type)
 
     _u0 = gateway.usage_total()                         # 이 명령의 시작점 (B96 ③)
     samples = st["samples"]
@@ -601,12 +522,7 @@ def cmd_review(doc_type, instruct=None, rows=REHEARSAL_ROWS, llm_coord=None,
     # **판정되지 않은 열이 있는 채로 확정되면 그 열은 영영 안 보인다**(B49) —
     # orphan은 기계 관문을 막는다. 「사람이 판정할 것」이 아니라 「대장이 어긋났다」다.
     # **생성이 세운 값과 파싱 결과의 AND**(B50 ⑧) — 리허설이 깨지면 여전히 FAIL이다.
-    from cli.register import variant as variant_mod
-    _orphan = variant_mod.orphans(doc_type, st, mod)                # 관문 · status와 같은 함수 (B220 ①)
-    if _orphan:
-        print(f"   스키마 대장에 없는 열 {len(_orphan)}건 — "
-              f"{[u['field'] for u in _orphan]} (기계 관문 FAIL)")
-    st["machine_gate"] = st["view_gate"] = ledger.gate_verdict(ok, all(r.ok for r in results), _orphan)
+    st["machine_gate"] = st["view_gate"] = "PASS" if ok and all(r.ok for r in results) else "FAIL"
     _save_state(doc_type, st)
 
     an = view["sections"]["parse_result"]["anomalies"]
@@ -615,8 +531,6 @@ def cmd_review(doc_type, instruct=None, rows=REHEARSAL_ROWS, llm_coord=None,
     print(f"   HTML     → {paths.show(d / 'view.html')}  (kit 렌더러)")
     for a in an:
         print(f"     [{a['kind']}] {a['message'][:70]}")
-    if st.get("instructions"):
-        print(f"   재생성 {len(st['instructions'])}회 — 상한 없음(중단은 사람 판단)")
     print(f"   {_screen.usage_line(_u0)}")                 # 뷰 확인의 LLM 사용량 (B96 ③)
     return 0 if st["machine_gate"] == "PASS" else 1
 
@@ -652,29 +566,26 @@ def _promote(doc_type, st):
 
 
 def _status_registered(doc_type, st, reg):
-    """**등록된 doc_type의 재확인**(B88 ③) — 코드 반입 뒤 한 줄: 「지금 코드로 관문 PASS/FAIL」.
+    """**등록된 doc_type의 재확인**(B88 ③) — 코드 반입 뒤 한 줄: 「지금 코드로 관문 PASS/FAIL」 · 대응표마다(B265).
 
-    관문은 **운영 어댑터**(등록부가 가리키는 `adapters/<dt>.py`·`schemas/<dt>.json`)로 돈다 —
-    검수 사본은 확정 뒤 손댈 수 있어 운영과 다를 수 있다. 등록부의 파일은 **건드리지
-    않는다**: 하네스(킷 — 별도 프로세스)만 부르고 시스템 필드 기입·대장 동기화·상태 저장은
-    하지 않는다(그 셋은 등록 흐름의 일이다). 다음 줄에 `confirm`은 없다 — 이미 등록됐다.
+    관문은 **운영 자리**(등록부가 가리키는 대응표 · 어댑터와 스키마)로 돈다 — 하네스만 부르고 등록부는 건드리지 않는다.
+    대응표의 표본은 그 대응표가 적은 등록 표본이다 · 옛 어댑터(이행 목록)는 검수 자리의 표본.
     """
     from cli.register import samples as samples_mod
-    ad, sc = registry.at(reg["adapter"]), registry.at(reg["schema"])
-    samples = st.get("samples") or []
-    roles = samples_mod.sample_roles(doc_type, st, samples) if samples else {}
-    ok, out = gate.harness(ad, sc, samples, package=_dir(doc_type) / "input_package.json",
-                           doc_type=doc_type, roles_map=roles)
-    print(f"■ 등록됨 — {doc_type} · 지금 코드로 관문 {'PASS' if ok else 'FAIL'} "
-          f"(운영 어댑터 {paths.show(ad)} · 표본 {len(samples)}부)")
-    # **변형마다 관문**(B190 ③ · §6.5-1 — 스키마는 전 변형이 함께 쓴다) — 표본은 그 변형 검수 자리의 것 · 한 화면(B219 ②)
-    from cli.register import variant as variant_mod
-    _gs = [(registry.BASE_VARIANT, ok, len(samples), out)] + list(variant_mod.gate_all(doc_type, sc, skip=(registry.BASE_VARIANT,)))
-    for _n, _ok, _k, _o in _gs[1:]:
-        ok = ok and _ok
-        out += "\n" + _o
-    for _ln in variant_mod.status_lines(doc_type, sc, _gs):
-        print(_ln)
+    sc = registry.at(reg["schema"])
+    ok, out, k = True, "", 0
+    for name, v in registry.variants_of(doc_type):
+        ad = registry.at(v.get("adapter") or "")
+        if ad.suffix == ".json" and ad.exists():
+            samples = [x for x in [json.loads(ad.read_text(encoding="utf-8")).get("sample")] if x and Path(x).exists()]
+        else:
+            samples = (st.get("samples") or []) if name == registry.BASE_VARIANT else []
+        roles = samples_mod.sample_roles(doc_type, st, samples) if samples and ad.suffix == ".py" else {}
+        _ok, _out = gate.harness(ad, sc, samples, package=_dir(doc_type) / "input_package.json",
+                                 doc_type=doc_type, roles_map=roles)
+        ok, out, k = ok and _ok, out + "\n" + _out, k + len(samples)
+        print(f"■ 등록됨 — {doc_type} · {name} · 지금 코드로 관문 {'PASS' if _ok else 'FAIL'} "
+              f"({paths.show(ad)} · 표본 {len(samples)}부)")
     print(f"   렌즈 — {registry.lenses_of(doc_type)}"            # prose 추출이 보는 층 (B91 ①)
           + ("" if (reg or {}).get("lenses") else " (기본 — 등록 층 하나)"))
     if ok:
@@ -686,7 +597,7 @@ def _status_registered(doc_type, st, reg):
         # 고정 어댑터는 재생성 대상이 아니다(B65 ④) — 코드와 표본 사이의 결함이다.
         print("     고정 어댑터다 — 이 FAIL은 코드 반입의 결함이다: 위 태그와 함께 허브로")
     else:
-        print(f"     python -m cli.register review {doc_type} --instruct \"…\"")
+        print(f"     python -m cli.register generate {doc_type} {reg.get('layer') or '<층>'} <표본>   (표 — 등록 한 흐름)")
     return 1
 
 
@@ -709,11 +620,6 @@ def cmd_status(doc_type):
     _reg = store.read(store.DOC_TYPES, {}).get(doc_type) or {}
     if _reg.get("status") == "registered" and _reg.get("adapter"):
         return _status_registered(doc_type, st, _reg)
-    from cli.register import variant as variant_mod
-    _dt, _vn = variant_mod.split(doc_type)          # 확정된 변형이면 그 doc_type의 등록 재확인(변형 전부)으로 (B190)
-    _base = store.read(store.DOC_TYPES, {}).get(_dt) or {}
-    if _vn and _vn in (_base.get("variants") or {}):
-        return _status_registered(_dt, _state(_dt) or {}, _base)
     if gate.regate(doc_type, st) != "PASS" or st.get("view_gate") == "FAIL":    # 지금 판정 · 뷰 판정 — FAIL이면 confirm 안내 0 (B220 ④)
         if st.get("view_gate") == "FAIL":
             print("   뷰 판정 FAIL — 확정은 막힌다(고친 뒤 review로 다시 본다)")
@@ -726,5 +632,4 @@ def cmd_status(doc_type):
     if _vw.exists():
         print(f"     (뷰 확인) {paths.show(_vw)}")
     print(f"     python -m cli.register confirm {doc_type} --by <승인자>")
-    print(f"     {variant_mod.REDO}" if variant_mod.of(doc_type) else f"     python -m cli.register review {doc_type} --instruct \"…\"   (고칠 것이 있을 때만)")
     return 0

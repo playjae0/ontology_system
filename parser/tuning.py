@@ -12,7 +12,7 @@
 """
 from __future__ import annotations
 
-from parser import coord_pairs, deck, form, profile, reader, reading, reading_pick, render, struct_map, struct_rule, tagger
+from parser import coord_pairs, deck, form, profile, reader, reading, reading_pick, render, struct_map, struct_rule, table_read, tagger
 from parser.adapters import basic_docx, basic_ppt, basic_prose_xlsx
 
 #: 손잡이 이름 → (모듈, 속성). 속성이 둘이면 값은 두 칸짜리 목록이다. **같은 뜻이 여러 모듈에 있으면 `[(모듈, 속성), …]`**
@@ -25,6 +25,7 @@ TARGETS = {
     "form_auto": (form, ("AUTO_MIN_FOR", "AUTO_MAX_AGAINST")),
     "skeleton_column_pct": (tagger, ("SKELETON_COLUMN_PCT",)),
     "coord_pair_pct": (coord_pairs, ("COORD_PAIR_PCT",)),
+    "blank_rate_gap": (table_read, ("BLANK_RATE_GAP",)),
     "structure_chunk_over": (struct_rule, ("CHUNK_OVER",)),
     "ppt_slide_chars": (basic_ppt, ("SLIDE_MAX_CHARS",)),
     # ── B185 ① — LLM 입력 글자 · 행 · 등록 열 프로파일 · 그림 · 변환(기본값 = 지금 상수)

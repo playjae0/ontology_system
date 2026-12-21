@@ -113,7 +113,7 @@ def _reg_table(dt, layer, cat, cat2):
     ad = _P.adapters(f"{dt}.py")
     _P.ensure(ad)
     ad.write_text("import importlib.util as _u\n"
-                  f"_s = _u.spec_from_file_location('ad_cp_{dt}', {str(FXA.ADAPTERS / 'cp.py')!r})\n"
+                  f"_s = _u.spec_from_file_location('ad_cp_{dt}', {str(FXA.ROOT_DIR / 'old_adapters' / 'cp.py')!r})\n"
                   "_m = _u.module_from_spec(_s)\n_s.loader.exec_module(_m)\n"
                   f"ADAPTER = {{**_m.ADAPTER, 'doc_type': {dt!r}}}\nextract = _m.extract\n", encoding="utf-8")
     dts = store.read(store.DOC_TYPES, {})

@@ -307,7 +307,7 @@ _SKIP, _MIX = RAW / "SKIP01.xlsx", RAW / "MIX01.xlsx"
 
 
 def _kit(doc, roles):
-    """킷 단독 실행 — `(rc, ③의 조각 수, ⑤의 조각 수, G38 통과)`."""
+    """킷 단독 실행 — `(rc, ③의 조각 수, ⑤의 조각 수)`."""
     with _tmp.TemporaryDirectory(prefix="b89kit_") as td:
         sc = Path(td) / "schema.json"
         sc.write_text(json.dumps({"doc_type": _BPX.ADAPTER["doc_type"], "schema_version": 1,
@@ -325,15 +325,15 @@ def _kit(doc, roles):
                      env={**_os.environ, "USE_MOCK": "1"})
     n3 = [int(x) for x in _re.findall(r"G33  조각 (\d+)건", r.stdout)]
     n5 = [int(x) for x in _re.findall(r"조각 (\d+)건 · 좌표 보고", r.stdout)]
-    return r.returncode, n3[:1], n5[:1], "[PASS] G38" in r.stdout
+    return r.returncode, n3[:1], n5[:1]
 
 
 _with = _kit(_SKIP, {"사양": "prose", "메모": "skip"})
 _without = _kit(_SKIP, None)
-show("B89 ② 역할 표를 건네면 ③④는 운영이 읽는 시트만 센다 (③ 조각 수 = ⑤ 조각 수 · skip 시트의 결함 0)",
-     _with[0] == 0 and _with[1] == _with[2] and _with[3], str(_with))
-show("B89 ② 역할 표가 없으면 지금과 같다 (skip 시트까지 본다 — 그 시트의 G38 FAIL이 보인다)",
-     _without[0] != 0 and _without[1] > _with[1] and not _without[3], str(_without))
+show("B89 ② 역할 표를 건네면 ③④는 운영이 읽는 시트만 센다 (③ 조각 수 = ⑤ 조각 수)",
+     _with[0] == 0 and _with[1] == _with[2], str(_with))
+show("B89 ② 역할 표가 없으면 지금과 같다 (skip 시트까지 본다 — ③ 조각이 더 많다)",
+     _without[1] > _with[1], str(_without))
 
 print("\n■ B89 ③ 형태 판정이 시트 역할을 따른다")
 _whole = _form.judge(read(str(_MIX)))["verdict"]

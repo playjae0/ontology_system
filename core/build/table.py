@@ -13,6 +13,7 @@ from core.build.build import Builder
 from core.build.ledger import Ledger
 from core.state import log, store
 from parser.normalizer import null_marker            # 빈칸 표시 — 산문과 같은 함수 (B113 ②)
+from parser.table_read import MARK, MUST, TAIL, seen
 
 _LOG = log.get(__name__)
 
@@ -27,10 +28,11 @@ class _Row:
     """
     __slots__ = ("rec", "prov", "ref", "ref_g", "et", "ctx", "parent",
                  "resolved", "external", "attrs", "contents",
-                 "defer", "dropped", "pending", "dropped_ents", "coord_case", "hold")
+                 "defer", "dropped", "pending", "dropped_ents", "coord_case", "hold", "tail")
 
     def __init__(self, rec, doc_id=None):
         self.rec, self.prov = rec, loop._prov(rec, doc_id)
+        self.tail = {f: f"{TAIL}{c['row']}" for f, c in (rec.get(MARK) or {}).items()}   # 맥락 값을 쓴 필드 — 출처 꼬리(B265)
         self.ref = self.ref_g = self.et = self.parent = None
         self.coord_case = "present"     # present · low_res · missing ([개정] B56-2)
         self.hold = None                # 좌표 보류 사유(표기 모호일 때만 — B104 ①)
@@ -56,13 +58,14 @@ def build_table(env, cfg, schema, graph, defer_save=False):
     fields = schema["fields"]
     doc_id = env["doc_id"]
     envelope_ctx = loop._context(env, env.get("source_path"), doc_id)
+    must = _must(env, fields)
 
     provisional.settle(b, env)                 # 좌표 골격 칸 — 골격에 없으면 잠정 골격 노드로 먼저 세운다 (B182 ①)
     groups = _Groups(b.ledger, env)            # 판정을 공정 그룹 단위로 끊는다 (B165 ①)
     for rec in (x for x in env.get("records", []) if not image_only(x, fields)):
         groups.step(rec)
         r = _Row(rec, doc_id)
-        loop._check_fields(rec, fields, r.prov, doc_id)
+        loop._check_fields(rec, fields, r.prov, doc_id, must)
         _row_anchor(b, r, envelope_ctx, doc_id)
         _row_roles(b, r, fields, schema, graph, cfg, doc_id)
         _row_attributes(b, r, graph, fields)
@@ -83,6 +86,27 @@ def build_table(env, cfg, schema, graph, defer_save=False):
         b.flush()
     b.ledger.save()
     return b
+
+
+def seen_env(env):
+    """**맥락 표지 → 이 행이 쓰는 값**(B265 · 빈 칸의 뜻 ① · 〃) — 표지의 값을 그 칸에 놓는다(표지는 남긴다 — 출처 꼬리 「맥락 R<n>」의
+    재료). 그 행은 그 값의 노드를 새로 세우지 않고 맥락 행이 세운 노드에 잇는다(같은 표기 → 같은 해소). 구축 입구 한 자리(`entry.run_document`)."""
+    if not any(r.get(MARK) for r in env.get("records") or []):
+        return env
+    return {**env, "records": [{**seen(r), MARK: r[MARK]} if r.get(MARK) else r for r in env["records"]]}
+
+
+def _must(env, fields):
+    """대응표가 말하는 결측 — 빈 칸의 뜻이 「있어야 하는데 없음」인 필드만(뜻이 없는 필드는 스키마의 `optional` · 대응표 밖 읽기는 None — B265)."""
+    bl = env.get("blank")
+    if bl is None:
+        return None
+    return {f for f, s in fields.items() if bl.get(f, None if s.get("optional") else MUST) == MUST}
+
+
+def _p(r, *fields):
+    """출처 — 맥락 값을 쓴 필드가 끼면 꼬리 「맥락 R<n>」(B265)."""
+    return r.prov + next((r.tail[f] for f in fields if f in r.tail), "")
 
 
 def image_only(rec, fields):
@@ -153,13 +177,13 @@ def _row_anchor(b, r, envelope_ctx, doc_id):
     rec = r.rec
     _ref_s, _grp_s = rec.get("process_ref"), rec.get("process_group")
     _cj = coord_judged(rec, _ref_s)                 # 파서의 골격 칸 판단(B181 ① — 애매면 보류에 후보)
-    r.ref, r.ref_g = b.resolve_anchor(_ref_s, COORD_CATEGORY, r.prov,
+    r.ref, r.ref_g = b.resolve_anchor(_ref_s, COORD_CATEGORY, _p(r, "process_ref"),
                                       defer=r.defer, judged=_cj, group=_grp_s)
     if not _ref_s:
         if _grp_s:
             # **저해상도 부착** — 그룹은 조상 대조용이지만, 좌표가 아예 없으면
             # 그것이 이 행이 가진 유일한 좌표다. 붙이되 큐는 달지 않는다.
-            r.ref, r.ref_g = b.resolve_anchor(_grp_s, COORD_CATEGORY, r.prov,
+            r.ref, r.ref_g = b.resolve_anchor(_grp_s, COORD_CATEGORY, _p(r, "process_group"),
                                               defer=r.defer)
             r.coord_case = "low_res" if r.ref else "missing"
         else:
@@ -227,7 +251,7 @@ def _row_roles(b, r, fields, schema, graph, cfg, doc_id):
             store.append_defect(                    # 큐가 아니라 로그다 (D-30)
                 f"{doc_id}: invalid_role '{role}' @ 필드 '{f}'")
             continue
-        state["field"] = f
+        state["field"], state["prov"] = f, _p(r, f)
         r.resolved[f] = loop.HANDLERS[role](rec[f], spec, hctx)   # 반환 3형태 (문서 2 §2.7)
         if role == "attribute":
             r.attrs.append((f, spec))
@@ -270,7 +294,7 @@ def _row_attributes(b, r, graph, fields):
         tg = r.external.get(af, graph)
         # 같은 캐시의 빌더를 쓴다 — 새로 만들면 그 그래프는 저장되지 않는다(D3).
         ab = b if tg is graph else next(s for s in b.subs.values() if s.g is tg)
-        ab.put_attribute(tgt, spec.get("attr_name", f), rec[f], r.ctx, r.prov,
+        ab.put_attribute(tgt, spec.get("attr_name", f), rec[f], r.ctx, _p(r, f, af),
                          bool(spec.get("contextual")))
         _ledger_attach(b, r, f, "attribute", tgt, "attached", layer=ab.layer,
                        blank=null_marker(rec[f]))    # 값은 그대로 · 빈칸 표시면 그 표시를 함께(B113 ②)
@@ -337,7 +361,7 @@ def _row_edges(r, schema, fields, graph, cfg, doc_id, b=None):
                               "dst_surface": loop._field_surface(e["to"], rec)})
         # 끝점 미해소도 게이트에 넘긴다 — 판정 전에 무음으로 사라지면 안 된다(D2).
         br = gate.commit_edge(graph, src, e["relation"], dst, cfg,
-                              gate.PATH_SCHEMA, [r.prov], doc_id,
+                              gate.PATH_SCHEMA, [_p(r, *(str(x).lstrip("@") for x in (e["from"], e["to"])))], doc_id,
                               src_graph=sg, dst_graph=dg,
                               surfaces=(loop._field_surface(e["from"], rec), loop._field_surface(e["to"], rec)))
         if br == gate.COMMIT and b is not None:

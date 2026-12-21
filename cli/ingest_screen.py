@@ -50,9 +50,7 @@ def fail_block(doc, doc_id, rows, *, doc_type=None, queued=0):
     out.append("  ▶ 다음 줄:")
     from cli.register.recheck import revise_line, variant_line, variant_ok
     if doc_type and any(r["kind"] == "adapter_mismatch" for r in rows) and variant_ok(doc_type):
-        out.append(f"     같은 종류의 다른 양식이면:  {variant_line(doc_type, doc)}   (스키마 그대로 · 어댑터만 더한다)")
-        out.append(f"     이 양식으로 바꾸고 옛 양식은 더 안 쓰면:  {revise_line(doc_type)}   "
-                   f"(기존 어댑터가 바뀐다 — 이미 넣은 옛 양식 문서가 P21이 된다)")
+        out.append(f"     같은 종류의 다른 양식이면:  {variant_line(doc_type, doc)}   (스키마 그대로 · 대응표 하나를 더한다)")
         out.append(f"     (문서를 고친 뒤)  python run.py ingest-file {doc}")
         return "\n".join(out)
     out.append(f"     (문서를 고친 뒤)      python run.py ingest-file {doc}")

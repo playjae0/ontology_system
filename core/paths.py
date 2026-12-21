@@ -249,6 +249,11 @@ def adapters(*parts):
     return registry("adapters", *parts)
 
 
+def maps(*parts):
+    """표 대응표 — `registry/maps/<doc_type>/<이름>.json`(B265 · 등록 단 — 대응표가 곧 어댑터)."""
+    return registry("maps", *parts)
+
+
 def schemas(*parts):
     """등록된 매칭 스키마. **내장 mock 스키마는 여기 오지 않는다**(자리로 가른다)."""
     return registry("schemas", *parts)

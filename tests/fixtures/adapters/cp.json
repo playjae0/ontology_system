@@ -1,0 +1,99 @@
+{
+ "form": "map",
+ "doc_type": "cp",
+ "name": "cp",
+ "map_version": 1,
+ "payload_kind": "table",
+ "sheet": null,
+ "header_row": 3,
+ "header_labels": [
+  "공정구분",
+  "공정번호",
+  "공정명",
+  "극성",
+  "설비",
+  "관리항목",
+  "규격",
+  "측정방법",
+  "대응계획",
+  "적용모델",
+  "개정일"
+ ],
+ "data_start_row": 4,
+ "data_end_row": null,
+ "skip_rows": [],
+ "columns": {
+  "A": [
+   "process_group"
+  ],
+  "B": [
+   "process_no"
+  ],
+  "C": [
+   "process_ref"
+  ],
+  "D": [
+   "electrode_type"
+  ],
+  "E": [
+   "설비"
+  ],
+  "F": [
+   "관리항목"
+  ],
+  "G": [
+   "규격"
+  ],
+  "H": [
+   "측정방법"
+  ],
+  "I": [
+   "대응계획"
+  ],
+  "J": [
+   "context"
+  ],
+  "K": []
+ },
+ "blank": {
+  "process_ref": "있어야 하는데 없음",
+  "설비": "있어야 하는데 없음",
+  "관리항목": "있어야 하는데 없음"
+ },
+ "approved_blank": {},
+ "multi_value_fields": [
+  "설비",
+  "관리항목"
+ ],
+ "multi_value_seps": [
+  ",",
+  "/",
+  "\n"
+ ],
+ "multi_value_groups": [],
+ "context_key": "model",
+ "int_fields": [],
+ "doc_info": {},
+ "evidence": [
+  {
+   "what": "이행",
+   "quote": "ref-1.0"
+  }
+ ],
+ "blank_rate": {
+  "process_group": 0.0,
+  "process_no": 0.0,
+  "process_ref": 0.0,
+  "electrode_type": 0.0,
+  "설비": 0.0,
+  "관리항목": 0.0,
+  "규격": 0.0,
+  "측정방법": 0.0,
+  "대응계획": 0.0,
+  "context": 0.933
+ },
+ "approved": {
+  "by": "이행 — 레포 fixture(B265)",
+  "at": null
+ }
+}

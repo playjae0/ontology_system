@@ -21,6 +21,8 @@
 """
 from __future__ import annotations
 
+from parser.table_read import prov_core               # 출처의 맥락 꼬리는 떼고 행을 찾는다(B265)
+
 import json
 from collections import Counter
 
@@ -119,7 +121,7 @@ def _values(mat, layer=None):
     if key in mat:
         return mat[key]
     from core.build.result import hold_reason
-    waits = {(it.get("provenance") or "").split("#")[-1] + "\0" + _norm(it.get("surface"))
+    waits = {prov_core(it.get("provenance") or "").split("#")[-1] + "\0" + _norm(it.get("surface"))
              for x in mat["orphans"] for it in (x.get("payload") or {}).get("items") or []}
     out = []
     for i, r in _rows(mat, layer):
@@ -217,7 +219,7 @@ def causes(mat, layer=None):
             i = _row_of(mat, vals, it)
             if i is not None and i in taken:
                 continue
-            put(BELONGS, name, i if i is not None else ("큐", id(it)), (it.get("provenance") or "").split("#")[-1] or None,
+            put(BELONGS, name, i if i is not None else ("큐", id(it)), prov_core(it.get("provenance") or "").split("#")[-1] or None,
                 f"python run.py ingest-file {doc} --doc-type {dt} --step(사람 후보 [5/8]에서 이 이름을 세운다) · 다른 문서에 "
                 f"섰으면 python run.py ops relink all --doc {mat['doc_id']} --actor <이름>")
     _endpoints(mat, vals, taken, put)
@@ -248,7 +250,7 @@ def _row_coord(r, by_loc):
 
 
 def _row_of(mat, vals, item):
-    loc = (item.get("provenance") or "").split("#")[-1]
+    loc = prov_core(item.get("provenance") or "").split("#")[-1]
     s = _norm(item.get("surface"))
     return next((i for i, r, _k in vals if r.get("locator") == loc and _norm(r.get("surface")) == s), None)
 

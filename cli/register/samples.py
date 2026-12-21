@@ -35,8 +35,7 @@ def _kind_of(st, kind=None):
 def _adapters(doc_type):
     """등록된 doc_type(변형 이름이면 그 doc_type)의 어댑터 전부 — 읽음 제안의 헤더 지문(B214 ③) · 첫째가 기본 변형."""
     from core.state import registry
-    from cli.register import variant as variant_mod
-    return [registry.at(v["adapter"]) for _n, v in registry.variants_of(variant_mod.split(doc_type)[0])]
+    return [registry.at(v["adapter"]) for _n, v in registry.variants_of(doc_type.split(registry.VARIANT_SEP)[0])]
 
 
 def sample_roles(doc_type, st, samples, *, spec=None, layer=None, kind=None):

@@ -42,7 +42,7 @@ show("선택 — 근거에 형태 판정이 함께 남는다 (C37 — 기록이 
      and len((_hsel["basis"]["form"].get("signals") or {})) == 5)
 # 다중 일치 — 같은 지문의 어댑터 둘
 _td = Path(_tf.mkdtemp(prefix="multi_"))
-_src = (ROOT / "tests/fixtures/adapters/cp.py").read_text(encoding="utf-8")
+_src = (ROOT / "tests/fixtures/old_adapters/cp.py").read_text(encoding="utf-8")
 for _nm in ("cp_a", "cp_b"):
     (_td / f"{_nm}.py").write_text(_src.replace('"doc_type": "cp"', f'"doc_type": "{_nm}"', 1), encoding="utf-8")
 _amb = IG.select(_RAW / "CP04_unlabeled.xlsx", adapter_paths=[str(_td)])
@@ -73,11 +73,11 @@ with _ctx.redirect_stdout(_buf6):
     _rows = IG.ingest_dir(_bd, revise=True)
 _out6 = _buf6.getvalue()
 _st = {r["doc_id"]: r["status"] for r in _rows}
-show("ingest-dir — 4건 순회 · 성공 2 · 실패 1(C14 파싱 실패) · 미선택 1(지문 0건)",
-     _st == {"CP01": "성공", "CP03_bad": "실패", "CP04_unlabeled": "성공", "TOC01": "미선택"}, str(_st))
-show("한 건의 실패가 나머지를 멈추지 않는다 — 실패 뒤의 문서도 인입됐다",
-     [r["doc_id"] for r in _rows].index("CP03_bad") < [r["doc_id"] for r in _rows].index("CP04_unlabeled")
-     and _st["CP04_unlabeled"] == "성공")
+# 필수 결측은 문서 실패가 아니라 그 행의 missing_field다(B265 — 대응표의 빈 칸의 뜻 「있어야 하는데 없음」) · 문서 단위 실패의
+# 화면 · 큐는 test_g3 B61 ③(안전망) · 섞인 폴더의 「그 문서만 실패」는 아래 B224 ⓑ가 잰다
+_mf6 = [q for q in store.read(store.QUEUE, []) if q["kind"] == "missing_field" and q["doc_id"] == "CP03_bad"]
+show("ingest-dir — 4건 순회 · 성공 3 · 미선택 1(지문 0건) · CP03_bad의 필수 결측은 그 행만 missing_field",
+     _st == {"CP01": "성공", "CP03_bad": "성공", "CP04_unlabeled": "성공", "TOC01": "미선택"} and _mf6, f"{_st} · missing_field {len(_mf6)}")
 # ── B79 ② — **원본 자리(⓪)와 기록 표기** ──────────────────────────────
 # 사내 물음: 「원본 문서도 ONTO_HOME에 있어야 하는 것 아닌가」. 그렇다 — 그리고
 # 대장의 표기가 절대 경로면 루트를 옮긴 다음 전건이 「다른 경로」로 뜬다.
@@ -151,11 +151,6 @@ show("② 선별 기준은 파서가 읽는 포맷 하나다 (메모·임시파�
      and all(x in _msg81 for x in IG.SUPPORTED), _msg81.splitlines()[:1])
 shutil.rmtree(_P.raw(), ignore_errors=True)
 
-show("③ 실패 문서의 화면에 블록이 떴다 (태그·다음 줄 — B61)",
-     "[FAIL] P31" in _out6 and "▶ 다음 줄" in _out6
-     and "python -m cli.register" in _out6)
-show("끝에 모아 보이는 목록 — 성공·실패·미선택 3구획",
-     all(k in IG.summary(_rows) for k in ("[성공]", "[실패]", "[미선택]")))
 with _ctx.redirect_stdout(_io.StringIO()):
     _dry = IG.ingest_dir(_bd, dry_run=True)
 show("ingest-dir --dry-run — 전부 선택만/미선택, 인입 0",
@@ -272,7 +267,7 @@ for _r, _v in enumerate(["1. 노칭 사양", "1) 기본사양", "속도는 60ppm
     _wb.active.cell(row=_r, column=1, value=_v)
 _wb.save(_d224 / "B224X.xlsx")
 _reg224 = {"b224pdf": _p30, "b224ppt": _RAW / "PPT_basic.pptx"}
-_g224 = {dt: _run("register", "generate", dt, "process", str(f), "--use-basic", "--allow-mock") for dt, f in _reg224.items()}
+_g224 = {dt: _run("register", "generate", dt, "process", str(f), "--allow-mock") for dt, f in _reg224.items()}
 for _dt in _reg224:
     _run("register", "confirm", _dt, "--by", "t", "--allow-mock")
 _env224 = {}

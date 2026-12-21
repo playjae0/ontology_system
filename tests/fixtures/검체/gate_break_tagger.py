@@ -22,7 +22,7 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 
-_CP = Path(__file__).resolve().parent.parent / "adapters" / "cp.py"
+_CP = Path(__file__).resolve().parent.parent / "old_adapters" / "cp.py"
 _spec = importlib.util.spec_from_file_location("_gate_break_base", _CP)
 _base = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_base)

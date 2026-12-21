@@ -59,7 +59,8 @@ def of(value):
 def _rows_of(env):
     doc = env.get("doc_id")
     out = {}
-    for x in list(env.get("records") or []) + list(env.get("chunks") or []):
+    from parser.table_read import seen
+    for x in [seen(r) for r in env.get("records") or []] + list(env.get("chunks") or []):     # 맥락 표지까지 본 값(B265)
         loc, pol = x.get("source_locator"), of(x.get("electrode_type"))
         if loc and pol:
             out[f"{doc}#{loc}"] = pol
@@ -99,9 +100,10 @@ def _doc(prov):
 
 def of_prov(prov):
     """출처 하나의 극성(없거나 모르면 None) — 출처 꼴 `{문서}#{위치}`(`loop._prov`) · 그 밖(`seed` · `auto:…`)은 None."""
+    from parser.table_read import prov_core
     doc = _doc(prov)
     rows = _rows_of_doc(doc) if doc else None
-    return (rows or {}).get(prov)
+    return (rows or {}).get(prov_core(prov))                  # 맥락 꼬리는 떼고 찾는다(B265)
 
 
 def unread(graphs):
@@ -122,7 +124,8 @@ def stamp(obj):
     provs = list(obj.get("provenance") or [])
     prev = obj.get(FIELD) or {}
     m = {}
-    for p in provs:
+    from parser.table_read import prov_core
+    for p in map(prov_core, provs):                           # 맥락 꼬리는 떼고 적는다(B265)
         d = _doc(p)
         rows = _rows_of_doc(d) if d else {}
         m[p] = prev.get(p) if rows is None else rows.get(p)

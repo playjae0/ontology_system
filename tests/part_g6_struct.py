@@ -120,7 +120,7 @@ init.init(fresh_=True, all_=True)
 
 print("\n■ B100 ② 등록이 좌표 층 몫 + 자기 골격을 본다 (형태 × 층)")
 from core.state import bootstrap as BS          # noqa: E402
-from cli.register import gate as GT, generate as GN, view as VW   # noqa: E402
+from cli.register import gate as GT, view as VW   # noqa: E402
 from parser import tagger as TG                 # noqa: E402
 from types import SimpleNamespace               # noqa: E402
 RAW = ROOT / "tests" / "fixtures" / "raw"
@@ -149,34 +149,28 @@ _snap = _other_coord()
 _n_coord = _snap[SK]["count"]
 _ok_b = []
 try:
-    for form, lay, dt, sample in (("표", "process", "b100cp", RAW / "CP01.xlsx"),
-                                   ("표", "quality", "b100pf", RAW / "PFMEA01.xlsx"),
-                                   ("산문", "process", "b100pp", RAW / "PPT_basic.pptx"),
-                                   ("산문", "quality", "b100pq", RAW / "PPT_basic.pptx")):
-        pkg, _d = GN._cmd_generate_package(dt, lay, [sample], "", False, False, False)
-        sk = pkg["system"]["skeleton_closed_list"]
+    for lay in ("process", "quality"):           # 등록 재료 · 검수 뷰 · 하네스가 같은 함수(`tagger.registration_list`)를 쓴다
+        sk = TG.registration_list(lay, SK)
         shares = {}
-        for n in sk["surfaces"]:
+        for n in sk:
             shares[n["몫"]] = shares.get(n["몫"], 0) + 1
         own = (_snap.get(lay) or {}).get("count") or 0
         want = {TG.SHARE_COORD: _n_coord, **({TG.SHARE_OWN: own} if own else {})}
         # 검수 뷰 — 좌표 몫 표기는 미스 0 · 자기 골격 표기는 좌표가 아니다(미스)
-        own_s = [n["canonical"] for n in sk["surfaces"] if n["몫"] == TG.SHARE_OWN][:1]
-        coord_s = [n["canonical"] for n in sk["surfaces"] if n["몫"] == TG.SHARE_COORD][:3]
+        own_s = [n["canonical"] for n in sk if n["몫"] == TG.SHARE_OWN][:1]
+        coord_s = [n["canonical"] for n in sk if n["몫"] == TG.SHARE_COORD][:3]
         res = [SimpleNamespace(envelope={"records": [{"process_ref": x} for x in coord_s + own_s]})]
         miss = VW._coord_misses(res, VW.coord_layer())
-        _ok_b.append((form, lay, shares == want and len(pkg["system"]) == 5 and miss == own_s
-                      and sk["몫"][TG.SHARE_COORD]["층"] == SK,
-                      f"몫 {shares} · 뷰 미스 {len(miss)}"))
+        _ok_b.append(("목록", lay, shares == want and miss == own_s, f"몫 {shares} · 뷰 미스 {len(miss)}"))
     # 하네스 — 표 × 층 둘 (킷은 subprocess · 좌표 층 이름과 목록 파일을 건네받는다)
     for lay, ad, sc, sample in (("process", "cp", "cp", "CP01.xlsx"), ("quality", "pfmea", "pfmea", "PFMEA01.xlsx")):
-        ok, out = GT.harness(FX / "adapters" / f"{ad}.py", FX / "schemas" / f"{sc}.json", [RAW / sample])
+        ok, out = GT.harness(FX / "adapters" / f"{ad}.json", FX / "schemas" / f"{sc}.json", [RAW / sample])
         g4h = [l for l in out.splitlines() if "G4H" in l]
         _ok_b.append(("표·하네스", lay, ok and g4h and "[PASS]" in g4h[0] and "대조 생략" not in out,
                       (g4h[0].strip() if g4h else "G4H 줄 없음")[:120]))
 finally:
     _restore_coord(_orig_coord)
-show("ⓑ 골격이 다른 층 — 생성 입력(좌표 몫 + 자기 골격 · 시스템 5키) · 검수 뷰(좌표 몫만 대조) · 하네스(G4H) × 형태 × 층",
+show("ⓑ 골격이 다른 층 — 등록 골격 목록(좌표 몫 + 자기 골격) · 검수 뷰(좌표 몫만 대조) · 하네스(G4H · 대응표) × 층",
      all(o for _f, _l, o, _d in _ok_b), " ‖ ".join(f"{f}×{l} {d}" for f, l, _o, d in _ok_b))
 
 print("\n■ B100 ③ 공정 이름 열 방어 — 관문 G4H (표 × 층)")
@@ -186,7 +180,7 @@ with tempfile.TemporaryDirectory(prefix="b100_") as td:
     _n = [0]
 
     def _variant(ad, old, new):
-        src = (FX / "adapters" / f"{ad}.py").read_text(encoding="utf-8")
+        src = (FX / "old_adapters" / f"{ad}.py").read_text(encoding="utf-8")
         assert old in src
         _n[0] += 1                                 # 변형마다 새 이름 — 같은 초·같은 크기면 .pyc가 옛 판을 준다
         q = Path(td) / f"{ad}_bad{_n[0]}.py"
@@ -273,25 +267,22 @@ _bad164["fields"][_af164].pop("target_category")
 with tempfile.TemporaryDirectory(prefix="b164g_") as td:
     _bp164 = Path(td) / "pfmea_b164.json"
     _bp164.write_text(json.dumps(_bad164, ensure_ascii=False), encoding="utf-8")
-    _okb164, _outb164 = GT.harness(FX / "adapters" / "pfmea.py", _bp164, [RAW / "PFMEA01.xlsx"])
-_okg164, _outg164 = GT.harness(FX / "adapters" / "pfmea.py", _P.fixture_schemas("pfmea.json"), [RAW / "PFMEA01.xlsx"])
-_nol164 = GT._run_kit(FX / "adapters" / "pfmea.py", _P.fixture_schemas("pfmea.json"), [], [RAW / "PFMEA01.xlsx"]).stdout
+    _okb164, _outb164 = GT.harness(FX / "old_adapters" / "pfmea.py", _bp164, [RAW / "PFMEA01.xlsx"])
+_okg164, _outg164 = GT.harness(FX / "old_adapters" / "pfmea.py", _P.fixture_schemas("pfmea.json"), [RAW / "PFMEA01.xlsx"])
+_nol164 = GT._run_kit(FX / "old_adapters" / "pfmea.py", _P.fixture_schemas("pfmea.json"), [], [RAW / "PFMEA01.xlsx"]).stdout
 _g4k164 = next((l.strip() for l in _outb164.splitlines() if "G4K" in l), "")
 show("ⓑ 공정 아닌 anchor 열의 target_category가 빠지면 G4K FAIL + 문면 · 맞으면 PASS · 목록 없으면 생략 줄",
      "[FAIL]" in _g4k164 and f"'{_af164}'" in _g4k164 and " 0/" in _g4k164 and "target_category" in _g4k164
      and "[PASS] G4K" in _outg164 and "G4K 대조 생략" in _nol164,
      _g4k164[:160])
-show("ⓒ G4K 문면이 자동 지시로 분류된다 (classify_failures의 auto)",
-     any("G4K" in a for a in GT.classify_failures(_outb164)[0])
-     and not any("G4K" in a for a in GT.classify_failures(_outb164)[1]))
 
 # PR #119 리뷰 — 대상 카테고리의 집이 등록 층 · 좌표 층 밖이어도(구축은 집 그래프에서 푼다) · 목록 자리에 파일이 없으면(bootstrap 전)
 _schp164 = dict(_cp164.deepcopy(_sch164), layer="process")      # 품질 층 대상(FailureEffect)을 공정 층 스키마가 가리킨다(창작)
 with tempfile.TemporaryDirectory(prefix="b164r_") as td:
     _pp164 = Path(td) / "pfmea_proc.json"
     _pp164.write_text(json.dumps(_schp164, ensure_ascii=False), encoding="utf-8")
-    _outp164 = GT.harness(FX / "adapters" / "pfmea.py", _pp164, [RAW / "PFMEA01.xlsx"])[1]
-    _nf164 = GT._run_kit(FX / "adapters" / "pfmea.py", _P.fixture_schemas("pfmea.json"),
+    _outp164 = GT.harness(FX / "old_adapters" / "pfmea.py", _pp164, [RAW / "PFMEA01.xlsx"])[1]
+    _nf164 = GT._run_kit(FX / "old_adapters" / "pfmea.py", _P.fixture_schemas("pfmea.json"),
                          ["--closed-list", str(Path(td) / "없음.json"), "--coord-layer", BS.coord_layer(),
                           "--coord-category", BS.COORD_CATEGORY], [RAW / "PFMEA01.xlsx"]).stdout
 _g4kp164 = next((l.strip() for l in _outp164.splitlines() if "G4K" in l), "")
@@ -299,7 +290,7 @@ show("ⓓ G4K — 대상의 집이 등록 층 · 좌표 층 밖이어도 맞춘�
      "[PASS] G4K" in _g4kp164 and "G4K 대조 생략" in _nf164 and "[FAIL] G4K" not in _nf164, _g4kp164[:120])
 
 print("\n■ B166 G4L — attribute 열은 한 대상 · 한 맥락에 값 하나 (대상 = 구축이 값을 싣는 노드 — 판정 예고와 같은 해소)")
-_outc166 = GT.harness(FX / "adapters" / "cp.py", _P.fixture_schemas("cp.json"), [RAW / "CP01.xlsx"])[1]
+_outc166 = GT.harness(FX / "old_adapters" / "cp.py", _P.fixture_schemas("cp.json"), [RAW / "CP01.xlsx"])[1]
 _l166 = [l.strip() for l in _outc166.splitlines() if "G4L" in l or "[보고] attribute" in l]
 show("ⓐ cp(CP01 그대로) → G4L PASS · 보고 「문서 안 충돌 1(적층 정렬도)」 · 극성이 갈린 값(노칭 정밀도)은 다른 대상으로 센다",
      any(l.startswith("[PASS] G4L") for l in _l166) and any("문서 안 충돌 1(적층 정렬도)" in l for l in _l166)
@@ -310,21 +301,14 @@ _sa166["fields"]["prevention_control"] = {"role": "attribute", "attach_to_field"
 with tempfile.TemporaryDirectory(prefix="b166_") as td:
     _ps166 = Path(td) / "pfmea_attr.json"
     _ps166.write_text(json.dumps(_sa166, ensure_ascii=False), encoding="utf-8")
-    _outa166 = GT.harness(FX / "adapters" / "pfmea.py", _ps166, [RAW / "PFMEA01.xlsx"])[1]
+    _outa166 = GT.harness(FX / "old_adapters" / "pfmea.py", _ps166, [RAW / "PFMEA01.xlsx"])[1]
 _la166 = next((l.strip() for l in _outa166.splitlines() if "G4L" in l), "")
 _lo166 = next((l.strip() for l in _outg164.splitlines() if "G4L" in l), "")      # 원래 스키마(예방 · 검출은 content)
 show("ⓑ 대부분의 대상에서 행마다 다른 값이 오는 attribute 열 → G4L FAIL · 문면에 k/m과 처방 · content로 두면 PASS",
      _la166.startswith("[FAIL] G4L") and "'prevention_control'" in _la166 and "값이 갈리는 대상" in _la166
      and "content" in _la166 and not _lo166.startswith("[FAIL]"), _la166[:160])
-show("ⓒ G4L 문면이 자동 지시로 분류된다", any("G4L" in x for x in GT.classify_failures(_outa166)[0])
-     and not any("G4L" in x for x in GT.classify_failures(_outa166)[1]))
-_g166 = (ROOT / "prompts" / "1.4_generate.md").read_text(encoding="utf-8")
-import re                                          # noqa: E402
-_v166 = re.search(r"\nversion: 1\.(\d+)\n", _g166)          # 판은 그 뒤에도 오른다(B190 1.11) — 1.10 아래로 내려가지 않는다
-show("ⓓ 생성 지시문 판 ≥ 1.10 · 그래프 입장 시험에 ⓒ 기수 시험(세 시험)",
-     bool(_v166) and int(_v166.group(1)) >= 10 and "ⓒ **기수 시험**" in _g166 and "**세 시험이 모두 예**" in _g166)
 # B211 ③ — 칸에 목록을 직접 만든 어댑터 → G4M FAIL(문면) · 짝 칸을 구분자로 이어 multi_value_groups로 넘기면 PASS(행 전개는 공용 코어)
-_src211 = (FX / "adapters" / "pfmea.py").read_text(encoding="utf-8")
+_src211 = (FX / "old_adapters" / "pfmea.py").read_text(encoding="utf-8")
 _wrap211 = {"list": ("    out[0]['cause'] = [out[0]['cause'], '원인 둘']\n", ""),
             "pair": ("    out[0]['cause'] += ';원인 둘'\n    out[0]['control_item_for_cause'] = '관리 하나;관리 둘'\n",
                      '\nADAPTER["expects"]["multi_value_groups"] = [["cause", "control_item_for_cause"]]\n'
@@ -359,21 +343,6 @@ _n166 = [(m["measurable"], m["split"]) for m in (_m166(("/x/a.xlsx", [("B166 신
 show("B166 리뷰 고침 — 표기의 연속 공백만 다른 새 대상은 한 대상 · 1과 1.0은 같은 값 · 이름이 같은 다른 표본은 다른 문서",
      _n166 == [(1, 1), (1, 0), (0, 0)], f"(잴 수 있는 대상 · 갈림) {_n166}")
 
-print("\n■ B100 ③ 지시문 · 자산 해시")
-_p14 = (ROOT / "prompts" / "1.4_generate.md").read_text(encoding="utf-8")
-_p13 = (ROOT / "prompts" / "1.3_interview.md").read_text(encoding="utf-8")
-from router import discover                       # noqa: E402
-_new = [l for l in _p14.splitlines() if "열 이름이 아니라 값으로" in l or "좌표 층 몫 + 지정 층 자기 골격" in l
-        or "하위 단이면 `process_ref`" in l] + [l for l in _p13.splitlines() if "상위\n" in l or "공정이 아닌가" in l]
-import re                                          # noqa: E402
-_lay_words = [w for w in discover()                # 층 이름 낱말(`process_ref` 같은 필드 이름은 아니다)
-              if any(re.search(rf"(?<![A-Za-z_]){re.escape(w)}(?![A-Za-z_])", l) for l in _new)]
-import subprocess                                 # noqa: E402
-_h = subprocess.run([sys.executable, str(ROOT / "tests" / "asset_hashes.py")], capture_output=True, text=True,
-                    cwd=str(ROOT), stdin=subprocess.DEVNULL)
-show("ⓓ 지시문 1.4(anchor 값 기준 · 좌표 블록 상위/하위 · 킷 조립 두 몫) · 1.3(모르면 묻는다) · 층 이름 0 · 자산 해시 일치",
-     len(_new) >= 4 and not _lay_words and _h.returncode == 0,
-     f"새 문장 {len(_new)} · 층 이름 {_lay_words} · 해시 rc {_h.returncode}")
 print("\n■ B100 ④ 집 이동 동치 (표·산문 × 층 둘 — 노드는 집 층 · 엣지는 문서 층)")
 import csv as _csv                                # noqa: E402
 import re as _re                                  # noqa: E402

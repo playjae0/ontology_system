@@ -277,7 +277,7 @@ def flatten(records, sep="."):
     `context`는 임의 딕셔너리가 계약이므로(CH2 2.2) 펴지 않는다. `meta`도 같다 —
     둘은 구조 필드이고 소비자가 role 핸들러가 아니라 시스템 코드다(C17).
     """
-    keep = {"context", "meta"}
+    keep = {"context", "meta", "carried"}            # 맥락 표지(`table_read.MARK` — B265)도 구조 필드다
     out, hits = [], 0
     for rec in records:
         r = {}

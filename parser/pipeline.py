@@ -17,7 +17,7 @@ import logging
 
 import inspect
 
-from . import deck as deck_mod, normalizer, preflight, reading as reading_mod, struct_map, struct_rule, tagger, validator
+from . import deck as deck_mod, normalizer, preflight, reading as reading_mod, struct_map, struct_rule, table_read, tagger, validator
 from .reader import head, read
 
 _LOG = logging.getLogger("onto.parser.pipeline")
@@ -641,7 +641,8 @@ def parse(adapter, doc_id, path, *, layer=None, revision="R1",
         seps=exp.get("multi_value_seps") or (
             [exp["multi_value_sep"]] if exp.get("multi_value_sep") else None),
         groups=exp.get("multi_value_groups") or (), fill=exp.get("fill_down"))   # 짝 묶음(B211 ②) · 빈 칸 이어받기(B217 ②)
-    rep.update({"coord_up": normalizer.coord_up(pieces)} if normalizer.coord_up(pieces) else {})   # 좌표 상위로 붙는 행 (B217 ②)
+    _up = normalizer.coord_up([table_read.seen(p) for p in pieces])     # 좌표 상위로 붙는 행 (B217 ②) — 맥락 값을 본 뒤(B265)
+    rep.update({"coord_up": _up} if _up else {})
     res.report["normalizer"] = rep
     pieces = mark_roles(pieces, sheet_roles)    # `ref` 시트의 조각에 표시를 단다
     pieces = _drop_images(res, pieces, no_images)
@@ -667,6 +668,8 @@ def parse(adapter, doc_id, path, *, layer=None, revision="R1",
     env = tagger.envelope(adapter, doc_id, path, pieces, revision=revision,
                           parsed_at=parsed_at, parser_version=PARSER_VERSION,
                           context=context)
+    if a.get("blank") is not None:
+        env["blank"] = dict(a["blank"])                              # 대응표의 빈 칸의 뜻 — 구축이 결측을 가른다(B265)
     _env_extras(env, res, doc_coord, dk_tally, nodes,
                 preflight.field_labels(raw, exp) if a.get("payload_kind") == "table" else None,
                 reading_mod.boxes(raw), rd_block, lk, interpret=it_block)
