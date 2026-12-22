@@ -3,7 +3,7 @@
  "suites": {
   "test_g1_g2": {
    "n": 87,
-   "secs": 4
+   "secs": 3
   },
   "test_places": {
    "n": 31,
@@ -27,47 +27,47 @@
   },
   "test_ingest_view": {
    "n": 80,
-   "secs": 37
+   "secs": 41
   },
   "test_coord": {
    "n": 117,
-   "secs": 15
+   "secs": 16
   },
   "test_catalog": {
    "n": 99,
-   "secs": 27
+   "secs": 29
   },
   "test_safety": {
    "n": 36,
-   "secs": 54
+   "secs": 58
   },
   "test_judge": {
    "n": 114,
-   "secs": 25
+   "secs": 24
   },
   "test_build": {
    "n": 84,
-   "secs": 23
+   "secs": 30
   },
   "test_rebuild": {
    "n": 52,
-   "secs": 23
+   "secs": 28
   },
   "test_g6_rehearsal": {
    "n": 17,
-   "secs": 6
+   "secs": 7
   },
   "test_structure": {
    "n": 123,
-   "secs": 37
+   "secs": 41
   },
   "test_g6_capture": {
    "n": 12,
-   "secs": 12
+   "secs": 14
   },
   "test_g6_close": {
    "n": 41,
-   "secs": 73
+   "secs": 87
   },
   "test_contract": {
    "n": 70,
@@ -95,11 +95,11 @@
   },
   "test_p2": {
    "n": 51,
-   "secs": 4
+   "secs": 5
   },
   "test_p3_register": {
    "n": 34,
-   "secs": 4
+   "secs": 5
   },
   "test_p3_prompt": {
    "n": 32,
@@ -107,11 +107,11 @@
   },
   "test_p3_gate": {
    "n": 36,
-   "secs": 2
+   "secs": 3
   },
   "test_p3_view": {
    "n": 19,
-   "secs": 3
+   "secs": 4
   },
   "test_p3_recover": {
    "n": 22,
@@ -119,7 +119,7 @@
   },
   "test_p3_screen": {
    "n": 37,
-   "secs": 4
+   "secs": 5
   },
   "test_p3_ledger": {
    "n": 16,
@@ -139,11 +139,11 @@
   },
   "verify_roundtrip": {
    "n": 50,
-   "secs": 0
+   "secs": 1
   },
   "test_site": {
    "n": 42,
-   "secs": 19
+   "secs": 21
   }
  },
  "log": [

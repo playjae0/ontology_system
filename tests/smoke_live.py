@@ -73,17 +73,17 @@ def _setup(code, out):
     for lay in FIX["layers"]:
         bootstrap(lay, echo=False)
     from cli.register import REVIEW
-    fx = [code / "tests/fixtures/old_adapters", code / "tests/fixtures/schemas", code / "tests/fixtures/fixtures/schemas", FX.FIXTURE_ADAPTERS]
+    fx = [code / "tests/fixtures/raw", code / "tests/fixtures/old_adapters", code / "tests/fixtures/schemas", code / "tests/fixtures/fixtures/schemas", FX.FIXTURE_ADAPTERS]
     find = lambda n: next(d / n for d in fx if (d / n).exists())                       # noqa: E731
     for dt, o in FIX["old_adapters"].items():                # 옛 표 어댑터(.py) 등록 — 이행(B265 ⓗ)의 재료 · 등록 표본은 검수 상태에
-        src = re.sub(r'"doc_type": "[^"]+"', f'"doc_type": {dt!r}', find(o["src"]).read_text(encoding="utf-8"), count=1)
+        src = re.sub(r'"doc_type": ["\'][^"\']+["\']', f'"doc_type": {dt!r}', find(o["src"]).read_text(encoding="utf-8"), count=1)
         src = src.replace('"header_row": 3,', f'"sheet": {o["sheet"]!r}, "header_row": 3,', 1) if o.get("sheet") else src   # 기존 양식의 시트 이름(B251)
         P.ensure(P.adapters(f"{dt}.py")).write_text(src, encoding="utf-8")
         sc = json.loads(find(o["schema"]).read_text(encoding="utf-8"))
         registry.register(dt, layer=o["layer"], adapter=f"adapters/{dt}.py", schema=f"schemas/{dt}.json", adapter_version="1.0",
                           approved_by="연기 시험", approved_at="2026-12-16T00:00:00+00:00")
         P.ensure(P.schemas(f"{dt}.json")).write_text(json.dumps({**sc, "doc_type": dt, "layer": o["layer"]}, ensure_ascii=False, indent=2), encoding="utf-8")
-        P.ensure(REVIEW / dt / "state.json").write_text(json.dumps({"doc_type": dt, "layer": o["layer"], "samples": [str(code / "tests/fixtures/raw" / o["sample"])]},
+        P.ensure(REVIEW / dt / "state.json").write_text(json.dumps({"doc_type": dt, "layer": o["layer"], "samples": [str(find(o["sample"]))]},
                                                                    ensure_ascii=False), encoding="utf-8")
     for name, spec in FIX["samples"].items():
         wb = openpyxl.load_workbook(code / "tests/fixtures/raw" / spec["from"])

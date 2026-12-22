@@ -56,7 +56,7 @@ KNOBS = {
                        "이상이면 FAIL(열이 뒤바뀌었거나 매핑이 틀렸다)",
                        "등록 관문 화면 G4I 줄 — 둘 다 골격에 맞은 m행 중 어긋남 k행 · 인입 공정 짝 표"),
     "blank_rate_gap": ("parser.table_read", ("BLANK_RATE_GAP",), "unit",
-                       "표 인입 안전망 — 필드마다 빈 칸 비율이 대응표의 등록 때 비율과 이 값 이상 다르면 그 문서를 멈추고 보고한다",
+                       "표 인입 안전망 — 필드마다 빈 칸 비율이 대응표의 등록 때보다 이 값 이상 늘면 그 문서를 멈추고 보고한다 · 줄면 참고 한 줄(B266)",
                        "인입 화면 「빈 칸 비율 어긋남」 줄 — 필드마다 등록 때 · 이번 비율"),
     "collect_limit": ("core.query.query", ("COLLECT_LIMIT",), "int",
                       "근거 수집 상한(청크)", "python run.py show dist evidence"),

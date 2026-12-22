@@ -521,22 +521,34 @@ def confirm(dt, layer, m, schema, by, sample):
 
 
 # ================================================================ 이행 — 옛 표 어댑터 → 대응표(같은 읽기만)
+#: 옛 생성 코드(B217 ~ B264 · 스켈레톤 · 참조 어댑터 · 컬럼 대응표 덧칠)가 `expects`에 쓴 키 전수 — 밖의 키가 든 어댑터는 바꾸지 않고 목록(B266)
+OLD_KEYS = {"sheet", "header_row", "header_labels", "data_start_row", "columns", "required", "fill_down", "ditto_mark", "context_key",
+            "int_fields", "multi_value_fields", "multi_value_seps", "multi_value_groups", "multi_value_field", "multi_value_sep", "sample_path"}
+DOC_CELL = ("_cell", "_pattern")                    # 문서 정보 칸(B250 — `<키>_cell` 셀 주소 · `<키>_pattern`) → 대응표 `doc_info`
+
+
+def unknown_keys(exp):
+    return sorted(k for k in exp if k not in OLD_KEYS and not k.endswith(DOC_CELL))
+
+
 def from_old(adapter, dt, name, s):
     exp = adapter.ADAPTER.get("expects") or {}
     cols = {c: [] for c in s.cols}
     for f, c in (exp.get("columns") or {}).items():
-        cols.setdefault(c, []).append(f)
-    fill, req = list(exp.get("fill_down") or []), list(exp.get("required") or [])
+        for x in ([c] if isinstance(c, str) else c):   # 한 필드 여러 열은 열 목록(B263 — `cs if len(cs) > 1 else cs[0]`)
+            cols.setdefault(x, []).append(f)
+    fd = exp.get("fill_down") or []
+    fill, req = list(fd.get("fields") or [] if isinstance(fd, dict) else fd), list(exp.get("required") or [])
     blank = {**{f: table_read.MUST for f in req}, **{f: table_read.CARRY for f in fill}}
     m = {"form": table_read.FORM, "doc_type": dt, "name": name, "map_version": 1, "payload_kind": "table",
          "sheet": exp.get("sheet"), "header_row": exp.get("header_row"),
          "header_labels": list(exp.get("header_labels") or []), "data_start_row": exp.get("data_start_row"),
          "data_end_row": None, "skip_rows": [], "columns": cols, "blank": blank,
          "approved_blank": {f: {"quote": "이행 — 기존 문답 결정", "by": "이행", "at": None} for f in fill},
-         "multi_value_fields": list(exp.get("multi_value_fields") or []),
-         "multi_value_seps": list(exp.get("multi_value_seps") or normalizer.DEFAULT_SEPS),
+         "multi_value_fields": list(exp.get("multi_value_fields") or [exp[k] for k in ("multi_value_field",) if exp.get(k)]),
+         "multi_value_seps": list(exp.get("multi_value_seps") or [exp[k] for k in ("multi_value_sep",) if exp.get(k)] or normalizer.DEFAULT_SEPS),
          "multi_value_groups": list(exp.get("multi_value_groups") or []), "context_key": exp.get("context_key") or "",
-         "int_fields": list(exp.get("int_fields") or []), "doc_info": {}, "evidence": [{"what": "이행", "quote": adapter.ADAPTER.get("adapter_version")}]}
+         "int_fields": list(exp.get("int_fields") or []), "doc_info": {k: v for k, v in exp.items() if k.endswith(DOC_CELL)}, "evidence": [{"what": "이행", "quote": adapter.ADAPTER.get("adapter_version")}]}
     m["blank_rate"] = table_read.blank_rates(m, s.raw)
     return m
 
@@ -557,46 +569,50 @@ def _diff(old, new):
     return sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
 
 
+def _one(dt, variant, p, tag):
+    """doc_type 하나 — 바꿨으면 그 이름 · 목록이면 그 줄 · 표가 아니면 None."""
+    old = table_read.load(p)
+    if old.ADAPTER.get("payload_kind") != "table":
+        return None
+    if bad := unknown_keys(old.ADAPTER.get("expects") or {}):
+        return {"doc_type": tag, "rows": [], "why": f"모르는 expects 키 {', '.join(bad)}"}
+    smp = [x for x in _samples(dt, variant) if x.exists()]
+    if not smp:
+        return {"doc_type": tag, "rows": [], "why": "등록 표본이 없다 — 대조할 수 없다"}
+    s = Sheet(read(str(smp[0])), (old.ADAPTER.get("expects") or {}).get("sheet"))
+    name = variant if variant != registry.BASE_VARIANT else Path(p).stem
+    m = from_old(old, dt, name, s)
+    diff = _diff(table_read.records(old, s.raw), [table_read.seen(x) for x in table_read.records(table_read.MapAdapter(m), s.raw)])
+    if diff:
+        return {"doc_type": tag, "rows": diff[:10], "n": len(diff), "why": "양식 고유 코드 — 대응표로 읽으면 다른 행이 있다"}
+    _write(paths.ensure(paths.maps(dt, f"{name}.json")), m)
+    registry.switch_to_map(dt, variant, f"maps/{dt}/{name}.json")
+    return tag
+
+
 def migrate():
     """`register migrate` — 등록된 표 어댑터(.py)마다 대응표를 짓고 등록 표본에서 옛 읽기와 새 읽기(맥락 표지까지)를 대조 ·
     같으면 바꾼다 · 다르면 목록(옛 읽기 그대로 — 목록이 0이 되면 다음 회차가 옛 읽기를 지운다)."""
     done, left = [], []
     for dt, variant, p in registry.adapter_variants():
         if p.suffix != ".py" or not p.exists():
-            continue
-        old = table_read.load(p)
-        if old.ADAPTER.get("payload_kind") != "table":
-            continue
+            continue                                   # 이미 대응표 — 건너뛴다(다시 쳐도 같은 결과)
         tag = dt if variant == registry.BASE_VARIANT else f"{dt}@{variant}"
-        smp = [x for x in _samples(dt, variant) if x.exists()]
-        if not smp:
-            left.append({"doc_type": tag, "rows": [], "why": "등록 표본이 없다 — 대조할 수 없다"})
-            continue
-        s = Sheet(read(str(smp[0])), (old.ADAPTER.get("expects") or {}).get("sheet"))
-        name = variant if variant != registry.BASE_VARIANT else Path(p).stem
-        m = from_old(old, dt, name, s)
-        try:
-            a = table_read.records(old, s.raw)
-            b = [table_read.seen(x) for x in table_read.records(table_read.MapAdapter(m), s.raw)]
-            diff = _diff(a, b)
+        try:                                           # doc_type 하나의 실패는 그 doc_type만 목록 · 이행은 끝까지 돈다(B266)
+            x = _one(dt, variant, p, tag)
         except Exception as e:
-            diff, a = ["읽기 실패"], None
-            why = f"{type(e).__name__}: {e}"
-        else:
-            why = "양식 고유 코드 — 대응표로 읽으면 다른 행이 있다"
-        if diff:
-            left.append({"doc_type": tag, "rows": diff[:10], "n": len(diff), "why": why})
-            continue
-        _write(paths.ensure(paths.maps(dt, f"{name}.json")), m)
-        registry.switch_to_map(dt, variant, f"maps/{dt}/{name}.json")
-        done.append(tag)
+            x = {"doc_type": tag, "rows": [], "why": f"읽기 실패 — {type(e).__name__}: {(str(e).splitlines() or [''])[0][:160]}"}
+        if isinstance(x, str):
+            done.append(x)
+        elif x:
+            left.append(x)
     lp = paths.ensure(paths.maps(OLD_LIST))
     _write(lp, left)
     print(f"■ 이행 — 바꿈 {len(done)} · 목록 {len(left)}")
     for t in done:
         print(f"   ✓ {t} — 대응표로 바꿨다(등록 표본에서 옛 읽기와 같다)")
     for x in left:
-        print(_screen.paint(f"   목록 — {x['doc_type']} · 다른 행 {x.get('n', 0)} {', '.join(x['rows'][:3])} · {x['why']}", "확인"))
+        print(_screen.paint(f"   목록 — {x['doc_type']} · " + (f"다른 행 {x['n']} {', '.join(x['rows'][:3])} · " if x.get("n") else "") + x["why"], "확인"))
     if left:
         print(f"   목록의 어댑터는 옛 읽기 그대로 · 목록: {paths.show(lp)}")
     return 0
