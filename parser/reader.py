@@ -705,6 +705,8 @@ def sheet_of(raw, expects=None):
         for sh in sheets:
             if sh.get("name") == want:
                 return sh, None
+        if (expects or {}).get("lone") and len(sheets) == 1:       # 대응표 — 적힌 이름이 없고 시트가 하나면 그 시트(B267 · 양식은 헤더 지문이 지킨다)
+            return sheets[0], None
         return None, {"reason": f"expects.sheet '{want}'인 시트가 없다",
                       "sheets": names}
     if len(sheets) == 1:

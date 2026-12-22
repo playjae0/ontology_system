@@ -121,6 +121,8 @@ def _run(argv):
         return table.migrate()
     if cmd == "lenses":
         return _cmd_lenses(rest)
+    if cmd in ("review", "confirm") and rest and generate.table_only(rest[0]):
+        return 2
     if cmd == "review":
         # 뷰 확인은 산문 등록의 자리다(표는 등록 한 화면이 승인까지 — B265) · 리허설은 전량
         coord = False if "--no-llm-coord" in rest else None

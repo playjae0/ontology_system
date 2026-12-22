@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """칸 1.4 — **공용 표 읽기**(B265): 대응표(`registry/maps/<doc_type>/<이름>.json`)가 곧 어댑터다 · 읽기 코드는 이 한 벌.
 
-대응표대로 **있는 그대로** 읽는다 — 병합은 펼친다(보이는 값) · 빈 칸과 〃는 값을 바꾸지 않는다 · 데이터 끝 행 · 건너뛸 행을
-따른다 · 전 열이 빈 행만 빈 행이다. 빈 칸의 뜻이 「윗행과 같음」(사람이 승인한 필드)인 빈 칸과 〃 칸은 값 칸을 빈 채 두고
+대응표대로 **있는 그대로** 읽는다 — 병합은 펼친다(보이는 값) · 빈 칸과 〃는 값을 바꾸지 않는다 · 데이터 시작부터 시트 끝까지 읽고
+표본의 꼬리 · 건너뛴 행과 **꼴이 같은 행만** 뺀다(표본의 행 번호로 자르지 않는다 — B267) · 전 열이 빈 행만 빈 행이다. 빈 칸의 뜻이 「윗행과 같음」(사람이 승인한 필드)인 빈 칸과 〃 칸은 값 칸을 빈 채 두고
 조각에 **맥락 표지** `carried: {필드: {"value", "row"}}`를 단다 — 그 값을 좌표 · 관계에 쓰는 것은 구축이다(`core/build/table.py`).
 
 옛 `.py` 어댑터도 `load`가 같이 받는다(이행 목록에 남은 것 — `cli/register/table.migrate`) · 파서는 core를 모른다(손잡이는 주입).
@@ -69,7 +69,7 @@ def adapter_of(m):
     named = {f: cs[0] for f, cs in fields_of(m).items()}
     return {"doc_type": m["doc_type"], "adapter_version": f"map-{m.get('name')}-{m.get('map_version', 1)}",
             "payload_kind": "table", "form": FORM, "map": m.get("name"),
-            "expects": {**({"sheet": m["sheet"]} if m.get("sheet") else {}), "header_row": hr,
+            "expects": {**_named(m), "header_row": hr,
                         "header_labels": list(m.get("header_labels") or []), "data_start_row": m.get("data_start_row"),
                         "columns": named, "multi_value_fields": list(m.get("multi_value_fields") or []),
                         "multi_value_seps": list(m.get("multi_value_seps") or normalizer.DEFAULT_SEPS),
@@ -90,26 +90,72 @@ def _cidx(c):
     return n
 
 
+def _named(m):
+    """대응표의 시트 — 이름이 묶였으면 그 이름(그 이름이 없고 문서의 시트가 하나면 그 시트 — `lone`) · 아니면 생략(유일한 시트)."""
+    return {"sheet": m["sheet"], "lone": True} if m.get("sheet") else {}
+
+
 def _sheet(m, raw):
     from parser.reader import sheet_of
-    return sheet_of(raw, {"sheet": m["sheet"]} if m.get("sheet") else {})[0] or {}
+    return sheet_of(raw, _named(m))[0] or {}
+
+
+class _Grid:
+    """시트 하나의 행 꼴 — 읽는 값(병합 펼침) · 찬 열 집합(가로 병합은 첫 열만) · 적힌 글자(펼치지 않음)."""
+
+    def __init__(self, m, raw):
+        self.sh = _sheet(m, raw)
+        self.own, self.cells = self.sh.get("cells") or {}, normalizer.expand_merged(self.sh)
+        self.cols = sorted(m.get("columns") or {}, key=_cidx)
+        self.first, self.last = int(m.get("data_start_row") or 1), int(self.sh.get("max_row") or 0)
+        box = [[normalizer._idx(x) for x in str(g).split(":", 1)] for g in self.sh.get("merged") or [] if ":" in str(g)]
+        self.side = {f"{normalizer._col(c)}{r}" for (c1, r1), (c2, r2) in box for r in range(r1, r2 + 1) for c in range(c1 + 1, c2 + 1)}
+
+    def values(self, r, cells=None):
+        cells = self.cells if cells is None else cells
+        return {c: "" if cells.get(f"{c}{r}") is None else str(cells.get(f"{c}{r}")).strip() for c in self.cols}
+
+    def filled(self, r):
+        return {c for c, v in self.values(r).items() if v and f"{c}{r}" not in self.side}
+
+    def written(self, r):
+        return {c: v for c, v in self.values(r, self.own).items() if v}
+
+
+def shapes(m, raw, end, skip):
+    """표본의 끝 행 · 건너뛴 행 → **꼴**(B267 — 다른 문서에는 행 번호가 아니라 이 꼴을 댄다): 꼬리 행마다 찬 열 집합 · 건너뛴 행마다
+    열 → 적힌 글자. 표본의 데이터 행이 드는 집합은 꼬리 꼴로 적지 않는다 — 데이터와 가를 수 없으면 읽는다(잃지 않는 쪽)."""
+    g = _Grid(m, raw)
+    data = [x for r in range(g.first, end + 1) if r not in skip for x in [g.filled(r)] if x]
+    tail = {tuple(sorted(x, key=_cidx)) for r in range(end + 1, g.last + 1) for x in [g.filled(r)] if x and not any(d <= x for d in data)}
+    skips = [x for r in skip for x in [g.written(r)] if x]
+    return {"tail_shape": sorted(map(list, tail)), "skip_shape": [x for i, x in enumerate(skips) if x not in skips[:i]]}
+
+
+def cut(m, raw):
+    """`(데이터 행 [(행, {열: 글자})], 꼬리로 뺀 행, 건너뛴 행)` — 데이터 시작 ~ 시트 끝 · 맨 아래에서 꼬리 꼴에 드는 행이 이어지는
+    동안만 빼고 · 건너뛸 행은 찬 열과 글자가 같은 행만 · 전 열이 빈 행은 뺀다. 꼴 기록이 없는 대응표는 시트 끝까지 다 읽는다."""
+    g = _Grid(m, raw)
+    tails, skips, last, tail = [set(x) for x in m.get("tail_shape") or []], m.get("skip_shape") or [], g.last, []
+    while tails and last >= g.first:
+        x = g.filled(last)
+        if x and not any(x <= t for t in tails):
+            break
+        tail += [last] if x else []
+        last -= 1
+    out, gone = [], []
+    for r in range(g.first, last + 1):
+        vs = g.values(r)
+        if skips and g.written(r) in skips:
+            gone.append(r)
+        elif any(vs.values()):
+            out.append((r, vs))
+    return out, sorted(tail), gone
 
 
 def rows(m, raw):
-    """데이터 행 `[(행, {열: 글자})]` — 시작 ~ 끝 · 건너뛸 행 밖 · 전 열이 빈 행은 뺀다 · 값은 글자 그대로(앞뒤 공백만)."""
-    sh = _sheet(m, raw)
-    cells = normalizer.expand_merged(sh)
-    cols = sorted(m.get("columns") or {}, key=_cidx)
-    end = int(m.get("data_end_row") or sh.get("max_row") or 0)
-    skip = set(m.get("skip_rows") or [])
-    out = []
-    for r in range(int(m.get("data_start_row") or 1), end + 1):
-        if r in skip:
-            continue
-        vs = {c: "" if cells.get(f"{c}{r}") is None else str(cells.get(f"{c}{r}")).strip() for c in cols}
-        if any(vs.values()):
-            out.append((r, vs))
-    return out
+    """데이터 행만(`cut`의 첫째)."""
+    return cut(m, raw)[0]
 
 
 def _parent(f, fs):
@@ -128,8 +174,10 @@ def read(m, raw, *, guard=True):
     carry = {f for f, v in (m.get("blank") or {}).items() if v == CARRY and f in (m.get("approved_blank") or {})}
     ints = set(m.get("int_fields") or ())
     last, eff_prev, out = {}, {}, []
-    data = rows(m, raw)
+    data, tail, gone = cut(m, raw)
     if guard:
+        if tail or gone:
+            print(f"   끝 뒤 {len(tail)}행 읽지 않음(꼬리 꼴) · 건너뜀 {len(gone)}행")
         _guard(m, data)
     for r, vs in data:
         rec, mark = {}, {}

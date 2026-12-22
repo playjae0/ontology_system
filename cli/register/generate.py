@@ -209,6 +209,15 @@ def _is_table(doc_type):
     return sc.get("payload_kind") != "prose"
 
 
+def table_only(dt):
+    """표 doc_type(등록분 · 확정 전에 멈춘 것)에 산문의 검수 명령을 쳤다 — 한 줄 안내 · 아니면 False(B267)."""
+    e, form = registry.lookup(dt), (_state(dt) or {}).get("form") or {}
+    if not (_is_table(dt) if e else form.get("verdict") == "table" and "samples" not in _state(dt)):
+        return False
+    print(f"[사용법] 표는 generate 한 화면에서 확정한다 — 다시 보려면 python -m cli.register generate {dt} {(e or {}).get('layer') or '<층>'} <표본>")
+    return True
+
+
 def cmd_generate(doc_type, layer, samples, hint="", revise=False, as_name=None, sheets=None):
     """① 생성 입구 — **표는 한 흐름**(새 doc_type · 같은 종류 다른 양식 · 같은 양식 새 판 — `cli/register/table.py`) · 산문은 기본 어댑터.
 
@@ -218,16 +227,22 @@ def cmd_generate(doc_type, layer, samples, hint="", revise=False, as_name=None, 
     if as_name:
         print(f"  ▶ 새 doc_type — '{doc_type}'은 그대로 두고 '{as_name}'으로 간다(스키마도 새로)")
         doc_type = as_name
+    from cli.register import samples as samples_mod
+    said = hint                               # 사람이 준 글 그대로 — 표 등록의 첫 「사람 말」(B267)
     if registry.lookup(doc_type) and _is_table(doc_type):
         _cmd_generate_guard(doc_type, layer, samples, True)
-        return table.run(doc_type, layer, samples, revise=revise)
+        return table.run(doc_type, layer, samples, revise=revise, hint=said,
+                         roles=samples_mod.sample_roles(doc_type, None, samples, spec=sheets, layer=layer, kind=None))   # 새 등록과 같은 관문
     if revise:
         _cmd_generate_revise(doc_type, layer)
     _cmd_generate_guard(doc_type, layer, samples, revise)
     from cli import _entry                 # 문서 머리줄 — 등록은 doc_type과 표본 수 (B99 ③)
     _entry.doc_header(f"{doc_type}(표본 {len(samples)}부)", f"{doc_type} · 층 {layer}")
-    from cli.register import samples as samples_mod
-    _fact = samples_mod.sheet_fact(samples_mod.sample_roles(doc_type, None, samples, spec=sheets, layer=layer, kind=None), None)
+    roles = samples_mod.sample_roles(doc_type, None, samples, spec=sheets, layer=layer, kind=None)
+    for x in samples:                         # 읽음 시트 0 — 형태를 잴 시트가 없다 · 까닭과 다음 줄(B267)
+        if roles.get(str(Path(x).resolve())) and "read" not in roles[str(Path(x).resolve())].values():
+            table.sample_raw(x, roles[str(Path(x).resolve())], doc_type, layer)
+    _fact = samples_mod.sheet_fact(roles, None)
     hint = "\n".join(x for x in (hint, _fact) if x)
     _r = _cmd_generate_form(doc_type, layer, samples, hint, revise)
     if _r is not None:
@@ -238,7 +253,7 @@ def cmd_generate(doc_type, layer, samples, hint="", revise=False, as_name=None, 
                          f"  근거 — 설정 파일 {gateway.config_sources()['read'] or '없음(환경변수만)'}\n"
                          f"  ▶ 다음 줄 — 단계별 원인을 본다:\n"
                          f"     python run.py llm-check")
-    return table.run(doc_type, layer, samples, revise=revise)
+    return table.run(doc_type, layer, samples, revise=revise, hint=said, roles=roles)
 
 
 def _use_basic(doc_type, layer, samples, hint, proposal, revise=False):
