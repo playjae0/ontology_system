@@ -15,7 +15,7 @@ from pathlib import Path
 
 from parser import normalizer
 
-#: 안전망 문턱 — 인입 문서의 필드별 빈 칸 비율이 등록 때 비율과 이만큼 이상 다르면 그 문서를 멈춘다(손잡이 `blank_rate_gap`)
+#: 안전망 문턱 — 인입 문서의 필드별 빈 칸 비율이 등록 때보다 이만큼 이상 늘면 그 문서를 멈춘다 · 줄면 한 줄 참고(손잡이 `blank_rate_gap` · B266)
 BLANK_RATE_GAP = 0.3
 #: 빈 칸의 뜻 — 닫힌 넷(문서 2)
 CARRY, UP, NONE, MUST = "윗행과 같음", "상위까지만 앎", "값 없음", "있어야 하는데 없음"
@@ -30,7 +30,7 @@ FORM = "map"
 
 
 class SafetyStop(ValueError):
-    """안전망 — 빈 칸 비율이 등록 때와 손잡이 이상 다르다 · 파싱은 그 문서를 멈추고 사유를 보고한다."""
+    """안전망 — 빈 칸 비율이 등록 때보다 손잡이 이상 늘었다 · 파싱은 그 문서를 멈추고 사유를 보고한다."""
 
 
 def load(path):
@@ -176,7 +176,9 @@ def blank_rates(m, raw=None, data=None):
 def _guard(m, data):
     base = m.get("blank_rate") or {}
     now = blank_rates(m, data=data)
-    bad = [(f, now[f], base[f]) for f in now if f in base and abs(now[f] - base[f]) >= BLANK_RATE_GAP]
+    bad = [(f, now[f], base[f]) for f in now if f in base and now[f] - base[f] >= BLANK_RATE_GAP]
+    for f in (f for f in now if f in base and base[f] - now[f] >= BLANK_RATE_GAP):   # 줄었다 — 대개 정상(더 채운 문서) · 멈추지 않는다(B266)
+        print(f"   안전망 참고 — '{f}' 빈 칸 {now[f]:.0%}(등록 때 {base[f]:.0%}) · 줄었다 — 멈추지 않음")
     if bad:
         raise SafetyStop("안전망 — " + " · ".join(f"'{f}' 빈 칸 {a:.0%}(등록 때 {b:.0%})" for f, a, b in bad)
                          + f" · 차이 손잡이 blank_rate_gap {BLANK_RATE_GAP} 이상 — 대응표 '{m.get('name')}'와 다른 문서다 · 이 문서를 멈춘다"
