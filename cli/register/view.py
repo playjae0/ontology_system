@@ -586,6 +586,8 @@ def _status_registered(doc_type, st, reg):
         ok, out, k = ok and _ok, out + "\n" + _out, k + len(samples)
         print(f"■ 등록됨 — {doc_type} · {name} · 지금 코드로 관문 {'PASS' if _ok else 'FAIL'} "
               f"({paths.show(ad)} · 표본 {len(samples)}부)")
+        if ad.suffix == ".json" and ad.exists() and isinstance(json.loads(ad.read_text(encoding="utf-8")).get("data_end_row"), int):
+            print("   끝 행이 행 번호로 적힌 옛 대응표 — 다시 등록하면 꼴로 적힌다(지금은 시트 끝까지 읽는다)")      # (B267)
     print(f"   렌즈 — {registry.lenses_of(doc_type)}"            # prose 추출이 보는 층 (B91 ①)
           + ("" if (reg or {}).get("lenses") else " (기본 — 등록 층 하나)"))
     if ok:

@@ -24,6 +24,11 @@ sys.path.insert(0, str(HERE.parent))                     # 부모의 격리 환�
 FIX = json.loads((HERE / "fixtures" / "smoke_live.json").read_text(encoding="utf-8"))
 
 
+def _ans(v):
+    """길의 답 — `{"$": 이름, …}`이면 공용 답(`common`)에 적은 자리만 바꾼 것(같은 표의 긴 답을 길마다 되풀이하지 않는다 — B267)."""
+    return {**FIX["common"][v["$"]], **{k: x for k, x in v.items() if k != "$"}} if isinstance(v, dict) and "$" in v else v
+
+
 def _child(code, answers, log, argv):
     """자식 — 전송 한 곳만 대역(지시문 머리로 지점을 안다 · 답은 지점별 고정) · 그다음은 `run.py` 그대로(`-c`면 그 코드)."""
     sys.path[:0] = [str(code), str(HERE)]
@@ -88,6 +93,12 @@ def _setup(code, out):
     for name, spec in FIX["samples"].items():
         wb = openpyxl.load_workbook(code / "tests/fixtures/raw" / spec["from"])
         ws = wb.active
+        if spec.get("stack"):                                # 데이터 4 ~ 33행을 아래로 되풀이 `[몇 벌, 사이 빈 행 수]` — 더 긴 같은 양식(B267 ⓐ)
+            k, gap = spec["stack"]
+            mg, n = [m.bounds for m in ws.merged_cells.ranges if m.min_row >= 4], 30 + gap
+            for i in range(1, k):
+                _ = [ws.cell(r + i * n, c, ws.cell(r, c).value) for r in range(4, 34) for c in range(1, 12) if ws.cell(r, c).value is not None]
+                _ = [ws.merge_cells(start_row=r1 + i * n, start_column=c1, end_row=r2 + i * n, end_column=c2) for c1, r1, c2, r2 in mg]
         if spec.get("insert"):                               # 열 하나를 끼우고 짝수 행의 값을 그리로(B263 — 한 필드를 두 열이 나눠 읽는 표)
             ws.insert_cols(c := spec["insert"])
             for r in range(4, ws.max_row + 1, 2):
@@ -124,6 +135,16 @@ def _setup(code, out):
         ws.title = spec.get("sheet", ws.title)
         if spec.get("extra"):                                # 앞에 다른 시트 하나(B251 — 읽음 시트는 등록 입구가 정한다)
             wb.create_sheet(spec["extra"], 0)["A1"] = "참고 메모"
+        if spec.get("hide"):                                 # 숨긴 시트 하나 더(B267 ⓓ)
+            hs = wb.create_sheet(spec["hide"])
+            hs["A1"], hs["B2"], hs.sheet_state = "옛 판", "보관", "hidden"
+        if spec.get("csv"):                                  # 같은 표의 CSV — 병합은 보이는 값으로(B267 ⓔ)
+            at = {(r, c): (m.min_row, m.min_col) for m in ws.merged_cells.ranges if m.min_row >= 3 for r in range(m.min_row, m.max_row + 1)
+                  for c in range(m.min_col, m.max_col + 1)}
+            with open(Path(out) / f"{name}.csv", "w", encoding="utf-8", newline="") as f:
+                __import__("csv").writer(f).writerows([[ws.cell(*at.get((r, c), (r, c))).value for c in range(1, ws.max_column + 1)]
+                                                       for r in range(1, ws.max_row + 1)])
+            continue
         wb.save(Path(out) / f"{name}.xlsx")
     from pptx import Presentation
     for name, body in FIX.get("decks", {}).items():          # 긴 본문 한 장(B258 — 구조 지도가 불리는 쪽)
@@ -134,7 +155,7 @@ def _setup(code, out):
 
 
 def _pty(argv, env, answers):
-    """pty 자식(B259 ⑦ — 사용자처럼) — 화면이 「>」로 멈추면 다음 답 · 답이 다하면 Ctrl-D · (화면 전문, rc)."""
+    """pty 자식(B259 ⑦ — 사용자처럼) — 화면이 「>」 · 「):」(시트 역할 관문)로 멈추면 다음 답 · 60초 조용하면 끊는다 · 답이 다하면 Ctrl-D · (화면 전문, rc)."""
     import pty
     import select
     import time
@@ -151,7 +172,10 @@ def _pty(argv, env, answers):
             buf, last = (buf + d, time.time()) if d else (buf, -1)
             if not d:
                 break
-        elif time.time() - last > 1.0 and buf.rstrip().endswith(b">"):
+        elif time.time() - last > 60:                        # 묻지도 끝나지도 않는다 — 걸린 길은 FAIL로 남긴다(B267)
+            os.kill(pid, 9)
+            break
+        elif time.time() - last > 0.5 and buf.rstrip().endswith((b">", b"):")):
             os.write(fd, (answers[i] + "\n").encode("utf-8") if i < len(answers) else b"\x04")
             i, last = i + 1, time.time()
     st = os.waitpid(pid, 0)[1]
@@ -184,7 +208,7 @@ def main(argv):
             Path(f"{log}.in").write_text("", encoding="utf-8")
             args = [re.sub(r"\{home([A-Z])\}", lambda m: str(tmp / m[1] / MOCK_HOME), a.replace("{s}", str(smp)).replace("{raw}", str(code / "tests/fixtures/raw")))
                     .replace("{home}", str(home)) for a in p["args"]]
-            child = ["--child", str(code), json.dumps(p.get("answers", {}), ensure_ascii=False), str(log), *args]
+            child = ["--child", str(code), json.dumps({k: _ans(v) for k, v in p.get("answers", {}).items()}, ensure_ascii=False), str(log), *args]
             env = {**_env(tmp / p["home"] / MOCK_HOME if p.get("home") else home), **p.get("env", {})}   # 다른 상태 폴더(B252 — 두 실행 비교) · 모드(B262)
             if "pty" in p:                                                                # 화면 전문은 단계 전문 파일에(B259 ⑦)
                 out, rc = _pty([str(Path(__file__).resolve()), *child], env, p["pty"])

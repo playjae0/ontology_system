@@ -75,8 +75,8 @@ def _col(i):
 class Sheet:
     """표본 시트 하나 — 병합 펼친 보이는 값 · 열 목록 · 글자 대조."""
 
-    def __init__(self, raw, sheet=None):
-        self.raw = raw
+    def __init__(self, raw, sheet=None, bind=None):
+        self.raw, self.bind = raw, bind          # bind — 대응표에 묶을 시트 이름(통합문서의 시트가 하나면 None · B267)
         self.sh = sheet_of(raw, {"sheet": sheet} if sheet else {})[0] or {}
         self.cells = normalizer.expand_merged(self.sh)
         self.R, self.C = int(self.sh.get("max_row") or 0), int(self.sh.get("max_col") or 0)
@@ -193,8 +193,7 @@ def as_answer(m):
     hr = preflight.span(m.get("header_row")) or (1, 1)
     q = {x.get("what"): x.get("quote") for x in m.get("evidence") or []}
     return {"header": {"from": hr[0], "to": hr[1], "quote": q.get("header", "")},
-            "data": {"start": m.get("data_start_row"), "end": m.get("data_end_row"), "skip": list(m.get("skip_rows") or []),
-                     "quote": q.get("data", "")},
+            "data": {"start": m.get("data_start_row"), **m["sample_rows"], "quote": q.get("data", "")},
             "columns": [{"col": c, "field": f, "quote": q.get(f"col {c}", "")} for c, fs in (m.get("columns") or {}).items()
                         for f in (fs or [""])],
             "blank": [{"field": f, "meaning": v, "quote": q.get(f"blank {f}", ""),
@@ -203,7 +202,22 @@ def as_answer(m):
             "fields": [], "edges": [], "said": []}
 
 
+def at_sample(m, s):
+    """지금 대응표를 **이 표본의 행 번호로** — 끝 행 · 건너뛸 행을 꼴로 다시 찾는다(꼴 기록이 없는 옛 대응표는 적힌 번호 그대로 · B267)."""
+    if "tail_shape" in m:
+        data, _tail, skip = table_read.cut(m, s.raw)
+        end = data[-1][0] if data else s.R
+    else:
+        end, skip = min(int(m.get("data_end_row") or s.R), s.R), [r for r in m.get("skip_rows") or [] if r <= s.R]
+    return {**{k: v for k, v in m.items() if k not in ("data_end_row", "skip_rows")}, "sample_rows": {"end": end, "skip": skip}}
+
+
 # ================================================================ 답 → 대응표
+def rows_ok(ans, s):
+    """헤더 · 데이터 행 번호가 표 안에서 차례인가 — 아니면 대응표를 세우지 않는다(막음 줄만 보인다 · B267)."""
+    return 1 <= ans["header"]["from"] <= ans["header"]["to"] < ans["data"]["start"] <= ans["data"]["end"] <= s.R
+
+
 def to_map(ans, s, dt, name, *, prev=None, words=()):
     hf, ht = int(ans["header"]["from"]), int(ans["header"]["to"])
     hr = hf if hf == ht else [hf, ht]
@@ -218,10 +232,9 @@ def to_map(ans, s, dt, name, *, prev=None, words=()):
           if x["meaning"] == table_read.CARRY and x["approve"] and x["approve"] in said}
     ok.update({f: v for f, v in keep.items() if blank.get(f) == table_read.CARRY and f not in ok})
     m = {"form": table_read.FORM, "doc_type": dt, "name": name, "map_version": int((prev or {}).get("map_version", 0)) + (1 if prev else 1),
-         "payload_kind": "table", "sheet": s.sh.get("name"), "header_row": hr,
-         "header_labels": preflight.header_labels(s.raw, hr, {"sheet": s.sh.get("name")}),
-         "data_start_row": int(ans["data"]["start"]), "data_end_row": int(ans["data"]["end"]),
-         "skip_rows": sorted(set(int(r) for r in ans["data"]["skip"])), "columns": cols, "blank": blank, "approved_blank": ok,
+         "payload_kind": "table", "sheet": s.bind, "header_row": hr,
+         "header_labels": preflight.header_labels(s.raw, hr), "data_start_row": int(ans["data"]["start"]),
+         "sample_rows": {"end": int(ans["data"]["end"]), "skip": sorted(set(int(r) for r in ans["data"]["skip"]))}, "columns": cols, "blank": blank, "approved_blank": ok,
          "multi_value_fields": [f for f in ans["multi"] if f], "multi_value_seps": list(normalizer.DEFAULT_SEPS),
          "multi_value_groups": list((prev or {}).get("multi_value_groups") or []), "context_key": ans.get("context_key") or "",
          "int_fields": list((prev or {}).get("int_fields") or []), "doc_info": (prev or {}).get("doc_info") or {},
@@ -230,6 +243,7 @@ def to_map(ans, s, dt, name, *, prev=None, words=()):
                      + [{"what": f"blank {x['field']}", "quote": x["quote"]} for x in ans["blank"]]
                      + [{"what": "사람 말", "quote": w} for w in words],
          "prompt_version": gateway.prompt_version(POINT)}
+    m.update(table_read.shapes(m, s.raw, **m["sample_rows"]))
     m["blank_rate"] = table_read.blank_rates(m, s.raw)
     return m
 
@@ -258,7 +272,7 @@ def problems(ans, s, schema, layer):
     names = set((schema.get("fields") or {}) if schema else ()) | set(STRUCT)
     hr = ans["header"]["to"] if 1 <= ans["header"]["to"] <= s.R else 1
     hf, ht, st, en = ans["header"]["from"], ans["header"]["to"], ans["data"]["start"], ans["data"]["end"]
-    if not (1 <= hf <= ht < st <= en <= s.R):
+    if not rows_ok(ans, s):
         out.append(("행", f"헤더 {hf}~{ht} · 데이터 {st}~{en}이 표 1~{s.R}행 안에서 차례가 아니다", ""))
     elif not s.has(ans["header"]["quote"], rows=range(hf, ht + 1)):
         out.append(("헤더", f"인용 {ans['header']['quote']!r}이 헤더 {hf}~{ht}행에 없다", ""))
@@ -324,7 +338,7 @@ def readback(m, s, schema):
     except Exception as e:                         # 읽기 자체가 서지 않는다 — 까닭 그대로
         return [("읽기", f"{type(e).__name__}: {e}", "")]
     if not recs:
-        out.append(("읽기", f"데이터 {m['data_start_row']}~{m['data_end_row']}행에서 조각 0", ""))
+        out.append(("읽기", f"데이터 {m['data_start_row']}~{m['sample_rows']['end']}행에서 조각 0", ""))
     fs = table_read.fields_of(m)
     have = {c: sum(1 for _r, vs in table_read.rows(m, s.raw) if vs[c]) for c in s.cols}
     for f, cs in fs.items():
@@ -387,12 +401,19 @@ def rows(m, s, bad):
 
 
 def top_line(m, s, bad, block):
+    if m is None:                              # 행 번호가 표 밖인 답 — 대응표가 없다 · 막음 줄만
+        print(_screen.paint(f"   막는 것 {len(block)}", "head"))
+        for p, why in block:
+            print(_screen.paint(f"   ✗ 막음 — {p}: {why}", "막음"))
+        return []
     rs = rows(m, s, bad)
-    data = table_read.rows(m, s.raw)
-    tail = [r for r in range((m.get("data_end_row") or s.R) + 1, s.R + 1) if s.filled(r)]
+    data, tail, _gone = table_read.cut(m, s.raw)
+    end, skip = m["sample_rows"]["end"], m["sample_rows"]["skip"]
+    like = sum(r > end for r, _vs in data)     # 끝 뒤인데 데이터와 같은 꼴 — 다른 문서의 데이터와 가를 수 없어 읽는다
     print(_screen.paint(f"   막는 것 {len(block)} · 확인 {sum(r[5] == '확인' for r in rs)} · 안 읽음 {sum(r[2] == '안 읽음' for r in rs)}", "head"))
-    print(f"   데이터 {m['data_start_row']} ~ {m.get('data_end_row') or s.R}행 · 읽는 행 {len(data)}"
-          + (f" · 건너뜀 {', '.join(map(str, m['skip_rows']))}" if m.get("skip_rows") else " · 건너뜀 없음")
+    print(f"   데이터 {m['data_start_row']} ~ {end}행 · 읽는 행 {len(data)}"
+          + (f" · 건너뜀 {', '.join(map(str, skip))}" if skip else " · 건너뜀 없음")
+          + (_screen.paint(f" · 끝 뒤 {like}행은 데이터와 같은 꼴이라 읽는다", "확인") if like else "")
           + (f" · 끝 뒤 {len(tail)}행 읽지 않음({tail[0]}~{tail[-1]} — {_screen.cut(' '.join(s.t(c, tail[0]) for c in s.filled(tail[0])), 30)})" if tail else ""))
     for p, why in block:
         print(_screen.paint(f"   ✗ 막음 — {p}: {why}", "막음"))
@@ -411,9 +432,8 @@ def diff_lines(a, b, s):
     ra, rb = {r[0]: r for r in rows(a, s, [])}, {r[0]: r for r in rows(b, s, [])}
     out = [f"   {c}열 {ra[c][2]} · {ra[c][3] or '—'} → {rb[c][2]} · {rb[c][3] or '—'}" for c in rb
            if c in ra and ra[c][2:4] != rb[c][2:4]]
-    for k, n in (("data_start_row", "데이터 시작"), ("data_end_row", "데이터 끝"), ("skip_rows", "건너뜀")):
-        if a.get(k) != b.get(k):
-            out.append(f"   {n} {a.get(k)} → {b.get(k)}")
+    out += [f"   {n} {x} → {y}" for n, x, y in (("데이터 시작", a["data_start_row"], b["data_start_row"]),
+            *((n, a["sample_rows"][k], b["sample_rows"][k]) for k, n in (("end", "데이터 끝"), ("skip", "건너뜀")))) if x != y]
     return out
 
 
@@ -428,7 +448,34 @@ def _maps_of(dt):
 
 
 def _same(m, s):
-    return m.get("header_labels") == preflight.header_labels(s.raw, m.get("header_row"), {"sheet": s.sh.get("name")})
+    return m.get("header_labels") == preflight.header_labels(s.raw, m.get("header_row"))
+
+
+def sample_raw(sample, roles, dt, layer):
+    """표본의 **읽음 시트 하나** `(그 시트만 든 원시, 묶을 시트 이름)` — 역할은 등록 입구의 관문(`samples.sample_roles` · B267) · 값 있는
+    시트가 하나면 그 시트 · 통합문서의 시트가 하나면(CSV 포함) 이름을 묶지 않는다 · 읽음 시트가 하나가 아니면 까닭과 다음 줄로 멈춘다."""
+    raw = read(str(sample))
+    shs = raw.get("sheets") or []
+    if len(shs) < 2:
+        return raw, None
+    reads = [n for n, r in roles.items() if r == "read"] if roles else [x["name"] for x in shs if any(_t(v) for v in (x.get("cells") or {}).values())]
+    if len(reads) != 1:
+        raise SystemExit(f"[등록] {Path(sample).name} — 읽음 시트가 {len(reads)}장이다({' · '.join(reads) or '없음'}) — 표 대응표는 한 시트를 읽는다\n"  # [상태]
+                         f"  근거 — {paths.show(paths.registry() / 'sheet_roles')} · 시트 " + " · ".join(f"{i}:{x['name']}" for i, x in enumerate(shs, 1)) + "\n"
+                         f"  ▶ 다음 줄: python -m cli.register generate {dt} {layer} {sample} --sheets \"<번호>:read *:ref\"")
+    return {**raw, "sheets": [x for x in shs if x["name"] == reads[0]]}, reads[0]
+
+
+def others(m, rest):
+    """나머지 표본 — 그 대응표로 읽히나(헤더 지문 · 읽기 — 인입과 같은 검사 · B267) · 아니면 막음 줄."""
+    out, ad = [], table_read.MapAdapter(m)
+    for name, raw in rest:
+        try:
+            why = "" if preflight.check(ad, raw)[0] and table_read.read(m, raw, guard=False) else "헤더 지문이 다르거나 읽은 행 0"
+        except Exception as e:                 # 읽기가 서지 않는다 — 까닭 그대로
+            why = f"{type(e).__name__}: {e}"
+        out += [(f"{name} — 다른 양식이다 · 따로 등록", why, "")] if why else []
+    return out
 
 
 def _round(dt, s, mats, schema, layer, *, now=None, said=None, draft=False):
@@ -443,10 +490,11 @@ def _round(dt, s, mats, schema, layer, *, now=None, said=None, draft=False):
     return ans, bad, sc
 
 
-def run(dt, layer, samples, revise=False):
-    """`register generate` 표 갈래 — 한 화면에서 끝난다(승인자 이름까지)."""
+def run(dt, layer, samples, revise=False, hint="", roles=None):
+    """`register generate` 표 갈래 — 한 화면에서 끝난다(승인자 이름까지) · `roles`는 등록 입구의 시트 역할 · `hint`는 첫 사람 말."""
     sample = Path(samples[0])
-    s = Sheet(read(str(sample)))
+    got = [sample_raw(x, (roles or {}).get(str(Path(x).resolve())), dt, layer) for x in samples]
+    s, rest = Sheet(got[0][0], bind=got[0][1]), [(Path(x).name, g[0]) for x, g in zip(samples[1:], got[1:])]
     schema = registry.schema_of(dt) if registry.lookup(dt) else None
     layer = (registry.lookup(dt) or {}).get("layer") or layer
     maps = _maps_of(dt)
@@ -460,14 +508,23 @@ def run(dt, layer, samples, revise=False):
         print(f"■ 표 대응표 — {dt}(층 {layer}) · 새 doc_type · 새 대응표 '{name}' · 스키마 {'있음' if schema else '없음 — 필드 초안도 판단이 낸다'}")
     if revise and schema:
         print("   --revise — 스키마도 다시 판단한다(필드 · 관계 초안을 판단이 고쳐 낸다 · 확정하면 스키마를 바꿔 쓴다)")
+    if rest:
+        print(f"   표본 {len(samples)}부 — 첫 부로 판단 · 나머지는 읽기 검사")
     mats = materials(s, schema, [m for _n, _p, m in maps], layer, revise=revise)
     draft = schema is None or revise           # 스키마 없음 · `--revise` — 필드 초안을 판단이 낸다
-    ans, bad, sc = _round(dt, s, mats, schema, layer, now=same[2] if same else None, draft=draft)
-    m = to_map(ans, s, dt, name, prev=same[2] if same else None)
-    block = [(p, w + (f" · 가까운 후보 {n}" if n else "")) for p, w, n in bad + readback(m, s, sc) + (kit(m, sc, sample) if sc else [])]
-    rs = top_line(m, s, bad, block)
-    table(rs)
-    words = []
+    prev = same[2] if same else None
+    now = at_sample(prev, s) if same else None
+    words = [hint] if hint else []
+
+    def stand(ans, bad, sc):
+        """답 → 대응표와 막는 것 — 행 번호가 표 밖이면 대응표 없이 어긋남만."""
+        m = to_map(ans, s, dt, name, prev=prev, words=words) if rows_ok(ans, s) else None
+        more = readback(m, s, sc) + (kit(m, sc, sample) if sc else []) + others(m, rest) if m else []
+        return m, [(p, w + (f" · 가까운 후보 {n}" if n else "")) for p, w, n in bad + more]
+
+    ans, bad, sc = _round(dt, s, mats, schema, layer, now=now, said=words, draft=draft)
+    m, block = stand(ans, bad, sc)
+    table(top_line(m, s, bad, block))
     while True:
         a = _screen.answer("   ▶ 고칠 말(Enter = 확정 · 「전체」 = 전 열 · q = 그만) > ", "text", eof=None,
                            need=_screen.need("register.table", "대응표", doc_type=dt))
@@ -475,24 +532,25 @@ def run(dt, layer, samples, revise=False):
             print(f"   멈췄다 — 등재하지 않았다 · 다시: python -m cli.register generate {dt} {layer} {sample}")
             return 1
         if a == "전체":
-            table(rows(m, s, bad), every=True)
+            table(rows(m, s, bad) if m else [], every=True)
             continue
         if a:
             words.append(a)
-            ans2, bad2, sc2 = _round(dt, s, mats, schema, layer, now=m, said=words, draft=draft)
-            if bad2:                           # 다시 물어도 어긋난다 — 그 말은 반영하지 않는다(대응표 그대로)
+            ans2, bad2, sc2 = _round(dt, s, mats, schema, layer, now=m or now, said=words, draft=draft)
+            if bad2 and (m or not rows_ok(ans2, s)):   # 다시 물어도 어긋난다 — 그 말은 반영하지 않는다(대응표 그대로)
                 for p, w, n in bad2:
                     print(_screen.paint(f"   ✗ {a} — {p}: {w}" + (f" · 가까운 후보 {n}" if n else ""), "막음"))
                 words.pop()
                 continue
-            m2 = to_map(ans2, s, dt, name, prev=same[2] if same else None, words=words)
+            m2, block = stand(ans2, bad2, sc2)
             for x in ans2["said"]:
                 print(_screen.paint(f"   {'✓' if x['done'] else '✗'} {x['quote']}" + ("" if x["done"] else f" — {x['why']}"), None if x["done"] else "막음"))
-            lines = diff_lines(m, m2, s)
-            print("\n".join(lines) if lines else "   바뀐 줄 없음")
-            m, ans, sc = m2, ans2, sc2
-            block = [(p, w) for p, w, _n in readback(m, s, sc) + (kit(m, sc, sample) if sc else [])]
-            top_line(m, s, [], block)
+            lines = diff_lines(m, m2, s) if m else []
+            print("\n".join(lines) if lines else "   바뀐 줄 없음" if m else "   행 번호가 섰다 — 대응표를 보인다")
+            first, m, bad, sc = m is None, m2, bad2, sc2
+            rs = top_line(m, s, bad, block)
+            if first:
+                table(rs)
             continue
         if block:
             print(_screen.paint(f"   막는 것 {len(block)} — 말로 고친다(등재하지 않는다)", "막음"))
@@ -539,12 +597,13 @@ def from_old(adapter, dt, name, s):
             cols.setdefault(x, []).append(f)
     fd = exp.get("fill_down") or []
     fill, req = list(fd.get("fields") or [] if isinstance(fd, dict) else fd), list(exp.get("required") or [])
-    blank = {**{f: table_read.MUST for f in req}, **{f: table_read.CARRY for f in fill}}
+    read_ = {f for fs in cols.values() for f in fs}      # 열 처분에 없는 필드는 빈 칸의 뜻도 없다(B267)
+    blank = {f: v for f, v in {**{f: table_read.MUST for f in req}, **{f: table_read.CARRY for f in fill}}.items() if f in read_}
     m = {"form": table_read.FORM, "doc_type": dt, "name": name, "map_version": 1, "payload_kind": "table",
          "sheet": exp.get("sheet"), "header_row": exp.get("header_row"),
          "header_labels": list(exp.get("header_labels") or []), "data_start_row": exp.get("data_start_row"),
-         "data_end_row": None, "skip_rows": [], "columns": cols, "blank": blank,
-         "approved_blank": {f: {"quote": "이행 — 기존 문답 결정", "by": "이행", "at": None} for f in fill},
+         "columns": cols, "blank": blank,
+         "approved_blank": {f: {"quote": "이행 — 기존 문답 결정", "by": "이행", "at": None} for f in fill if f in blank},
          "multi_value_fields": list(exp.get("multi_value_fields") or [exp[k] for k in ("multi_value_field",) if exp.get(k)]),
          "multi_value_seps": list(exp.get("multi_value_seps") or [exp[k] for k in ("multi_value_sep",) if exp.get(k)] or normalizer.DEFAULT_SEPS),
          "multi_value_groups": list(exp.get("multi_value_groups") or []), "context_key": exp.get("context_key") or "",
@@ -590,16 +649,26 @@ def _one(dt, variant, p, tag):
     return tag
 
 
+def tidy(p, tag):
+    """대응표에 든 **열 처분에 없는 필드**의 빈 칸 뜻을 지운다(B265 이행이 넣은 `fields` · `scope` — B267) — 지운 이름을 한 줄로."""
+    m = json.loads(p.read_text(encoding="utf-8"))
+    have = table_read.fields_of(m)
+    gone = sorted({f for k in ("blank", "approved_blank") for f in m.get(k) or {} if f not in have})
+    if gone:
+        _write(p, {**m, **{k: {f: v for f, v in (m.get(k) or {}).items() if f in have} for k in ("blank", "approved_blank")}})
+        print(f"   {tag} — 열 처분에 없는 필드의 빈 칸 뜻 지움 {' · '.join(gone)}")
+
+
 def migrate():
     """`register migrate` — 등록된 표 어댑터(.py)마다 대응표를 짓고 등록 표본에서 옛 읽기와 새 읽기(맥락 표지까지)를 대조 ·
     같으면 바꾼다 · 다르면 목록(옛 읽기 그대로 — 목록이 0이 되면 다음 회차가 옛 읽기를 지운다)."""
     done, left = [], []
     for dt, variant, p in registry.adapter_variants():
-        if p.suffix != ".py" or not p.exists():
-            continue                                   # 이미 대응표 — 건너뛴다(다시 쳐도 같은 결과)
+        if p.suffix not in (".py", ".json") or not p.exists():
+            continue
         tag = dt if variant == registry.BASE_VARIANT else f"{dt}@{variant}"
         try:                                           # doc_type 하나의 실패는 그 doc_type만 목록 · 이행은 끝까지 돈다(B266)
-            x = _one(dt, variant, p, tag)
+            x = _one(dt, variant, p, tag) if p.suffix == ".py" else tidy(p, tag)     # 이미 대응표면 바꾸지 않는다(다시 쳐도 같다)
         except Exception as e:
             x = {"doc_type": tag, "rows": [], "why": f"읽기 실패 — {type(e).__name__}: {(str(e).splitlines() or [''])[0][:160]}"}
         if isinstance(x, str):

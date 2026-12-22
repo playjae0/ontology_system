@@ -95,15 +95,14 @@ def suggest_read(doc, rows, kind, adapters=()):
     if kind == form_mod.PROSE or not rows:
         return rows
     raw = reader_mod.read(str(doc))
+    pick = []
     if adapters:
         from cli import scan as scan_mod
         mods = [scan_mod._load(Path(a)) for a in adapters]
         hit = {sh.get("name") for sh in raw.get("sheets") or [] for m in mods
                if scan_mod.match_detail({**raw, "sheets": [sh]}, m).get("candidate")}
         pick = [r for r in _live(rows) if r["name"] in hit]
-    elif any(r["suggest"] == "read" for r in rows):
-        pick = []
-    else:
+    if not pick and not (adapters and kind) and not any(r["suggest"] == "read" for r in rows):   # 등록(계열 없음)의 새 양식도 형태로 제안(B267)
         per = form_mod.judge_sheets(raw)
         pick = sorted((r for r in _live(rows) if per.get(r["name"]) == form_mod.TABLE), key=lambda r: -r["values"])[:1]
     for r in pick:

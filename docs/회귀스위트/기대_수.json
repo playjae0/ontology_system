@@ -3,19 +3,19 @@
  "suites": {
   "test_g1_g2": {
    "n": 87,
-   "secs": 3
+   "secs": 4
   },
   "test_places": {
    "n": 31,
-   "secs": 8
+   "secs": 7
   },
   "test_g3": {
    "n": 77,
-   "secs": 1
+   "secs": 2
   },
   "test_query": {
    "n": 104,
-   "secs": 12
+   "secs": 13
   },
   "test_ops": {
    "n": 62,
@@ -23,11 +23,11 @@
   },
   "test_intake": {
    "n": 97,
-   "secs": 17
+   "secs": 19
   },
   "test_ingest_view": {
    "n": 80,
-   "secs": 41
+   "secs": 38
   },
   "test_coord": {
    "n": 117,
@@ -35,7 +35,7 @@
   },
   "test_catalog": {
    "n": 99,
-   "secs": 29
+   "secs": 28
   },
   "test_safety": {
    "n": 36,
@@ -43,19 +43,19 @@
   },
   "test_judge": {
    "n": 114,
-   "secs": 24
+   "secs": 27
   },
   "test_build": {
    "n": 84,
-   "secs": 30
+   "secs": 23
   },
   "test_rebuild": {
    "n": 52,
-   "secs": 28
+   "secs": 24
   },
   "test_g6_rehearsal": {
    "n": 17,
-   "secs": 7
+   "secs": 8
   },
   "test_structure": {
    "n": 123,
@@ -63,11 +63,11 @@
   },
   "test_g6_capture": {
    "n": 12,
-   "secs": 14
+   "secs": 13
   },
   "test_g6_close": {
    "n": 41,
-   "secs": 87
+   "secs": 117
   },
   "test_contract": {
    "n": 70,
@@ -83,7 +83,7 @@
   },
   "test_p1_csv": {
    "n": 54,
-   "secs": 1
+   "secs": 2
   },
   "test_p1_form": {
    "n": 35,
@@ -95,7 +95,7 @@
   },
   "test_p2": {
    "n": 51,
-   "secs": 5
+   "secs": 4
   },
   "test_p3_register": {
    "n": 34,
@@ -107,11 +107,11 @@
   },
   "test_p3_gate": {
    "n": 36,
-   "secs": 3
+   "secs": 2
   },
   "test_p3_view": {
    "n": 19,
-   "secs": 4
+   "secs": 3
   },
   "test_p3_recover": {
    "n": 22,
@@ -119,7 +119,7 @@
   },
   "test_p3_screen": {
    "n": 37,
-   "secs": 5
+   "secs": 4
   },
   "test_p3_ledger": {
    "n": 16,
@@ -127,11 +127,11 @@
   },
   "test_p3_flow": {
    "n": 38,
-   "secs": 6
+   "secs": 7
   },
   "test_2a_gateway": {
    "n": 85,
-   "secs": 6
+   "secs": 8
   },
   "test_viewer": {
    "n": 62,
@@ -139,7 +139,7 @@
   },
   "verify_roundtrip": {
    "n": 50,
-   "secs": 1
+   "secs": 0
   },
   "test_site": {
    "n": 42,
