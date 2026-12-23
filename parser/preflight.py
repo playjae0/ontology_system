@@ -14,8 +14,11 @@ prose는 헤더 행이 없으므로 **분할 신호 상수의 존재**를 본다
 """
 from __future__ import annotations
 
+from collections import Counter
 import re
+import unicodedata
 
+from .namefold import key
 from .normalizer import _col, _idx
 from .reader import norm_label, sheet_of
 
@@ -23,7 +26,6 @@ from .reader import norm_label, sheet_of
 # `columns` 값은 전부 열문자이므로, 이 꼴이면 옛 뜻을 그대로 지켜야 한다. 헤더 라벨이
 # 마침 이 꼴이면(한 글자 대문자 헤더) 그 열은 열문자로 가리킨다.
 COL_LETTERS = re.compile(r"^[A-Z]{1,3}$")
-
 
 
 def span(hr):
@@ -54,19 +56,20 @@ def merged_names(sh, hr):
     """**헤더 이름 한 함수**(B215 ① — 범위 꼴) — `{열문자: 이름}`: 열마다 범위 안의 행을 **범위 안에서만** 병합 전개한 뒤
     위 → 아래로 읽고 빈 칸은 빼고 바로 위와 같은 글자는 하나로 ` › `로 잇는다."""
     a, b = span(hr)
-    cells = dict(sh.get("cells") or {})
+    own, C = sh.get("cells") or {}, sh.get("max_col") or 0
+    cells = {k: own.get(k) for r in range(a, b + 1) for c in range(1, C + 1) for k in [f"{_col(c)}{r}"]}
     for rng in sh.get("merged") or []:
         try:
             (c1, r1), (c2, r2) = (_idx(x) for x in str(rng).split(":", 1))
         except ValueError:
             continue
-        v = cells.get(f"{_col(c1)}{r1}")
+        v = own.get(f"{_col(c1)}{r1}")
         for r in range(max(r1, a), min(r2, b) + 1):
             for c in range(c1, c2 + 1):
                 if norm_label(cells.get(f"{_col(c)}{r}")) == "":
                     cells[f"{_col(c)}{r}"] = v
     out = {}
-    for c in range(1, (sh.get("max_col") or 0) + 1):
+    for c in range(1, C + 1):
         parts = []
         for r in range(a, b + 1):
             t = norm_label(cells.get(f"{_col(c)}{r}"))
@@ -86,50 +89,27 @@ def row_facts(sh, n=None):
             for k in [sum(1 for c in range(1, w + 1) if norm_label(cells.get(f"{_col(c)}{r}")))] for on in [[m for m in mg if m[1] <= r <= m[3]]]]
 
 
-def header_labels(raw, header_row, expects=None):
-    """그 행의 실물 헤더 문자열 배열 — 지문. 빈 셀은 건너뛴다.
+def row_names(sh, hr):
+    """**헤더 행의 이름**(B270) — `{열문자: 이름}`(왼쪽부터 · 빈 칸은 없다): 한 행이면 그 행에 적힌 글자 · 범위면 합친 이름(`merged_names`)."""
+    if is_range(hr):
+        return merged_names(sh, hr)
+    cells = sh.get("cells") or {}
+    return {c: v for i in range(1, (sh.get("max_col") or 0) + 1) for c in [_col(i)] for v in [norm_label(cells.get(f"{c}{hr}"))] if v}
 
-    **`format`을 보지 않는다**(B62 ①-a). 구판은 `format != "xlsx"`면 `[]`를 돌려줬고,
-    CSV 리더는 「xlsx로 위장하지 않는다」고 정직하게 `format: "csv"`를 내므로 **CSV
-    table 어댑터는 preflight를 통과할 수 없었다** — 선언한 열이 전부 `missing`이 된다
-    (실측: 19개 선언 · missing 19 · extra 0). 격자인가는 `sheets`가 답한다.
-    """
+
+def header_labels(raw, header_row, expects=None):
+    """그 행의 실물 헤더 문자열 배열 — 빈 셀은 건너뛴다 · **`format`을 보지 않는다**(B62 ①-a — 격자인가는 `sheets`가 답한다 · CSV도 같다)."""
     sh, err = sheet_of(raw, expects)
-    if err:
-        return []
-    if is_range(header_row):
-        return list(merged_names(sh, header_row).values())
-    out = []
-    for c in range(1, (sh.get("max_col") or 0) + 1):
-        v = norm_label(sh.get("cells", {}).get(f"{_col(c)}{header_row}"))
-        if v:
-            out.append(v)
-    return out
+    return [] if err else list(row_names(sh, header_row).values())
 
 
 def label_columns(raw, exp):
-    """헤더 라벨 → **열문자 리스트** (B64 ③ — 같은 라벨이 두 열에 있을 수 있다).
-
-    구판은 `{라벨: 열문자}` dict라 둘째 열이 앞 열을 덮어 **조용히 사라졌다**(사내
-    실측: 「Center」 두 열). 중복은 사람이 판정할 재료다 — 셋 다 살려 둔다.
-
-    **한 자리다** — 지문 스캔·orphan 복원·`columns` 해석이 이 함수를 부른다.
-    """
-    hr = exp.get("header_row")
+    """헤더 라벨 → **열문자 리스트** (B64 ③ — 같은 라벨이 두 열에 있을 수 있다 · 둘째 열이 앞 열을 덮지 않는다)."""
     sh, err = sheet_of(raw, exp)
-    if err or not hr:
-        return {}
     out = {}
-    if is_range(hr):
-        for c, lab in merged_names(sh, hr).items():
-            out.setdefault(lab, []).append(c)
-        return out
-    for addr, v in (sh.get("cells") or {}).items():
-        letters = "".join(ch for ch in str(addr) if ch.isalpha())
-        digits = "".join(ch for ch in str(addr) if ch.isdigit())
-        if digits and int(digits) == int(hr) and norm_label(v):
-            out.setdefault(norm_label(v), []).append(letters)
-    return {lab: sorted(cs, key=lambda c: (len(c), c)) for lab, cs in out.items()}
+    for c, lab in ({} if err or not exp.get("header_row") else row_names(sh, exp["header_row"])).items():
+        out.setdefault(lab, []).append(c)
+    return out
 
 
 def resolve_columns(raw, exp):
@@ -155,21 +135,19 @@ def resolve_columns(raw, exp):
     sh, err = sheet_of(raw, exp)
     if err:
         return dict(cols), []             # 시트 해석 실패는 관문이 따로 말한다
-    cells = sh.get("cells") or {}
-    labels = label_columns(raw, exp)
-    names = merged_names(sh, hr) if is_range(hr) else None        # 범위 꼴 — 합친 이름 (B215 ①)
+    labels, names = label_columns(raw, exp), row_names(sh, hr)
     out, bad = {}, []
 
     def one(field, v, *, in_list):
         """한 값 → 열문자 **리스트**(리스트 안에서는 펼쳐지므로 리스트로 돌려준다)."""
         v = str(v)
         if COL_LETTERS.match(v):
-            if not (names.get(v) if names is not None else norm_label(cells.get(f"{v}{hr}"))):
+            if not names.get(v):
                 bad.append({"field": field, "value": v, "reason": "empty",
                             "header_row": hr})
             return [v]
         hits = labels.get(norm_label(v)) or []
-        if not hits and names is not None:                       # 하위 글자 — 끝 마디가 맞는 열(같은 합친 이름이 먼저)
+        if not hits and is_range(hr):                       # 하위 글자 — 끝 마디가 맞는 열(같은 합친 이름이 먼저)
             hits = sorted((c for c, n in names.items() if n.split(" › ")[-1] == norm_label(v)), key=lambda c: (len(c), c))
         if not hits:
             bad.append({"field": field, "value": v, "reason": "not_found",
@@ -208,49 +186,172 @@ def field_labels(raw, exp):
     sh, err = sheet_of(raw, exp)
     if err or not hr:
         return {}
-    cells = sh.get("cells") or {}
-    names = merged_names(sh, hr) if is_range(hr) else None
-    out = {}
+    names, out = row_names(sh, hr), {}
     for field, v in resolve_columns(raw, exp)[0].items():
-        labs = [names.get(c, "") if names is not None else norm_label(cells.get(f"{c}{hr}")) for c in (v if isinstance(v, list) else [v])
-                if COL_LETTERS.match(str(c))]
+        labs = [names.get(c, "") for c in (v if isinstance(v, list) else [v]) if COL_LETTERS.match(str(c))]
         labs = list(dict.fromkeys(x for x in labs if x))
         if labs:
             out[field] = " / ".join(labs)
     return out
 
 
-def header_row_suspect(raw, exp):
-    """`columns`가 가리키는 열의 **헤더 셀이 비어 있나** — 비면 detail, 아니면 `None`.
+# ================================================================ 맞추기 — (양식, 시트) → 그 문서에서의 자리 (B270)
+def _registered(adapter):
+    """양식의 **등록 때 자리** — 헤더 행 · 데이터까지의 간격 · 이름 목록 · 열문자 → 이름 차례(`at`) · 필요한(필드로 읽는) 열.
 
-    시스템이 헤더 문자열을 채우기 **전에** 위치를 검증하는 자리다(B62 ①-c). 채우는
-    일은 결정적이지만 **`header_row`가 틀렸으면 결정적으로 틀린 값을 채운다** — 빈
-    행을 읽어 `header_labels`를 `[]`로 덮어쓰면 표류 감지가 조용히 죽는다.
-    """
-    hr, cols = exp.get("header_row"), (exp.get("columns") or {})
-    if not hr or not cols:
-        return None
-    sh, err = sheet_of(raw, exp)
-    if err:
-        return None                       # 시트 해석 실패는 check()가 따로 말한다
+    대응표에는 이름 목록과 열 목록이 따로 있다 — 수가 같으면 차례대로 잇고, 이름 없는 열이 섞였으면 등록 때의 인용(없으면 필드 이름)으로
+    잇는다 · 한 가지로 정해지지 않는 열은 `at`에 없다(이름 없는 열로 다룬다). 옛 어댑터의 필요한 열을 모르면 `need`는 None."""
+    m, a = getattr(adapter, "map", None), adapter.ADAPTER if hasattr(adapter, "ADAPTER") else adapter
+    exp = a.get("expects") or {}
+    labels = [norm_label(x) for x in exp.get("header_labels") or []]
+    hint, wide = {}, 0
+    for f, cs in ((exp.get("columns") or {}) if not m else {}).items():      # 옛 어댑터 — 필드 → 열문자(라벨이면 그 이름의 자리)
+        for c in cs if isinstance(cs, (list, tuple)) else [cs]:
+            c = str(c) if COL_LETTERS.match(str(c)) else next((_col(i + 1) for i, x in enumerate(labels) if key(x) == key(c)), None)
+            hint.setdefault(c, []).append(f)
+    if m:
+        quote = {x.get("what"): x.get("quote") for x in m.get("evidence") or []}
+        hint, wide = {c: [quote.get(f"col {c}") or f for f in fs] for c, fs in m["columns"].items() if fs}, len(m["columns"])
+    need = sorted((c for c in hint if c), key=lambda c: (len(c), c))
+    tell = {**{c: [v] for x in (m or {}).get("skip_shape") or [] for c, v in x.items() if c not in hint}, **{c: hint[c] for c in need}}   # 되풀이된 헤더도 이름을 말한다
+    line = sorted(tell, key=lambda c: (len(c), c))
+    num = {c: _idx(f"{c}1")[0] - 1 for c in line}
+    spare = max([wide, len(labels), *(n + 1 for n in num.values())]) - len(labels)
+    fits = {c: [i for i in range(max(0, num[c] - spare), min(num[c] + 1, len(labels)))
+                if not spare or any(key(h) in (key(labels[i]), key(labels[i].split(" › ")[-1])) for h in tell[c])] for c in line}
+    at, lo, hi = {}, {}, {}
+    for cs, out, edge, pick in ((line, lo, -1, min), (line[::-1], hi, len(labels), max)):     # 왼쪽부터 · 오른쪽부터 이어 같은 답이면 정해진 것
+        for c in cs:
+            ok = [i for i in fits[c] if (i > edge if pick is min else i < edge)]
+            if ok:
+                out[c] = edge = pick(ok)
+    at = {c: i for c, i in lo.items() if hi.get(c) == i}
+    pins = [(-1, -1), *((num[c], i) for c, i in at.items()), (len(labels) + spare, len(labels))]
+    at.update({_col(c1 + k + 1): i1 + k for (c1, i1), (c2, i2) in zip(pins, pins[1:]) if c2 - c1 == i2 - i1 for k in range(1, i2 - i1)})   # 빈 이름이 끼지 않은 구간은 차례대로
+    hr = exp.get("header_row")
+    end = (span(hr) or (0, 0))[1]
+    return {"hr": hr, "gap": (exp.get("data_start_row") or end + 1) - end, "labels": labels, "keys": [key(x) for x in labels], "at": at, "old": not m,
+            "need": need if m or exp.get("columns") else None, "hint": hint, "cols": list(m["columns"]) if m else need}
+
+
+def _fit(reg, names, hr):
+    """등록 때 자리 ↔ 헤더 한 행의 이름 — 열을 이름으로 잇는다(같은 이름이 여럿이면 왼쪽부터 · 수가 다르면 맞지 않는다)."""
+    ks, n, have = reg["keys"], Counter(reg["keys"]), {}
+    for c, x in names.items():
+        have.setdefault(key(x), []).append(c)
+    to, lost, order = {}, [], [key(x) for x in names.values()] == ks
+    absent = {ks[reg["at"][c]] for c in reg["need"] or () if c in reg["at"]} - set(have)
+    for c, i in reg["at"].items():
+        cs, nth, needed = have.get(ks[i], []), ks[:i].count(ks[i]), c in (reg["need"] or ())
+        if needed and len(cs) != n[ks[i]]:
+            lost.append(reg["labels"][i] + (f"(같은 이름 {len(cs)}열 — 등록 때 {n[ks[i]]}열)" if cs else ""))
+        elif nth < len(cs) and c in reg["cols"]:
+            to[c] = cs[nth]
+    put = {c: x for c, x in to.items() if c in (reg["need"] or ())}
+    stay = all(c == x for c, x in put.items())
+    for c in (c for c in reg["cols"] if c not in reg["at"]):            # 등록 때 이름이 없던 열 — 이름 있는 필요한 열이 다 제자리일 때만 그 열문자
+        if (stay and order) or (stay and put and c not in names):
+            to[c] = c
+        elif c in reg["need"]:
+            lost.append(f"{c}열(등록 때 이름 없음)")
+        elif c not in names and c not in to.values():
+            to[c] = c
+    rest = [c for c, x in names.items() if key(x) in n and c not in to.values()]       # 등록 때 있던 이름의 안 읽는 열 — 꼬리 · 빈 행을 볼 때 센다
+    left = Counter(n)
+    left.subtract(key(x) for x in names.values())
+    seen, new = Counter(), []
+    for x in names.values():
+        seen[key(x)] += 1
+        new += [x] if seen[key(x)] > n[key(x)] else []
+    gone = [x for k, x in dict(zip(ks, reg["labels"])).items() if left[k] > 0]
+    exact = not new and not gone
+    if reg["need"] is None:                                               # 필요한 열을 모르는 옛 어댑터 — 이름 차례가 그대로일 때만
+        lost, stay = gone, order
+    moved = reg["old"] and not lost and not (stay and hr == reg["hr"])
+    if moved and order and hr == reg["hr"]:                               # 이름 없는 열이 섞인 옛 양식 — 필드 이름이 이 자리를 가리키면 등록 때 자리다
+        hits = lambda at: sum(key(f) == key(at(c)) for c in reg["need"] for f in reg["hint"][c])       # noqa: E731
+        moved = hits(names.get) <= hits(lambda c: reg["labels"][reg["at"][c]] if c in reg["at"] else "")
+    return {"ok": not lost and not moved, "header_row": hr, "data_start_row": span(hr)[1] + reg["gap"], "columns": to, "rest": rest, "lost": list(dict.fromkeys(lost)),
+            "new": new, "gone": gone, "exact": exact, "same": hr == reg["hr"] and list(names.values()) == reg["labels"] and all(c == x for c, x in to.items()), "moved": moved,
+            "shift": [f"{reg['labels'][reg['at'][c]]} {c} → {x}" for c, x in put.items() if c != x], "overlap": sum(min(v, len(have.get(k, []))) for k, v in n.items()),
+            "absent": len(absent), "was": reg["hr"]}
+
+
+_FIRST = {}                                       # 시트(칸 사전) → 첫 글자마다 서로 다른 글자 — 양식이 여럿이어도 시트는 한 번 훑는다
+
+
+def _hits(sh, want):
+    """시트 전체에서 그 이름들이 적힌 행 — `{행: {이름 열쇠}}`(첫 글자가 같은 것만 접는다 · 호환 문자로 적힌 글자는 늘 접는다)."""
     cells = sh.get("cells") or {}
-    if is_range(hr):                                             # 범위 꼴 — 범위 안 모든 행이 빈 열 (B215 ①)
-        names = merged_names(sh, hr)
-        cells = {**cells, **{f"{c}{hr}": n for c, n in names.items()}}
-    # **해석된 열문자만 본다**(B64 ①) — 값이 헤더 라벨이면 `"Center3"` 같은 주소를
-    # 찾다가 「비었다」고 말한다(사내 실측: `empty_columns`에 라벨이 그대로 떴다).
-    # 라벨의 처분은 `resolve_columns`가 세 갈래로 가른다.
-    empty = sorted({x for v in cols.values()
-                    for x in (v if isinstance(v, (list, tuple)) else [v])
-                    if isinstance(x, str) and COL_LETTERS.match(x)
-                    and not norm_label(cells.get(f"{x}{hr}"))})
-    if not empty:
-        return None
-    got = [norm_label(cells.get(f"{_col(c)}{hr}"))
-           for c in range(1, (sh.get("max_col") or 0) + 1)]
-    return {"reason": f"header_row 의심 — {sh.get('name')}!{rows_text(hr)}행에서 읽힌 값: "
-                      f"{[g for g in got if g][:5]}",
-            "empty_columns": empty, "header_row": hr}
+    if _FIRST.get(id(cells), (None,))[0] is not cells:
+        by = {}
+        for v in set(cells.values()):
+            t = v if isinstance(v, str) else str(v)
+            by.setdefault(t.lstrip()[:1].lower() if t.isascii() or unicodedata.is_normalized("NFKC", t) else "", []).append(v)
+        if len(_FIRST) > 7:
+            _FIRST.clear()
+        _FIRST[id(cells)] = (cells, by)
+    by = _FIRST[id(cells)][1]
+    hit = {v: k for c in {"", *(k[:1] for k in want)} for v in by.get(c, ()) if v is not None for k in [key(norm_label(v))] if k in want}
+    rows = {}
+    for a, v in cells.items():
+        if v in hit:
+            rows.setdefault(int(a.lstrip("ABCDEFGHIJKLMNOPQRSTUVWXYZ")), set()).add(hit[v])
+    return rows
+
+
+def match(adapter, sh):
+    """**맞추기 함수 하나**(B270 — 결정적 · LLM 0) — (양식, 시트) → 그 문서에서의 자리: `ok` · 헤더 행 · 데이터 시작 · `columns {등록 때 열문자: 이
+    문서의 열문자}` · `lost` 없는 필요한 열 · `new` 등록 때 없던 열 · `gone` 없어진 열 · `exact` 이름이 전부 같다 · `same` 자리까지 같다 ·
+    `moved` 옛 어댑터인데 자리가 다르다. 헤더 행은 등록된 행 → 시트 전체를 위에서부터(필요한 열의 이름이 다 있는 첫 행) · 없으면 가장 가까운 행."""
+    reg = _registered(adapter)
+    a, b = span(reg["hr"])
+    on = lambda r: _fit(reg, row_names(sh, [r, r + b - a] if b > a else r), [r, r + b - a] if b > a else r)        # noqa: E731
+
+    def snug(f):
+        """여러 줄 헤더 — 한 줄 어긋난 창도 필요한 이름을 다 가질 수 있다: 이웃한 창(세로 병합 가운데서 시작하지 않는 것) 가운데 이름이 가장
+        많이 겹치는 것 · 같으면 아래 것(위의 빈 줄까지 헤더로 보지 않는다)."""
+        if b == a:
+            return f
+        cut = {r for g in sh.get("merged") or [] if ":" in str(g) for (_c, r1), (_d, r2) in [[_idx(x) for x in str(g).split(":", 1)]] for r in range(r1 + 1, r2 + 1)}
+        near = [on(r) for r in range(max(1, span(f["header_row"])[0] - b + a), span(f["header_row"])[1] + 1) if r not in cut]
+        return max([f, *(x for x in near if x["ok"] or x["moved"])], key=lambda x: (x["overlap"], -len(x["new"]), x["header_row"][0]))
+    got = on(a)
+    names = [reg["labels"][reg["at"][c]] for c in reg["need"] if c in reg["at"]] if reg["need"] is not None else reg["labels"]
+    if got["ok"] or not names:
+        return snug(got) if got["ok"] else got
+    want = {key(x) for n in names for x in (n.split(" › ") if b > a else [n])}
+    rows, best, full = _hits(sh, want), [], None
+    for r in sorted({x - d for x in rows for d in range(b - a + 1) if x > d}):
+        n = len(set().union(*(rows.get(r + d, ()) for d in range(b - a + 1))))
+        best += [(-n, r)] if n < len(want) else []
+        if n == len(want):
+            f = on(r)
+            if f["ok"] or f["moved"]:
+                return snug(f)
+            full = full or (None if f["absent"] else f)
+    if full:                                                              # 이름은 다 있는데 같은 이름의 수가 다르다
+        return full
+    if best:                                                              # 다 있는 행이 없다 — 까닭은 가장 가까운 행으로 말한다
+        f = on(min(best)[1])
+        got = f if len(f["lost"]) < len(got["lost"]) else got
+    return got
+
+
+def places(adapter, raw):
+    """양식 하나가 읽을 **시트** — `(맞는 시트 [(시트, 자리)], 본 시트 전부)`: 묶인 이름의 시트가 맞으면 그것 · 아니면 맞는 보이는 시트 전부(둘 이상이면
+    사람이 정한다). 사람이 정한 읽음 시트가 있으면 `raw`에 그 시트만 들어온다."""
+    shs, name = raw.get("sheets") or [], ((adapter.ADAPTER if hasattr(adapter, "ADAPTER") else adapter).get("expects") or {}).get("sheet")
+    seen = [(sh, match(adapter, sh)) for sh in shs]
+    hit = [x for x in seen if x[1]["ok"]]
+    if len(shs) > 1:
+        hit = [x for x in hit if x[0].get("name") == name] or [x for x in hit if "state" not in x[0]]      # 리더는 숨긴 시트에만 상태를 싣는다
+    return hit, seen
+
+
+def nearest(seen):
+    """맞는 시트가 없을 때 — 가장 가까운 시트 `(시트, 자리)`(옛 자리 어긋남 → 없는 필요한 열이 적은 것 → 많이 겹치는 것)."""
+    return min(seen, key=lambda x: (not x[1]["moved"], len(x[1]["lost"]), -x[1]["overlap"]), default=(None, None))
 
 
 PROSE_SIGNALS = ("heading_pattern", "split_on", "indent", "bold", "text_column",
@@ -343,21 +444,16 @@ def check(adapter, raw):
         detail["reason"] = "expects에 header_row/header_labels가 없다 (D-29 필수)"
         return False, detail
 
-    # **시트 해석 실패는 그 자체가 표류다**(B62 ①-b) — 어느 시트인지 정해지지
-    # 않은 채로 헤더를 읽으면 그 선택이 어디에도 안 남는다.
-    _sh, _err = sheet_of(raw, exp)
-    if _err:
-        detail.update(_err)
-        detail["reason"] = _err["reason"]
-        return False, detail
-    suspect = header_row_suspect(raw, exp)
-    if suspect:
-        detail.update(suspect)
-        return False, detail
-    # **선언은 정규화해서 맞춘다** — 실물 쪽만 정규화하면 같은 셀이 다르게 읽힌다.
-    declared = [norm_label(h) for h in declared]
-    actual = header_labels(raw, hr, exp)
-    detail.update({"declared": declared, "actual": actual, "sheet": _sh.get("name"), "header_row": hr,
-                   "missing": [h for h in declared if h not in actual],
-                   "extra": [h for h in actual if h not in declared]})
-    return not detail["missing"] and not detail["extra"], detail
+    hit, seen = places(adapter, raw)
+    names = [sh.get("name") for sh, _f in (hit if len(hit) > 1 else seen)]
+    if len(hit) != 1 and len(seen) != 1:                          # 어느 시트인지 정해지지 않은 채로 읽지 않는다 (B62 ①-b)
+        detail["sheets"] = names
+        if not seen or hit:
+            detail["reason"] = f"시트를 정해야 한다 — 맞는 시트: {names}" if hit else "읽음 시트가 없다 — 격자 포맷이 아니거나 읽음(read)으로 고른 시트가 없다"
+            return False, detail
+    sh, f = hit[0] if hit else nearest(seen)
+    detail.update({"declared": [norm_label(h) for h in declared], "sheet": sh.get("name"), "header_row": f["header_row"], "missing": f["gone"] if f["lost"] else [],
+                   "extra": f["new"], "lost": f["lost"], "fit": f})
+    if not f["ok"]:
+        detail["reason"] = ("옛 어댑터는 자리가 같아야 읽는다" if f["moved"] else f"없는 필요한 열: {', '.join(f['lost'])}")
+    return f["ok"], detail

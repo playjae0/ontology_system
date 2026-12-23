@@ -87,7 +87,8 @@ _sx66 = _s66.scan(RAW / "CP01.xlsx", _cpa66)
 _sc66 = _s66.scan(RAW / "CP01.csv", _cpa66)
 show("①ⓑ 같은 표의 두 포맷이 **같은 어댑터에서 같은 후보 판정**을 받는다",
      _sx66["candidates"] == _sc66["candidates"] == ["cp"]
-     and _sx66["details"] == _sc66["details"],
+     and [{k: v for k, v in d.items() if k not in ("sheet", "hits")} for d in _sx66["details"]]
+     == [{k: v for k, v in d.items() if k not in ("sheet", "hits")} for d in _sc66["details"]],      # 시트 이름은 포맷마다 다르다(CSV = 파일 이름)
      f"xlsx {_sx66['candidates']} · csv {_sc66['candidates']}")
 _sel66 = _i66.select(RAW / "CP01.csv", adapter_paths=_cpa66)
 show("①ⓒ doc-type 없이 넣은 CSV를 **스캔이** 고른다 (by == scan)",

@@ -31,11 +31,11 @@ show("선택 — 비정형(pptx)은 스캔하지 않는다 · 지정 필수",
 # **`form`이 근거에 붙었다**(B58 ④ · 문서 1 C37) — 형태 판정은 선택을 바꾸지
 # 않지만 **기록은 남긴다**: 문턱 조정과 애매 구간 측정의 유일한 재료다.
 # 키 집합을 못박는 것은 몰래 늘어나는 것을 막는 장치라, 늘릴 때 이름을 적는다.
-_hsel = IG.select(_RAW / "CP02_drift.xlsx", doc_type="cp")
-show("선택 — --doc-type 지정은 스캔 없이 그것으로 (사람 지정 기록)",
+_hsel = IG.select(_RAW / "CP01.xlsx", doc_type="cp")
+show("선택 — --doc-type 지정도 맞춰 보고 고른다 (사람 지정 기록 · 시트와 헤더 행) · 필요한 열이 없으면 멈춘다",
      _hsel["status"] == "chosen"
-     and {k: v for k, v in _hsel["basis"].items() if k != "form"}
-     == {"by": "human", "doc_type": "cp"},
+     and {k: v for k, v in _hsel["basis"].items() if k not in ("form", "at")} == {"by": "human", "doc_type": "cp"} and "헤더 3행" in _hsel["basis"]["at"]
+     and IG.select(_RAW / "CP02_drift.xlsx", doc_type="cp").get("stop"),
      str(_hsel["basis"])[:60])
 show("선택 — 근거에 형태 판정이 함께 남는다 (C37 — 기록이 이 기능의 절반이다)",
      (_hsel["basis"].get("form") or {}).get("verdict") == "table"

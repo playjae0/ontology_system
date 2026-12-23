@@ -196,12 +196,169 @@ def _setup(code, out):
                                                        for r in range(1, ws.max_row + 1)])
             continue
         wb.save(Path(out) / f"{name}.xlsx")
+    for name, sheets in FIX.get("books", {}).items():       # 시트 여럿 통합문서(B270)
+        _book(code, Path(out) / f"{name}.xlsx", sheets, FIX["ops"])
     from pptx import Presentation
     for name, body in FIX.get("decks", {}).items():          # 긴 본문 한 장(B258 — 구조 지도가 불리는 쪽)
         d = Presentation()
         sl = d.slides.add_slide(d.slide_layouts[1])
         sl.shapes.title.text, sl.placeholders[1].text = name, "\n".join(f"{i // 10 + 1}.{i % 10 + 1} {body} {i}" for i in range(100))
         d.save(Path(out) / f"{name}.pptx")
+    for h in FIX.get("clean_homes", []):                    # 깨끗한 상태의 복사(B270 — 다른 길의 등록이 섞이지 않는다)
+        shutil.copytree(P.home(), P.home().parent / h / P.home().name)
+
+
+#: CP 표본의 열 — 필드 → 헤더 이름(B270 — 읽은 칸을 원본 엑셀과 견준다)
+CP = {"process_group": "공정구분", "process_no": "공정번호", "process_ref": "공정명", "electrode_type": "극성", "설비": "설비", "관리항목": "관리항목",
+      "규격": "규격", "측정방법": "측정방법", "대응계획": "대응계획", "context": "적용모델"}
+
+
+def _book(code, path, sheets, layers):
+    """통합문서 하나(B270) — 시트마다 `[이름, 고침]`(고침이 null이면 글 한 칸의 다른 시트): CP01의 열을 **이름으로** 옮긴다 · 병합도 같이.
+    고침: mark 글(관리항목마다 붙임) · swap 이름 이름 · ins 자리 이름 · del 이름 · ren 이름 글 · two {이름: 위 글}(두 줄 헤더) · down 행 수 ·
+    rep 데이터 차례(되풀이 헤더) · tail [글](A열 주석) · rows 행 수 · hide."""
+    import openpyxl
+    src = openpyxl.load_workbook(code / "tests/fixtures/raw/CP01.xlsx").active
+    wb = openpyxl.Workbook()
+    wb.remove(wb.active)
+    for title, ops in sheets:
+        ws = wb.create_sheet(title)
+        if ops is None:
+            ws["A1"], ws["B3"] = f"{title} 메모", "보관"
+            continue
+        ops = [o for n in ops for o in (layers[n] if isinstance(n, str) else [n])]
+        cols = [{"h": src.cell(3, c).value, "v": [src.cell(r, c).value for r in range(4, 34)],
+                 "m": [[m.min_row - 4, m.max_row - 4] for m in src.merged_cells.ranges if m.min_row >= 4 and m.min_col == c]} for c in range(1, 12)]
+        at = lambda n: next(i for i, x in enumerate(cols) if x["h"] == n)                     # noqa: E731
+        down, two, tail = 0, None, []
+        for op, *a in ops:
+            if op == "mark":
+                x = cols[at("관리항목")]
+                x["v"] = [f"{v} {a[0]}" if v else v for v in x["v"]]
+            elif op == "swap":
+                i, j = at(a[0]), at(a[1])
+                cols[i], cols[j] = cols[j], cols[i]
+            elif op == "ins":
+                cols.insert(a[0], {"h": a[1], "v": [f"새 값 {i}" for i in range(len(cols[0]["v"]))], "m": []})
+            elif op == "del":
+                cols.pop(at(a[0]))
+            elif op == "ren":
+                cols[at(a[0])]["h"] = a[1]
+            elif op == "rows":
+                for x in cols:
+                    x["v"], x["m"] = x["v"][:a[0]], [[b, min(e, a[0] - 1)] for b, e in x["m"] if b < a[0] - 1]
+            elif op == "rep":
+                for x in cols:
+                    x["v"].insert(a[0], x["h"])
+                    x["m"] = [[b + (b >= a[0]), e + (e >= a[0])] for b, e in x["m"]]
+            elif op == "hide":
+                ws.sheet_state = "hidden"
+            else:
+                down, two, tail = (a[0] if op == "down" else down), (a[0] if op == "two" else two), (a[0] if op == "tail" else tail)
+        ws["A1"], h = "Control Plan — 조립공정", 3 + down
+        for c, x in enumerate(cols, 1):
+            top = (two or {}).get(x["h"])
+            ws.cell(h, c).value = top or x["h"]
+            if two and top:
+                ws.cell(h + 1, c).value = x["h"]
+            elif two:
+                ws.merge_cells(start_row=h, start_column=c, end_row=h + 1, end_column=c)
+            d = h + 1 + bool(two)
+            for i, v in enumerate(x["v"]):
+                ws.cell(d + i, c).value = v
+            _ = [ws.merge_cells(start_row=d + b, start_column=c, end_row=d + e, end_column=c) for b, e in x["m"]]
+        for i, t in enumerate(tail):
+            ws.cell(d + len(cols[0]["v"]) + i, 1).value = t
+    wb.save(path)
+
+
+def run_py(*argv):
+    """`-c` 길에서 명령 하나 — 화면 그대로 · 끝에 `rc N`."""
+    sys.argv, rc = ["run.py", *argv], 0
+    try:
+        runpy.run_path("run.py", run_name="__main__")
+    except SystemExit as e:
+        rc = e.code if isinstance(e.code, int) else 1 if e.code else 0
+        print(e.code if isinstance(e.code, str) else "", end="")
+    print(f"\nrc {rc}")
+
+
+def cells(xlsx, sheet, head, n, skip=(), doc_id=None, last=None, old=False, **names):
+    """**읽은 칸 ↔ 원본 엑셀**(B270) — `parsed/<doc_id>.json`의 조각마다 위치(시트 · 행)의 그 행 · 그 이름의 열 글자와 견준다(병합은 보이는 값 ·
+    `〃`는 빈 칸 + 맥락 — `old`는 옛 어댑터라 채운 값이고 견주지 않는다) · 데이터 행이 빠지거나 더 들지 않았나까지. `names` — 이름이 다른 필드(`(이름, 몇째)`면 같은 이름의 몇째)."""
+    import openpyxl
+    from core import paths as P
+    f = P.work("parsed", f"{doc_id or Path(xlsx).stem}.json")
+    if not f.is_file():
+        return print("칸 없음 — parsed가 없다")
+    recs = json.loads(f.read_text(encoding="utf-8"))["records"]
+    ws = openpyxl.load_workbook(xlsx)[sheet]
+    seen = {(r, c): (m.min_row, m.min_col) for m in ws.merged_cells.ranges for r in range(m.min_row, m.max_row + 1) for c in range(m.min_col, m.max_col + 1)}
+    val = lambda r, c: ws.cell(*seen.get((r, c), (r, c))).value                                       # noqa: E731
+    flat = lambda v: re.sub(r"[\s,/]+", "", "".join(map(str, v.values() if isinstance(v, dict) else v if isinstance(v, list) else [v])) if v is not None else "")   # noqa: E731
+    heads = {}
+    for c in range(1, ws.max_column + 1):
+        heads.setdefault(val(head, c), []).append(c)
+    bad, col = [], {}
+    for f_, nm in {**CP, **names}.items():
+        nm, i = nm if isinstance(nm, tuple) else (nm, 0)
+        if len(heads.get(nm, [])) <= i:
+            return print(f"칸 다름 — 헤더 {head}행에 {nm!r}가 없다")
+        col[f_] = heads[nm][i]
+    rows = [r for r in range(head + 1, (last or ws.max_row) + 1) if r not in skip and any(val(r, c) for c in col.values())]
+    got = [x["source_locator"] for x in recs]
+    if got != [f"{sheet}!R{r}" for r in rows]:
+        bad.append(f"위치 {got[:2]} … {got[-1:]} {len(got)}개(기대 {sheet}!R{rows[0]} … R{rows[-1]} {len(rows)}개)")
+    for x in recs:
+        s, r = x["source_locator"].rsplit("!R", 1)
+        for f_, c in col.items():
+            v = val(int(r), c) if s == sheet else None
+            a, b = flat(x.get(f_)), "" if v == "〃" else flat(v)           # 공정 칸은 골격 이름으로 태깅된 값이다(칸의 글 안에 있다)
+            if not (old and v == "〃") and a != b and not (f_ == "process_ref" and a and a in b):
+                bad.append(f"R{r} {f_} {x.get(f_)!r} ≠ {v!r}")
+    print(f"칸 다름 {len(bad)} — {' · '.join(bad[:3])}" if bad or len(recs) != n else f"칸 맞음 {len(recs)}행 · {sheet}", f"(조각 {len(recs)} · 기대 {n})")
+
+
+def same(a, b):
+    """두 문서의 조각이 위치 말고 글자까지 같은가(필드 차례 · 맥락 표지까지)."""
+    from core import paths as P
+    x, y = ([{k: ({f: c["value"] for f, c in v.items()} if k == "carried" else v) for k, v in r.items() if k not in ("source_locator", "record_id")}
+             for r in json.loads(P.work("parsed", f"{d}.json").read_text(encoding="utf-8"))["records"]] for d in (a, b))
+    print("조각 같음" if json.dumps(x, ensure_ascii=False) == json.dumps(y, ensure_ascii=False) else "조각 다름", a, b)
+
+
+def frozen(tag, *dirs):
+    """상태 파일 바이트(`data` · `registry` … 아래 전부) — 같은 `tag`로 두 번 부르면 견준다."""
+    import hashlib
+    from core import paths as P
+    now = {str(p.relative_to(P.home())): hashlib.sha256(p.read_bytes()).hexdigest() for d in dirs for p in sorted((P.home() / d).rglob("*")) if p.is_file() and p.suffix != ".lock"}
+    f = P.home().parent / f"frozen_{tag}.json"
+    if not f.exists():
+        return f.write_text(json.dumps(now), encoding="utf-8") and None
+    was = json.loads(f.read_text(encoding="utf-8"))
+    print("바이트 그대로" if was == now else f"바이트 바뀜 {sorted(k for k in {**was, **now} if was.get(k) != now.get(k))[:4]}")
+
+
+def graph(tag):
+    """그래프 한 장(이름으로 — 노드 · 엣지 · 큐) — 같은 `tag`로 두 번 부르면 견준다."""
+    from core import paths as P
+    from core.state import store
+    from core.state.world import World
+    w = World()
+    nm = {n["id"]: f"{lay}:{n['canonical']}" for lay, n in w.nodes()}
+    now = [sorted(f"{lay}:{n['canonical']}|{n['category']}|{json.dumps(n.get('attrs') or {}, ensure_ascii=False, sort_keys=True)}" for lay, n in w.nodes()),
+           sorted(f"{e['rel']}|{nm.get(e['src'])}|{nm.get(e['dst'])}" for g in w.graphs.values() for e in g.edges),
+           sorted(f"{x['kind']}|{x.get('doc_id')}" for x in store.read(store.QUEUE, []))]
+    f = P.home().parent / f"graph_{tag}.json"
+    if not f.exists():
+        return f.write_text(json.dumps(now), encoding="utf-8") and None
+    print("그래프 같음" if json.loads(f.read_text(encoding="utf-8")) == json.loads(json.dumps(now)) else "그래프 다름", [len(x) for x in now])
+
+
+def basis(doc_id):
+    """문서 대장의 선택 근거."""
+    from core.state import store
+    print("대장 근거 —", json.dumps((store.read(store.DOC_REGISTRY, {}).get(doc_id) or {}).get("routing"), ensure_ascii=False))
 
 
 def _pty(argv, env, answers):

@@ -83,47 +83,31 @@ def adapters(paths=None):
     return out
 
 
-def _header_actual(raw, header_row, expects=None):
-    """그 행의 실물 헤더 문자열 배열 — **preflight 함수를 그대로 부른다**(B62 ①).
-
-    구판은 같은 계산을 여기서 다시 썼고, `format != "xlsx"` 검사까지 복제해
-    **CSV에 대해 preflight와 똑같이 눈을 감았다** — 지문 스캔도 CSV를 영영 못 골랐다.
-    두 벌이면 한쪽만 고쳐지는 날이 온다.
-    """
-    return preflight.header_labels(raw, header_row, expects)
-
-
 def match_detail(raw, mod):
-    """어댑터 1개와의 대조 내역 — 후보 판정은 **완전 일치**(누락 0·잉여 0)다."""
+    """어댑터 1개와의 대조 내역 — 맞추기 함수 하나(`preflight.places` — B270)의 답을 옮긴다: `hits` 맞는 시트 · `sheet` · `fit` 그 시트(없으면
+    가장 가까운 시트)에서의 자리 · `candidate` 이름이 전부 같다(없어진 열 0 · 새 열 0)."""
     a = mod.ADAPTER
-    if a.get("payload_kind") != "table":
-        return {"doc_type": a.get("doc_type"), "eligible": False,
-                "note": "비정형(prose) — 헤더 지문 대상 아님(지정 필수)"}
-    exp = a.get("expects", {})
-    declared = exp.get("header_labels") or []
-    hr = exp.get("header_row")
-    if not declared or not hr:
-        return {"doc_type": a.get("doc_type"), "eligible": False,
-                "note": "expects에 header_labels/header_row 없음 — 대조 불가"}
-    actual = _header_actual(raw, hr)
-    missing = [h for h in declared if h not in actual]
-    extra = [h for h in actual if h not in declared]
-    return {"doc_type": a.get("doc_type"), "eligible": True,
-            "declared": len(declared), "matched": len(declared) - len(missing),
-            "missing": missing, "extra": extra,
-            "candidate": not missing and not extra}
+    exp = a.get("expects") or {}
+    note = ("비정형(prose) — 헤더 지문 대상 아님(지정 필수)" if a.get("payload_kind") != "table" else
+            "" if exp.get("header_labels") and exp.get("header_row") else "expects에 header_labels/header_row 없음 — 대조 불가")
+    if note:
+        return {"doc_type": a.get("doc_type"), "eligible": False, "note": note}
+    hit, seen = preflight.places(mod, raw)
+    sh, f = hit[0] if hit else preflight.nearest(seen)
+    return {"doc_type": a.get("doc_type"), "eligible": bool(f), "note": "" if f else "읽을 시트가 없다", "declared": len(exp["header_labels"]),
+            "matched": f["overlap"] if f else 0, "missing": f["gone"] if f else [], "extra": f["new"] if f else [], "fit": f,
+            "sheet": sh.get("name") if f else None, "hits": [x.get("name") for x, _f in hit], "candidate": bool(hit) and f["exact"]}
 
 
-def scan(doc_path, adapter_paths=None):
-    """일괄 대조 — 후보 목록을 돌려줄 뿐 **파싱하지 않는다**(자동 라우팅 금지)."""
-    raw = read(str(doc_path))
+def scan(doc_path, adapter_paths=None, raw=None):
+    """일괄 대조 — 후보 목록을 돌려줄 뿐 **파싱하지 않는다**(자동 라우팅 금지) · `raw`는 이미 읽은(읽음 시트만 남긴) 원시."""
+    raw = read(str(doc_path)) if raw is None else raw
     # **지문 대상인가는 `sheets`가 답한다 — 포맷 이름이 아니다**(B66 ① · 문서 6
     # §6.4 「포맷을 보지 않는다 … csv도 같은 규약」 · 문서 1 C37).
     #
     # 구판은 `FINGERPRINTABLE = ("xlsx",)`라 **CSV를 대조조차 하지 않았고**, 빈
     # 결과가 인입에서 「대조할 정형 어댑터가 없다」로 번역됐다(사내 실측). 같은
-    # 병의 셋째 자리다 — `preflight.header_labels`(B62 ①-a) · `_header_actual`의
-    # 복제본 · 이 튜플. **포맷 이름을 코드에 다시 쓰지 않는다**가 이 항목의 성질이다.
+    # 병의 셋째 자리다. **포맷 이름을 코드에 다시 쓰지 않는다**가 이 항목의 성질이다.
     #
     # PDF·PPTX는 여전히 대상이 아니다(B53) — 헤더 행이라는 것이 없어 **물어볼 수
     # 없는 질문**이고, 그대로 대조하면 전 어댑터에 「누락 13건」이 줄줄이 뜬다.

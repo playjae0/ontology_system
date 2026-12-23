@@ -122,9 +122,13 @@ def _ingest_file_select(doc, sel, row, step, revise=False, dry_run=False):
     print(f"[투입] {Path(doc).name} → doc_id {sel['doc_id']}")
     narrow_notice()
     if sel["status"] != "chosen":
-        print(f"   미선택 — {sel['reason']}")
+        print(f"   {'■' if sel.get('stop') else '미선택 —'} {sel['reason']}")
         for _ln in sel.get("next") or []:          # 일치 0건 — 완성된 등록 줄 (B190 ②)
             print(f"   {_ln}")
+        if sel.get("queue") and not dry_run:       # 양식이 맞지 않는다 — 문서 단위 실패는 큐로 드러난다(C14)
+            store.enqueue("parse_failure", sel["reason"], sel["doc_id"], {"doc_type": sel["doc_type"], "source_path": str(doc), "defects": [sel["reason"], *sel["next"][:-1]]})
+            print("   큐: parse_failure 1건 (같은 내용)")
+        row["status"] = FAIL if sel.get("stop") else row["status"]
         return row, None, step
     print(f"   선택 근거: {row['basis']}")
     if sel.get("basic"):                          # 기본 어댑터 doc_type — 형식으로 고른 기본 어댑터 (B224 ①)
@@ -178,9 +182,7 @@ def _sheet_gate(doc, sel, *, spec=None, dry_run=False, ask=True, coord=None):
     """
     _sc = registry.schema_of(sel.get("doc_type"))
     kind = (_sc.get("payload_kind") or "table") if _sc else None                    # 생략 = 표 (B214 ①)
-    ads = [sel["adapter"]] if sel.get("adapter") else []
-    ads += [a for _n, v in registry.variants_of(sel.get("doc_type")) for a in [registry.at(v["adapter"])] if a not in ads]
-    roles, stop = SG.gate(doc, sel["doc_id"], kind, spec=spec, dry_run=dry_run, ask=ask, adapters=ads)
+    roles, stop = SG.gate(doc, sel["doc_id"], kind, spec=spec, dry_run=dry_run, ask=ask, picked=sel.get("sheet"))
     if stop is None:
         # **문서 좌표**도 이 관문 자리에서 정한다(B102 ② — 한 번 묻는다 · 한 줄)
         from cli import doc_coord as DC
@@ -360,7 +362,7 @@ def ingest_file(doc, doc_type=None, dry_run=False, adapter_paths=None,
     던지지 않는다** — 문서 단위 독립(C14)이라 실패는 행에 적힌다. `split_only`(B126 ④)면 파싱 · 좌표 · 구조 확인까지만
     (추출 0 · 그래프 쓰기 0 · `export/split_<doc_id>.md`) · `extract_only`(B167 ①)면 판정까지(쓰기 0 · 판정 대장 중간 저장 · 산문은 `export/extract_<doc_id>.md`)."""
     try:
-        sel = select(doc, doc_type, adapter_paths)
+        sel = select(doc, doc_type, adapter_paths, sheets)
     except MissingDependency as e:
         # 지문 스캔도 문서를 연다 — 여기서 멈춰도 **그 문서만**이다(문서 단위 독립 · B86 ④).
         print(f"[투입] {Path(doc).name} → [상태] {e}")

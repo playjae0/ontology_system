@@ -80,15 +80,6 @@ def _live(rows, visible=True):
     return [r for r in rows if r.get("values") and (not visible or r.get("state", "visible") == "visible")]
 
 
-def _named(adapter):
-    """어댑터의 `expects.sheet`(표 시트 이름) 또는 None."""
-    from cli import scan as scan_mod
-    try:
-        return (scan_mod._load(Path(adapter)).ADAPTER.get("expects") or {}).get("sheet")
-    except Exception:                            # noqa: BLE001 — 못 읽으면 이름이 없는 것으로(관문이 묻는다)
-        return None
-
-
 def suggest_read(doc, rows, kind, adapters=()):
     """**읽음 제안**(B214 ③) — 등록된 doc_type이면 그 어댑터(변형 포함) 헤더 지문과 맞는 시트 → `read` · 아니면 글 규칙으로
     `read`가 하나도 없을 때 형태가 table인 시트 중 값이 가장 많은 것 → `read`(산문 통합문서의 제안은 그대로) · 산문 계열은 손대지 않는다."""
@@ -98,9 +89,7 @@ def suggest_read(doc, rows, kind, adapters=()):
     pick = []
     if adapters:
         from cli import scan as scan_mod
-        mods = [scan_mod._load(Path(a)) for a in adapters]
-        hit = {sh.get("name") for sh in raw.get("sheets") or [] for m in mods
-               if scan_mod.match_detail({**raw, "sheets": [sh]}, m).get("candidate")}
+        hit = {n for a in adapters for n in scan_mod.match_detail(raw, scan_mod._load(Path(a))).get("hits") or ()}
         pick = [r for r in _live(rows) if r["name"] in hit]
     if not pick and not (adapters and kind) and not any(r["suggest"] == "read" for r in rows):   # 등록(계열 없음)의 새 양식도 형태로 제안(B267)
         per = form_mod.judge_sheets(raw)
@@ -240,20 +229,20 @@ def by_flag(doc, doc_id, spec, *, names=None, dry_run=False, kind=None, adapters
 
 
 def gate(doc, doc_id, kind, *, spec=None, dry_run=False, ask=True, retry=None,
-         flag_cmd=None, adapters=()):
+         flag_cmd=None, adapters=(), picked=None):
     """`(roles, 멈춤)` — 관문 한 벌(`_gate`) 뒤에 읽음 시트의 형태를 본다(B214 ① — 한 doc_type은 한 형태)."""
     roles, stop = _gate(doc, doc_id, kind, spec=spec, dry_run=dry_run, ask=ask, retry=retry, flag_cmd=flag_cmd,
-                        adapters=adapters)
+                        adapters=adapters, picked=picked)
     stop = stop or (one_form(doc, roles, kind, flag_cmd) if roles else None)
     return (None, stop) if stop else (roles, None)
 
 
 def _gate(doc, doc_id, kind, *, spec=None, dry_run=False, ask=True, retry=None,
-          flag_cmd=None, adapters=()):
+          flag_cmd=None, adapters=(), picked=None):
     """역할을 정해 돌려준다 — `(roles 또는 None, 멈춤 또는 None)`.
 
     조건(B214 ①): 격자 포맷 · 비어 있지 않은 보이는 시트 ≥ 2 · 기록 없음(또는 미결 시트 있음) — **형태와 상관없다** ·
-    표 계열이고 어댑터의 `expects.sheet` 시트가 문서에 있으면 묻지 않는다(④). 하나라도 아니면 `(None, None)`으로
+    표 인입은 선택이 시트를 먼저 정했으므로(`picked` — B270) 묻지 않는다 · `--sheets`는 시트 수와 상관없이 늘 본다. 하나라도 아니면 `(None, None)`으로
     지나간다. 멈춤은 `{"kind": REFUSED|STOPPED, "reason": …}`이다. `kind`가 None이면 형태는 읽음 시트에서 잰다.
 
     `retry`·`flag_cmd`는 **거부 문면의 다음 줄**이다(호출자가 무엇을 다시 치면 되는지
@@ -262,16 +251,18 @@ def _gate(doc, doc_id, kind, *, spec=None, dry_run=False, ask=True, retry=None,
     from core.state import sheets as SH
     rows = rows_of(doc)
     names = [r["name"] for r in rows]
-    if len(_live(rows, visible=False)) < 2 or (kind == form_mod.TABLE and adapters and _named(adapters[0]) in names):
+    if spec and names and not (picked and spec == AUTO):
+        return by_flag(doc, doc_id, spec, names=names, dry_run=dry_run, kind=kind, adapters=adapters), None
+    if len(_live(rows, visible=False)) < 2:
         return None, None
     rec = SH.read(doc_id)
     roles = dict((rec or {}).get("sheets") or {})
     for n in SH.stale(roles, names):
         _LOG.info("시트 역할 기록에 있으나 문서에 없다 — %s · %s (무시)", doc_id, n)
-    if spec:
-        return by_flag(doc, doc_id, spec, names=names, dry_run=dry_run, kind=kind, adapters=adapters), None
+    if picked and roles.get(picked) != "read":
+        return None, None                        # 맞추기로 정한 시트 — 기록하지 않는다(다시 넣어도 같은 규칙이 같은 시트를 고른다)
     pend = SH.pending(roles, names)
-    if rec and not pend:
+    if rec and (picked or not pend):
         judge(rows, False)                       # 기록대로 — 표는 보이고 묻지 않는다(LLM 0 · B112 ②)
         print(SCR.sheet_table_block(rows, file=doc, rec=rec, pend=[]))
         print(f"   시트 역할 — 기록대로 진행({SH.summary(roles)} · "

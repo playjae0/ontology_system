@@ -3,19 +3,19 @@
  "suites": {
   "test_g1_g2": {
    "n": 87,
-   "secs": 6
+   "secs": 5
   },
   "test_places": {
    "n": 31,
-   "secs": 12
+   "secs": 11
   },
   "test_g3": {
    "n": 77,
-   "secs": 2
+   "secs": 3
   },
   "test_query": {
    "n": 104,
-   "secs": 19
+   "secs": 17
   },
   "test_ops": {
    "n": 62,
@@ -23,39 +23,39 @@
   },
   "test_intake": {
    "n": 97,
-   "secs": 24
+   "secs": 26
   },
   "test_ingest_view": {
    "n": 80,
-   "secs": 53
+   "secs": 56
   },
   "test_coord": {
-   "n": 117,
-   "secs": 23
+   "n": 116,
+   "secs": 24
   },
   "test_catalog": {
    "n": 99,
-   "secs": 41
+   "secs": 45
   },
   "test_safety": {
    "n": 36,
-   "secs": 83
+   "secs": 87
   },
   "test_judge": {
    "n": 114,
-   "secs": 37
+   "secs": 38
   },
   "test_build": {
    "n": 84,
-   "secs": 36
+   "secs": 44
   },
   "test_rebuild": {
    "n": 52,
-   "secs": 34
+   "secs": 40
   },
   "test_g6_rehearsal": {
    "n": 17,
-   "secs": 8
+   "secs": 10
   },
   "test_structure": {
    "n": 123,
@@ -63,15 +63,15 @@
   },
   "test_g6_capture": {
    "n": 12,
-   "secs": 19
+   "secs": 17
   },
   "test_g6_close": {
    "n": 41,
-   "secs": 204
+   "secs": 266
   },
   "test_contract": {
    "n": 70,
-   "secs": 20
+   "secs": 21
   },
   "test_p1_core6": {
    "n": 44,
@@ -91,7 +91,7 @@
   },
   "test_p1_media": {
    "n": 23,
-   "secs": 6
+   "secs": 5
   },
   "test_p2": {
    "n": 51,
@@ -99,19 +99,19 @@
   },
   "test_p3_register": {
    "n": 34,
-   "secs": 7
+   "secs": 6
   },
   "test_p3_prompt": {
    "n": 32,
-   "secs": 2
+   "secs": 1
   },
   "test_p3_gate": {
    "n": 36,
-   "secs": 5
+   "secs": 4
   },
   "test_p3_view": {
    "n": 19,
-   "secs": 5
+   "secs": 4
   },
   "test_p3_recover": {
    "n": 22,
@@ -131,7 +131,7 @@
   },
   "test_2a_gateway": {
    "n": 85,
-   "secs": 10
+   "secs": 9
   },
   "test_viewer": {
    "n": 62,
@@ -143,7 +143,7 @@
   },
   "test_site": {
    "n": 42,
-   "secs": 26
+   "secs": 30
   }
  },
  "log": [
@@ -1914,6 +1914,14 @@
    "from": 69,
    "to": 38,
    "why": "B265 — 열 판정 대장·G4G·--resume·생성 지시문·참조어댑터 몫 지움(대응표 길·연기 시험 ⓐ~ⓒ)"
+  },
+  {
+   "at": "2026-12-23",
+   "head": "0782ad3",
+   "suite": "test_coord",
+   "from": 117,
+   "to": 116,
+   "why": "B270 — header_row_suspect를 지웠다(호출부 0)"
   }
  ]
 }
