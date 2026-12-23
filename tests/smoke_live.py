@@ -158,7 +158,8 @@ def _setup(code, out):
                 _ = [ws.cell(r, c, v) for r in range(m.min_row, m.max_row + 1) for c in range(m.min_col, m.max_col + 1)]
             rows = [[c.value for c in x] for x in ws.iter_rows(min_row=4, max_row=ws.max_row)]
             for i, x in enumerate(rows):
-                y = [next((w.format(i=i + 4) for c, w in spec["twice"] if c == k), v) for k, v in enumerate(x, 1)]
+                y = [next((w.format(i=i + 4) for c, w in spec["twice"] if c == k), v) for k, v in enumerate(x, 1)] if i < spec.get("clash", len(rows)) else x   # `clash` — 앞 몇 행만 다르다(B273 — 부딪치는 비율)
+                y = [spec["flip"][1] if k == 4 and v == "both" and i < spec["flip"][0] else v for k, v in enumerate(y, 1)] if "flip" in spec else y      # 둘째 줄의 극성(B273 ⓒ)
                 _ = [ws.cell(4 + 2 * i + j, k, v) for j, z in enumerate((x, y)) for k, v in enumerate(z, 1)]
         for r in range(3, ws.max_row + 1):
             for a, b in spec.get("swap", []):
@@ -367,7 +368,7 @@ def graph(tag):
     now = [sorted(f"{lay}:{n['canonical']}|{n['category']}|{json.dumps(n.get('attrs') or {}, ensure_ascii=False, sort_keys=True)}" for lay, n in w.nodes()),
            sorted(f"{e['rel']}|{nm.get(e['src'])}|{nm.get(e['dst'])}" for g in w.graphs.values() for e in g.edges),
            sorted(f"{x['kind']}|{x.get('doc_id')}" for x in store.read(store.QUEUE, []))]
-    f = P.home().parent / f"graph_{tag}.json"
+    f = Path(tag) if "/" in tag else P.home().parent / f"graph_{tag}.json"      # 파일 자리를 주면 다른 상태 폴더와 견준다(B273 ⓘ)
     if not f.exists():
         return f.write_text(json.dumps(now), encoding="utf-8") and None
     print("그래프 같음" if json.loads(f.read_text(encoding="utf-8")) == json.loads(json.dumps(now)) else "그래프 다름", [len(x) for x in now])
@@ -401,6 +402,36 @@ def schema_text(dt, keep=False):
         return shutil.copy(p, q)
     d = [x for x in __import__("difflib").ndiff(q.read_text(encoding="utf-8").splitlines(), p.read_text(encoding="utf-8").splitlines()) if x[0] in "+-"]
     print("바뀐 줄", sum(x[0] == "+" for x in d), *d, "", p.read_text(encoding="utf-8"), sep="\n" if d else " ")
+
+
+def landed(xlsx, col, field):
+    """원본의 그 열의 서로 다른 값 가운데 **그래프에 든 수** · 그 문서의 `spec_conflict` 수(B273) — 속성은 노드의 값 · 서술은 청크."""
+    import openpyxl
+    from core import paths as P
+    from core.state import store
+    from core.state.world import World
+    want = {str(v).strip() for v in (x.value for x in openpyxl.load_workbook(xlsx).active[col][3:]) if v}
+    w = World()
+    got = {str(y.get("value")).strip() for _lay, n in w.nodes() for y in (n.get("attrs") or {}).get(field) or []}
+    txt = "".join(p.read_text(encoding="utf-8") for p in sorted((P.home() / "data").rglob("chunk*")) if p.is_file())
+    n = sum(1 for v in want if v in got or v in txt)
+    print(f"값 {n} / {len(want)} · spec_conflict {sum(x['kind'] == 'spec_conflict' for x in store.read(store.QUEUE, []))}")
+
+
+def kill(argv, when="", out=""):
+    """**검사(킷)가 죽는다**(B273 ⓔ) — `when="offer"`면 푸는 법을 대 볼 때만 · `out="half"`면 출력이 중간에 끊긴다."""
+    import threading
+    from cli.register import gate
+    real = gate._run_kit
+
+    def dead(*a):
+        r = real(*a)
+        if when == "offer" and threading.current_thread() is threading.main_thread():
+            return r
+        cut = r.stdout[:r.stdout.index("⑤")] if out == "half" else ""
+        return subprocess.CompletedProcess([], 1, "\n".join(x for x in cut.splitlines() if "[FAIL]" not in x), "Traceback (…)\nMemoryError: 창작 예외")
+    gate._run_kit = dead
+    run_py(*argv)
 
 
 def basis(doc_id):
@@ -479,6 +510,7 @@ def main(argv):
             at = [json.loads(x) for x in Path(f"{log}.at").read_text(encoding="utf-8").splitlines()]
         bad = ([f"rc {rc} (기대 {p['rc']})"] if "rc" in p and rc != p["rc"] else []) + \
               [f"{k} 호출 {got.get(k, 0)} (기대 {n})" for k, n in (p.get("calls") or {}).items() if got.get(k, 0) != n] + \
+              ([f"LLM 호출 {sum(got.values())} (기대 {p['total']})"] if "total" in p and sum(got.values()) != p["total"] else []) + \
               [f"표지 없음: {h!r}" for h in p.get("has", []) if h not in out] + [f"있으면 안 됨: {h!r}" for h in p.get("not", []) if h in out] + \
               [f"{h!r} {out.count(h)}번 (기대 {n} 이상)" for h, n in p.get("count", {}).items() if out.count(h) < n] + \
               [f"{h!r} {out.count(h)}번 (기대 {n})" for h, n in p.get("once", {}).items() if out.count(h) != n] + [f"입력에 없음: {h!r}" for h in p.get("in_has", []) if h not in inp] + \

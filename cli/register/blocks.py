@@ -26,6 +26,7 @@ KEEP = {"anchor": ("target_category",), "entity": ("category", "target_layer"), 
 NAMED = {"G4A": r"'([^']+)'", "G4H": r"열 '([^']+)'의 값", "G4K": r"열 '([^']+)'의 값", "G4M": r"'([^']+)' 값이 목록", "G4P": r"'([^']+)'는 '[^']+'에 붙는데",
          "G4J": r"'([^']+)'\(\w+\)의 attach", "G4C": r"(?:^|‖ )([^‖]+?)\.\w+=", "G46": r"'([^']+)':", "G47": r"'([^']+)'", "G49": r"'([^']+)'", "G39": r"^\[?'([^']+)'"}
 TOP, VALS = 2, 3                               # 걸린 대상 · 대상마다 값 — 예의 수(값의 글은 자르지 않는다)
+HOLD = 10                                      # 부딪치는 대상이 잴 수 있는 대상의 1/10 이상이면 등록이 사람에게 묻는다(B273 — 관문의 문턱은 절반 그대로)
 
 
 # ================================================================ 고침 — 답 · 스키마에 하나씩(LLM 0)
@@ -247,19 +248,30 @@ def _unread(x, f):
     return ("이 열을 읽지 않는다" + ("" if x.draft or (x.fs.get(f) or {}).get("optional") else " — 필드는 비어도 되게 바뀐다"), {"unread": [f]})
 
 
+def clash(g, kept):
+    """기수 하나(`cardinality.measure`) → 「막음」 · 「확인」 · 부딪치지 않으면 빈 글 — `kept`는 사람이 번호로 「그대로 둔다」고 한 곳의 수."""
+    n = g["split"]
+    return "막음" if g["bad"] or n >= 2 and n * HOLD >= g["measurable"] and kept.get(g["field"]) != n else "확인" if n else ""
+
+
+def cases(g, top=TOP):
+    """부딪치는 예 — `대상 → 행 「값」 · 행 「값」`."""
+    return [f"{n} → " + " · ".join(f"{r} 「{_flat(v)}」" for r, v in at[:VALS]) + (f" 외 {len(at) - VALS}" if len(at) > VALS else "") for n, at in g["cases"][:top]]
+
+
 def _split(x, f):
     """G4L — 대상 하나에 값이 여럿."""
     g, spec = next((g for g in x.g4l if g["field"] == f), None), x.fs.get(f) or {}
     if not g:
         return None
     t = g["target"]
-    ex = [f"{n} → " + " · ".join(f"{r} 「{_flat(v)}」" for r, v in at[:VALS]) + (f" 외 {len(at) - VALS}" if len(at) > VALS else "") for n, at in g["cases"][:TOP]]
     return _b(x, "G4L", f, f"「{f}」: {t} 하나에 값이 여러 개다", was(f, spec) + " — 속성은 대상 하나에 값이 하나여야 한다",
-              [f"두 줄 이상 나온 {t} {g['measurable']}개 가운데 {g['split']}개 · 예:", *ex],
+              [f"두 줄 이상 나온 {t} {g['measurable']}개 가운데 {g['split']}개 · 예:", *cases(g)],
               f"이대로 넣으면 {g['split']}개에서 값이 서로 부딪쳐 어느 것이 맞는지 정할 수 없다",
               [(f"서술로 둔다(content) — 행마다 다른 문장일 때. 값은 전부 남고 {t}에 붙는다", {"fix": [{"field": f, "role": "content", "attach_to_field": t}]})]
               + ([] if spec.get("contextual") else [("모델 · 라인마다 다른 값이다(contextual) — 같은 대상의 값이 모델 · 라인에 따라 갈릴 때", {"fix": [{"field": f, "contextual": True}]})])
-              + [_unread(x, f)], f"따로 세울 이름이면(entity) — 「{jo(f, '은는')} 따로 세운다 · 카테고리는 ○○」 · 카테고리: {_cats(x)}", "G4L · attach_to_field")
+              + [_unread(x, f)] + ([] if g["bad"] else [(f"그대로 속성으로 둔다 — 부딪치는 {g['split']}곳은 하나만 그래프에 들어가고 나머지는 큐에서 사람이 고른다", {"keep": {f: g["split"]}})]),
+              f"따로 세울 이름이면(entity) — 「{jo(f, '은는')} 따로 세운다 · 카테고리는 ○○」 · 카테고리: {_cats(x)}", "G4L · attach_to_field")
 
 
 def _cats(x):
@@ -434,11 +446,15 @@ def form(name, bad):
 def other(code, label, det):
     """그 밖 — 코드 문제."""
     line = " ".join(f"{code or ''} {label} — {det}".split())
+    if code == DEAD:                           # 검사가 죽었다 — 무엇이 막히는지 모른다(B273)
+        return _b(None, code, "", f"{label} — 등록하지 않는다", "검사(kit/run_adapter.py)가 끝까지 돌지 않았다", [det], "끝나지 않은 검사는 무엇이 막히는지 말하지 못한다 — 통과로 치지 않는다", [],
+                  f"다시 재려면 Enter · 그대로면 q로 멈추고 이 한 줄을 허브에 알린다: {line}", "하네스")
     return _b(None, code or "?", "", "코드 문제다 — 말로 풀 수 없다", label, det.splitlines()[:3], "읽는 코드나 스키마 파일의 꼴이 틀렸다 — 열이나 역할을 바꿔도 풀리지 않는다", [], f"q로 멈추고 이 한 줄을 허브에 알린다: {line}", str(code))
 
 
 FIELD = {"G4L": _split, "G4A": _empty, "G4H": _skel, "G4K": _miss, "G4I": _pair, "G4J": _attach, "G4P": _attach, "G4M": _many, "G46": _role, "G4C": _cate, "G47": lambda x, f: _cate(x, f, "G47")}
 EDGE = ("G48", "G4D", "G4E")
+DEAD = "검사"                                  # 검사가 끝나지 않았다(B273)
 
 
 def build(bad, fails, **kw):
@@ -450,8 +466,10 @@ def build(bad, fails, **kw):
         b = _edge(x, d["edge"], c) if c in EDGE else FIELD[c](x, d["field"]) if c in FIELD else _column(x, p, w, n, d) if "item" in d or c == "표시" else _rows(x, p, w, n, d) if c != "읽기" else other("G31", p, w)
         out.setdefault(b["key"], b)
     shape = {b["code"] for b in out.values()} & {"G46", "G47", "G4C", "G4J", "G49", *EDGE}
+    if any(clash(g, x.kept) == "막음" for g in x.g4l):       # 등록의 문턱은 관문보다 낮다 — 관문 줄이 아니라 셈에서 세운다(B273)
+        fails = [y for y in fails if y[0] != "G4L"] + [("G4L", "", "")]
     for c, lab, det in fails:
-        names = [""] if c == "G4I" else [g["field"] for g in x.g4l if g["bad"]] if c == "G4L" else re.findall(NAMED[c], det.splitlines()[0]) if c in NAMED and det else []
+        names = [""] if c == "G4I" else [g["field"] for g in x.g4l if clash(g, x.kept) == "막음"] if c == "G4L" else re.findall(NAMED[c], det.splitlines()[0]) if c in NAMED and det else []
         got = [b for f in dict.fromkeys(names) for b in [(FIELD[c](x, f) if c in FIELD else None)] if b]
         if got or c in shape or (shape and c in ("G46", "G47", "G48", "G49", "G39", "G4C", "G4D", "G4E", "G4J", "G4P")):
             _ = [out.setdefault(b["key"], b) for b in got]
@@ -463,7 +481,7 @@ def build(bad, fails, **kw):
 # ================================================================ 화면 · LLM에 건네는 글
 def tell(b):
     """`앞 답의 어긋남`에 싣는 글 — 제목 · 지금 · 걸린 예 · 까닭 · 푸는 길."""
-    return f"{b['title']} · 지금 {b['now']} · 걸린 곳 {' / '.join(b['hit'])} · 까닭 {b['why']}" + (f" · 푸는 길: {' / '.join(o['label'].splitlines()[0] for o in b['opts'])}" if b["opts"] else "")
+    return f"{b['title']} · 지금 {b['now']} · 걸린 곳 {' / '.join(b['hit'])} · 까닭 {b['why']}" + (f" · 푸는 길: {' / '.join(o['label'].splitlines()[0] for o in b['opts'] if 'keep' not in o['patch'])}" if b["opts"] else "")
 
 
 def number(blocks):
