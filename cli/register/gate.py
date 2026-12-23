@@ -13,18 +13,19 @@ import os
 import re
 import subprocess
 import sys
+import threading
 from cli.register import draft as draft_mod
 from cli.register import view
 from cli.register import KIT, REVIEW, ROOT, _save_state, _state
 
 
 # ================================================================ ② 검수
-def harness(adapter, schema, samples, package=None, doc_type=None, roles_map=None):
+def harness(adapter, schema, samples, package=None, doc_type=None, roles_map=None, keep=None):
     """기계 관문 — **kit/run_adapter.py를 그대로 부른다**(재작성 아님).
 
     `package`는 입력 패키지 경로다(B64 ②) — 관문이 FAIL 줄에 **열 프로파일**을 실을
     때 쓴다. 관문은 계산하지 않는다: 그 값은 패키지 조립이 이미 전 행 스캔으로 냈다.
-
+    `keep`(dict)을 주면 막음 설명의 재료를 담는다 — `docs`(⑤단 레코드) · `g4l`(기수 — 행 번호 · 값 예 · B272).
     """
     pkg = ([("--package"), str(package)] if package and Path(package).exists() else [])
     # **층 어휘는 상태 루트에서 본다**(B79 ①) — 킷은 core를 모르므로 자리를 건넨다.
@@ -50,7 +51,8 @@ def harness(adapter, schema, samples, package=None, doc_type=None, roles_map=Non
     pkg += ["--records-out", _recs]
     try:
         r = _run_kit(adapter, schema, pkg, samples)
-        g4l = _g4l(schema, _recs)
+        with _LOCK:                            # 푸는 법을 나란히 대 볼 때 — 그래프를 여는 셈은 한 번에 하나
+            g4l = _g4l(schema, _recs, keep if keep is not None else {})
     finally:
         if _rf:
             Path(_rf).unlink(missing_ok=True)
@@ -58,7 +60,10 @@ def harness(adapter, schema, samples, package=None, doc_type=None, roles_map=Non
     return r.returncode == 0 and "[FAIL] G4L" not in g4l, r.stdout + g4l
 
 
-def _g4l(schema_path, recs_path):
+_LOCK = threading.Lock()
+
+
+def _g4l(schema_path, recs_path, keep):
     """**G4L — attribute 열의 기수**(B166 ①) — 수는 core가 센다(`core/build/cardinality` — 구축의 노드 열쇠) · 줄은 하네스 판정 줄과
     같은 꼴(`kit/gate_screen.LINE_RE`) · FAIL은 등록 화면의 막음 · 한 건 충돌 · 잴 수 없음은 보고 한 줄."""
     p = Path(recs_path)
@@ -67,6 +72,7 @@ def _g4l(schema_path, recs_path):
     from core.build import cardinality
     docs = [json.loads(ln) for ln in p.read_text(encoding="utf-8").splitlines() if ln.strip()]
     rows = cardinality.measure(docs, json.loads(Path(schema_path).read_text(encoding="utf-8")))
+    keep.update(docs=docs, g4l=[{**m, "bad": cardinality.fails(m)} for m in rows])
     if not rows:
         return ""
     bad = [m for m in rows if cardinality.fails(m)]

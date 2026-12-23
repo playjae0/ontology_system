@@ -303,7 +303,8 @@ def _hits(sh, want):
 def match(adapter, sh):
     """**맞추기 함수 하나**(B270 — 결정적 · LLM 0) — (양식, 시트) → 그 문서에서의 자리: `ok` · 헤더 행 · 데이터 시작 · `columns {등록 때 열문자: 이
     문서의 열문자}` · `lost` 없는 필요한 열 · `new` 등록 때 없던 열 · `gone` 없어진 열 · `exact` 이름이 전부 같다 · `same` 자리까지 같다 ·
-    `moved` 옛 어댑터인데 자리가 다르다. 헤더 행은 등록된 행 → 시트 전체를 위에서부터(필요한 열의 이름이 다 있는 첫 행) · 없으면 가장 가까운 행."""
+    `moved` 옛 어댑터인데 자리가 다르다. 헤더 행은 필요한 열의 이름이 다 있는 행 가운데 등록 때 헤더와 가장 많이 겹치는 것 → 새 열이
+    적은 것 → 맨 위(B271) · 없으면 가장 가까운 행."""
     reg = _registered(adapter)
     a, b = span(reg["hr"])
     on = lambda r: _fit(reg, row_names(sh, [r, r + b - a] if b > a else r), [r, r + b - a] if b > a else r)        # noqa: E731
@@ -318,20 +319,18 @@ def match(adapter, sh):
         return max([f, *(x for x in near if x["ok"] or x["moved"])], key=lambda x: (x["overlap"], -len(x["new"]), x["header_row"][0]))
     got = on(a)
     names = [reg["labels"][reg["at"][c]] for c in reg["need"] if c in reg["at"]] if reg["need"] is not None else reg["labels"]
-    if got["ok"] or not names:
-        return snug(got) if got["ok"] else got
+    if not names:
+        return got
     want = {key(x) for n in names for x in (n.split(" › ") if b > a else [n])}
-    rows, best, full = _hits(sh, want), [], None
+    rows, best, good = _hits(sh, want), [], [snug(got)] if got["ok"] else []
     for r in sorted({x - d for x in rows for d in range(b - a + 1) if x > d}):
         n = len(set().union(*(rows.get(r + d, ()) for d in range(b - a + 1))))
         best += [(-n, r)] if n < len(want) else []
         if n == len(want):
             f = on(r)
-            if f["ok"] or f["moved"]:
-                return snug(f)
-            full = full or (None if f["absent"] else f)
-    if full:                                                              # 이름은 다 있는데 같은 이름의 수가 다르다
-        return full
+            good += [snug(f) if f["ok"] or f["moved"] else f] if f["ok"] or f["moved"] or not f["absent"] else []
+    if good:                                                              # 가장 많이 겹치는 행을 읽을 수 없으면(이름 수 · 이름 없는 열) 멈춘다 — 덜 겹치는 행으로 내려가지 않는다
+        return max(good, key=lambda f: (f["overlap"], f["ok"], -len(f["new"]), -span(f["header_row"])[0]))
     if best:                                                              # 다 있는 행이 없다 — 까닭은 가장 가까운 행으로 말한다
         f = on(min(best)[1])
         got = f if len(f["lost"]) < len(got["lost"]) else got

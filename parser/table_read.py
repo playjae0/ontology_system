@@ -154,7 +154,7 @@ def cut(m, raw):
     동안만 빼고 · 건너뛸 행은 찬 열과 글자가 같은 행만 · 전 열이 빈 행은 뺀다. 꼴 기록이 없는 대응표는 시트 끝까지 다 읽는다."""
     g = _Grid(m, raw)
     tails, kept = [set(x) for x in m.get("tail_shape") or []], [set(x) for x in m.get("tail_kept") or []]
-    fold = (lambda x: {c: key(v) for c, v in x.items()}) if m.get("placed") else (lambda x: x)      # 옮긴 대응표 — 되풀이된 헤더의 띄어쓰기도 접는다
+    fold = lambda x: {c: key(v) for c, v in x.items()}       # noqa: E731 — 되풀이된 헤더의 띄어쓰기도 접는다
     skips, last, tail = [fold(x) for x in m.get("skip_shape") or []], g.last, []
     if kept:                                                 # 등록 때 열문자의 꼬리 꼴 — 맨 아래 말고도 그 꼴의 행이 있으면 데이터다(잃지 않는 쪽)
         end = next((r for r in range(g.last, g.first - 1, -1) if (x := g.filled(r)) and not any(x <= t for t in tails + kept)), g.first - 1)

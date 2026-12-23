@@ -7,7 +7,7 @@
   },
   "test_places": {
    "n": 31,
-   "secs": 11
+   "secs": 12
   },
   "test_g3": {
    "n": 77,
@@ -15,7 +15,7 @@
   },
   "test_query": {
    "n": 104,
-   "secs": 17
+   "secs": 19
   },
   "test_ops": {
    "n": 62,
@@ -23,59 +23,59 @@
   },
   "test_intake": {
    "n": 97,
-   "secs": 26
+   "secs": 25
   },
   "test_ingest_view": {
    "n": 80,
-   "secs": 56
+   "secs": 51
   },
   "test_coord": {
    "n": 116,
-   "secs": 24
+   "secs": 28
   },
   "test_catalog": {
    "n": 99,
-   "secs": 45
+   "secs": 40
   },
   "test_safety": {
    "n": 36,
-   "secs": 87
+   "secs": 81
   },
   "test_judge": {
    "n": 114,
-   "secs": 38
+   "secs": 35
   },
   "test_build": {
    "n": 84,
-   "secs": 44
+   "secs": 39
   },
   "test_rebuild": {
    "n": 52,
-   "secs": 40
+   "secs": 31
   },
   "test_g6_rehearsal": {
    "n": 17,
-   "secs": 10
+   "secs": 9
   },
   "test_structure": {
    "n": 123,
-   "secs": 58
+   "secs": 56
   },
   "test_g6_capture": {
    "n": 12,
-   "secs": 17
+   "secs": 19
   },
   "test_g6_close": {
    "n": 41,
-   "secs": 266
+   "secs": 398
   },
   "test_contract": {
    "n": 70,
-   "secs": 21
+   "secs": 22
   },
   "test_p1_core6": {
    "n": 44,
-   "secs": 1
+   "secs": 2
   },
   "test_p1_wiring": {
    "n": 21,
@@ -87,7 +87,7 @@
   },
   "test_p1_form": {
    "n": 35,
-   "secs": 4
+   "secs": 3
   },
   "test_p1_media": {
    "n": 23,
@@ -95,7 +95,7 @@
   },
   "test_p2": {
    "n": 51,
-   "secs": 6
+   "secs": 5
   },
   "test_p3_register": {
    "n": 34,
@@ -103,15 +103,15 @@
   },
   "test_p3_prompt": {
    "n": 32,
-   "secs": 1
+   "secs": 2
   },
   "test_p3_gate": {
    "n": 36,
-   "secs": 4
+   "secs": 5
   },
   "test_p3_view": {
    "n": 19,
-   "secs": 4
+   "secs": 5
   },
   "test_p3_recover": {
    "n": 22,
@@ -119,7 +119,7 @@
   },
   "test_p3_screen": {
    "n": 37,
-   "secs": 6
+   "secs": 7
   },
   "test_p3_ledger": {
    "n": 16,
@@ -131,7 +131,7 @@
   },
   "test_2a_gateway": {
    "n": 85,
-   "secs": 9
+   "secs": 10
   },
   "test_viewer": {
    "n": 62,
@@ -143,7 +143,7 @@
   },
   "test_site": {
    "n": 42,
-   "secs": 30
+   "secs": 31
   }
  },
  "log": [

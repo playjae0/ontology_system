@@ -20,7 +20,7 @@ import json
 
 def measure(docs, schema):
     """`docs` = `[{"doc", "env": {"context", "records"}}]` → attribute 열마다
-    `{field, target, measurable, split, splits(값이 갈린 대상 표기)}` · 붙을 대상이 선언된 열만."""
+    `{field, target, measurable, split, splits(값이 갈린 대상 표기), cases(그 대상마다 서로 다른 값의 처음 행 — B272)}` · 붙을 대상이 선언된 열만."""
     from core.build import scope_path
     from core.build.build import Builder
     from core.state.bootstrap import load_config, open_graph
@@ -60,14 +60,15 @@ def _one(b, f, spec, fields, owners, docs):
             if polarity.of(rec.get("electrode_type")):          # 극성은 값의 한정어 — 구축과 같은 맥락 열쇠(B198)
                 ctx = {**ctx, polarity.CTX: polarity.of(rec.get("electrode_type"))}
             k = (d.get("doc"), tid, json.dumps(ctx, sort_keys=True, ensure_ascii=False, default=str))
-            g = groups.setdefault(k, {"rows": 0, "vals": [], "name": tv.strip()})
+            g = groups.setdefault(k, {"rows": 0, "vals": [], "at": [], "name": tv.strip()})
             g["rows"] += 1
             if not any(v == rec[f] for v in g["vals"]):     # 구축의 충돌 판정과 같은 같음(`put_attribute`의 ==)
                 g["vals"].append(rec[f])
+                g["at"].append((str(rec.get("source_locator") or "").split("!")[-1].split("#")[0], rec[f]))
     meas = [g for g in groups.values() if g["rows"] >= 2]
     split = [g for g in meas if len(g["vals"]) >= 2]
     return {"field": f, "target": af, "measurable": len(meas), "split": len(split),
-            "splits": [g["name"] for g in split], "bad_ctx": bad_ctx}
+            "splits": [g["name"] for g in split], "cases": [(g["name"], g["at"]) for g in split], "bad_ctx": bad_ctx}
 
 
 def _target(b, rec, af, fields, owners):
