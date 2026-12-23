@@ -29,6 +29,45 @@ def _ans(v):
     return {**FIX["common"][v["$"]], **{k: x for k, x in v.items() if k != "$"}} if isinstance(v, dict) and "$" in v else v
 
 
+def _split(answers, two):
+    """표 등록의 고정 답 하나 → **두 답**(B269 — ① 행 찾기 `table_rows` · ② 열 맞추기 `table_map`): 값은 그대로 나누기만 한다 · 두 판단이
+    없는 판의 코드(`--repo`)에는 한 답 그대로."""
+    out = dict(answers)
+    for k, v in answers.items():
+        if k.split("@")[0] == "table_map":
+            if two:
+                out.setdefault("table_rows" + k[9:], {"more": False, "header": v["header"], "data": v["data"], "said": []})
+            out[k] = {**({"unread": []} if two else {}), **{x: y for x, y in v.items() if x not in (("header", "data") if two else ("unread",))}}
+    return out if two else {k: v for k, v in out.items() if not k.startswith("table_rows")}
+
+
+def _at(rows, want):
+    """**입력의 내용**(B269 — 길의 `in_at`) — `지점#차례`(음수는 뒤에서)마다: `names` 열 이름 목록이 그대로 · 그 이름과 `clean`의 글이 열 재료의
+    값 예에 없다 · `has` · `not` · `once`(한 번만) · `col` 열마다 그 사실 · `field` 필드마다 빈 값이 아닌 단서 · `sys` 지시문의 글."""
+    bad = []
+    for at, w in want.items():
+        name, i = at.split("#")
+        got = [r for r in rows if r["지점"] == name]
+        i = int(i) - (int(i) > 0)
+        if not -len(got) <= i < len(got):
+            bad.append(f"{at} — 물음이 없다({len(got)}번)")
+            continue
+        txt, body = got[i]["입력"], json.loads(got[i]["입력"]).get("표본") or {}
+        cols = {c["열"]: c for c in body.get("열") or []}
+        names, vals = [c.get("이름") for c in cols.values()], json.dumps([c.get("값 예") for c in cols.values()], ensure_ascii=False)
+        if "names" in w:
+            bad += [f"{at} 열 이름 {names} (기대 {w['names']})"] if names != w["names"] else []
+            bad += [f"{at} 값 예에 헤더 {h!r}" for h in w["names"] if h and json.dumps(h, ensure_ascii=False) in vals]
+        bad += [f"{at} 열 재료에 {x!r}" for x in w.get("clean", []) if x in json.dumps(list(cols.values()), ensure_ascii=False)]
+        bad += [f"{at} 입력에 없음 {x!r}" for x in w.get("has", []) if x not in txt] + [f"{at} 입력에 있음 {x!r}" for x in w.get("not", []) if x in txt]
+        bad += [f"{at} {x!r} {txt.count(x)}번" for x in w.get("once", []) if txt.count(x) != 1]
+        bad += [f"{at} {c}열 {k} {cols.get(c, {}).get(k)!r} (기대 {v!r})" for c, f in w.get("col", {}).items() for k, v in f.items() if cols.get(c, {}).get(k) != v]
+        fs = {x["필드"]: x for x in (body.get("스키마") or []) + [x for x in body.get("구조 필드") or [] if isinstance(x, dict)]}
+        bad += [f"{at} 필드 {f!r} 단서 {k} 없음" for f, ks in w.get("field", {}).items() for k in ks if not fs.get(f, {}).get(k)]
+        bad += [f"{at} 지시문에 없음 {x!r}" for x in w.get("sys", []) if x not in got[i]["지시문"]]
+    return bad
+
+
 def _child(code, answers, log, argv):
     """자식 — 전송 한 곳만 대역(지시문 머리로 지점을 안다 · 답은 지점별 고정) · 그다음은 `run.py` 그대로(`-c`면 그 코드)."""
     sys.path[:0] = [str(code), str(HERE)]
@@ -50,6 +89,8 @@ def _child(code, answers, log, argv):
         users = [m["content"] for m in payload["messages"] if m["role"] == "user"]
         with open(log + ".in", "a", encoding="utf-8") as f:    # 입력 덤프(B251 — 길의 `in_has`가 잰다)
             f.write(json.dumps(users, ensure_ascii=False) + "\n")
+        with open(log + ".at", "a", encoding="utf-8") as f:    # 지점마다 입력 · 지시문(B269 — `in_at`)
+            f.write(json.dumps({"지점": name, "입력": users[-1] if users and isinstance(users[-1], str) else "", "지시문": sm}, ensure_ascii=False) + "\n")
         text = "".join(c for c in users if isinstance(c, str))
         name = next((k for k in answers if k.startswith(name + "@") and k.split("@", 1)[1] in text), name)   # 「지점@입력 글」 — 그 입력만 다른 답(B252)
         rf = (payload.get("response_format") or {}).get("json_schema", {}).get("schema")
@@ -120,6 +161,8 @@ def _setup(code, out):
             mg, k = [m.bounds for m in ws.merged_cells.ranges], spec["down"]
             _ = [ws.unmerge_cells(str(m)) for m in list(ws.merged_cells.ranges)] + [ws.insert_rows(3, k)]
             _ = [ws.merge_cells(start_row=r1 + k * (r1 >= 3), start_column=c1, end_row=r2 + k * (r1 >= 3), end_column=c2) for c1, r1, c2, r2 in mg]
+        for a, b, v in spec.get("fill", []):                 # 헤더 위를 채운 줄(B269 — 앞 40행 밖의 헤더)
+            _ = [ws.cell(r, 1, f"{v} {r}") for r in range(a, b + 1)]
         for a, v in spec.get("cell", {}).items():
             ws[a] = v
         for a, v in spec.get("date", {}).items():            # 엑셀 날짜 칸(B264 ⓐ — 읽으면 datetime)
@@ -139,6 +182,12 @@ def _setup(code, out):
         if spec.get("hide"):                                 # 숨긴 시트 하나 더(B267 ⓓ)
             hs = wb.create_sheet(spec["hide"])
             hs["A1"], hs["B2"], hs.sheet_state = "옛 판", "보관", "hidden"
+        for i, (n, hid) in enumerate(spec.get("front", [])):  # 앞의 다른 시트 — 숨긴 것은 같은 표의 옛 판(B269 ⓔ)
+            x = wb.copy_worksheet(ws) if hid else wb.create_sheet(n)
+            x.title, x["A1"], x.sheet_state = n, n, "hidden" if hid else "visible"
+            wb.move_sheet(x, i - wb.index(x))
+        for n in spec.get("back", []):
+            wb.create_sheet(n)["A1"] = n
         if spec.get("csv"):                                  # 같은 표의 CSV — 병합은 보이는 값으로(B267 ⓔ)
             at = {(r, c): (m.min_row, m.min_col) for m in ws.merged_cells.ranges if m.min_row >= 3 for r in range(m.min_row, m.max_row + 1)
                   for c in range(m.min_col, m.max_col + 1)}
@@ -201,15 +250,17 @@ def main(argv):
     if s.returncode:
         print(f"  [FAIL] 준비 — rc {s.returncode}\n{(s.stdout + s.stderr)[-1500:]}")
         return 1
-    fails, out, got, inp = 0, "", collections.Counter(), ""
+    fails, out, got, inp, at = 0, "", collections.Counter(), "", []
+    two = any((code / "prompts").glob("*_table_rows.md"))
     only = argv[argv.index("--only") + 1] if "--only" in argv else ""           # 고른 길만(개발 중 — 판정 아님)
     for p in FIX["setup_live"] + [x for x in FIX["paths"] if only in x["name"]]:
         if p.get("args"):
             log.write_text("", encoding="utf-8")
             Path(f"{log}.in").write_text("", encoding="utf-8")
+            Path(f"{log}.at").write_text("", encoding="utf-8")
             args = [re.sub(r"\{home([A-Z])\}", lambda m: str(tmp / m[1] / MOCK_HOME), a.replace("{s}", str(smp)).replace("{raw}", str(code / "tests/fixtures/raw")))
                     .replace("{home}", str(home)) for a in p["args"]]
-            child = ["--child", str(code), json.dumps({k: _ans(v) for k, v in p.get("answers", {}).items()}, ensure_ascii=False), str(log), *args]
+            child = ["--child", str(code), json.dumps(_split({k: _ans(v) for k, v in p.get("answers", {}).items()}, two), ensure_ascii=False), str(log), *args]
             env = {**_env(tmp / p["home"] / MOCK_HOME if p.get("home") else home), **p.get("env", {})}   # 다른 상태 폴더(B252 — 두 실행 비교) · 모드(B262)
             if "pty" in p:                                                                # 화면 전문은 단계 전문 파일에(B259 ⑦)
                 out, rc = _pty([str(Path(__file__).resolve()), *child], env, p["pty"])
@@ -219,12 +270,13 @@ def main(argv):
                 out, rc = r.stdout + r.stderr, r.returncode
             got = collections.Counter(n for n in log.read_text(encoding="utf-8").split() if n != "ping")
             inp = Path(f"{log}.in").read_text(encoding="utf-8")
+            at = [json.loads(x) for x in Path(f"{log}.at").read_text(encoding="utf-8").splitlines()]
         bad = ([f"rc {rc} (기대 {p['rc']})"] if "rc" in p and rc != p["rc"] else []) + \
               [f"{k} 호출 {got.get(k, 0)} (기대 {n})" for k, n in (p.get("calls") or {}).items() if got.get(k, 0) != n] + \
               [f"표지 없음: {h!r}" for h in p.get("has", []) if h not in out] + [f"있으면 안 됨: {h!r}" for h in p.get("not", []) if h in out] + \
               [f"{h!r} {out.count(h)}번 (기대 {n} 이상)" for h, n in p.get("count", {}).items() if out.count(h) < n] + \
               [f"{h!r} {out.count(h)}번 (기대 {n})" for h, n in p.get("once", {}).items() if out.count(h) != n] + [f"입력에 없음: {h!r}" for h in p.get("in_has", []) if h not in inp] + \
-              (["Traceback"] if "Traceback" in out else [])
+              _at(at, p.get("in_at", {})) + (["Traceback"] if "Traceback" in out else [])
         fails += bool(bad)
         print(f"  [{'FAIL' if bad else 'PASS'}] {p['name']}" + (f"  — {' · '.join(bad)}" if bad else f"  — 호출 {dict(sorted(got.items()))}"))
         if "pty" in p:

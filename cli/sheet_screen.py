@@ -63,7 +63,7 @@ def sheet_row(r, known=None):
     """표 한 줄 — 값은 `form.sheet_table()`이 낸 것 그대로."""
     role = (known or {}).get(r["name"])
     hid = r.get("state", "visible") != "visible"
-    last = (f"기록 {role}" if role else r["suggest"]) + ("  ⚠ 기록 read · 숨김 시트" if hid and role == "read" else "")
+    last = (f"기록 {role}" if role else r["suggest"]) + ("  ⚠ 기록 read · 숨김 시트" if hid and role == "read" else "") + ("  (탭에 안 보임)" if hid else "")
     return "   " + (_screen.pad(r["no"], 4)
                     + _screen.pad(_screen.cut(r["name"], 18), 20)
                     + _screen.pad(f"{r['rows']:,}", 6) + _screen.pad(r["cols"], 5)
@@ -143,6 +143,11 @@ def sheet_gate(rows, *, file, doc_id, rec=None):
         return merged
 
 
+def sheet_name(names):
+    """`--sheets` 보기에 적을 시트 이름 — 빈칸이 든 이름은 그 문법이 받지 않는다(번호로 적는다)."""
+    return next((n for n in names if len(n.split()) == 1), "<시트 이름>")
+
+
 def sheets_refusal(doc, rows, *, pend=None, rec=None, retry=None, flag_cmd=None):
     """**비대화형이면 묻지 않고 상태 거부**다 — 문면에 시트 이름 **전부**와 다음 줄을 싣는다.
 
@@ -168,7 +173,7 @@ def sheets_refusal(doc, rows, *, pend=None, rec=None, retry=None, flag_cmd=None)
         "가격·일정 시트까지 그래프 후보가 된다).",
         "   ▶ 다음 줄:",
         f"     터미널에서:          {retry_line}",
-        f"     역할을 바로 주려면:   {flag_line}",
+        f"     역할을 바로 주려면:   {flag_line}   (번호 대신 시트 이름도 된다 — {sheet_name(pend or names)}:read)",
         f"     자동 모드(로직·LLM 합의만 자동 · 어긋나면 ref): "
         f"{flag_line.split(' --sheets ')[0]} --sheets auto",
         f"     (제안대로 넣으려면 위 문자열 그대로 · 역할은 "

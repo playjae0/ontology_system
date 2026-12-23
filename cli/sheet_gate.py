@@ -227,7 +227,7 @@ def by_flag(doc, doc_id, spec, *, names=None, dry_run=False, kind=None, adapters
     got, err = form_mod.parse_sheet_spec(spec, names)
     if err:
         raise SystemExit(f"[투입] --sheets {err}\n"                           # [사용법]
-                         f'  예: --sheets "2-3:read 4:ref *:ref" · --sheets auto')
+                         f'  예: --sheets "2-3:read 4:ref *:ref" · 시트 이름으로 --sheets "{SCR.sheet_name(names)}:read *:ref" · --sheets auto')
     left = SH.pending(got, names)
     if left:
         raise SystemExit(f"[투입] --sheets에 역할이 없는 시트가 남았다 — "       # [사용법]

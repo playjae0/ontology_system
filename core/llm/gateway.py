@@ -81,7 +81,7 @@ POINTS = {
 # (문서 7 §7.6-B-2) — 한 지점 안에 호출이 여럿일 수 있고, 칸 대장이 칸마다 태그를
 # 준다(1.3 문답 · 1.4 생성). 화면·로그는 태그를 받아도 **어느 지점인가**를 답해야
 # 하므로 여기서 되돌린다: 태그를 POINTS에 넣으면 명세가 닫아 둔 9종이 흔들린다.
-CALL_TAGS = {"table_map": "generate",           # B265 — 표 대응표 판단(지시문 `1.4_table_map.md`)
+CALL_TAGS = {"table_map": "generate", "table_rows": "generate",      # B265 · B269 — 표 등록의 두 판단(지시문 `1.4_table_rows.md` · `1.4_table_map.md`)
              "structure": "outline",           # B119 ① — 시트마다의 문서 구조는 ⑪ 안의 호출이다(개요와 한 지시문)
              "deck": "outline",                # B125 ③ — 덱 구조(PPT 덱 한 벌)도 ⑪ 안의 호출이다(지시문은 `2.4_deck.md` — B135 ④)
              "reading": "image_summary", "interpret": "image_summary", "alias_review": "judge", "gate_judge": "judge", "gate_say": "judge", "judge_batch": "judge"}   # B156 ② · B200 ② 동의어 검토(지시문 `0.3_alias_review.md`)       # B156 ② — 쪽 판독(PPT · PDF 쪽마다)은 ④ 그림 · 쪽 판독 안의 호출이다(지시문 `2.4_reading.md`)
@@ -556,7 +556,7 @@ def usage_by(doc_id=None):
 
 #: **갈래 이름**(B139 ⑤ — 끝 표의 줄) — 태그 · 지점의 짧은 이름 · 한 지점 안에서 갈리는 호출(⑪ — 산문 구조 · 목차 노드화 · 덱)은
 #: 태그가 가른다
-BRANCHES = {"extract": "추출", "judge": "판정", "embed": "임베딩", "image_summary": "그림 요약", "generate": "생성", "table_map": "표 대응표",
+BRANCHES = {"extract": "추출", "judge": "판정", "embed": "임베딩", "image_summary": "그림 요약", "generate": "생성", "table_map": "표 대응표", "table_rows": "표 행 찾기",
             "link": "질의 링킹", "struct_map": "구조 지도", "answer": "답변", "coord_tag": "좌표 태깅", "sheet_role": "시트 역할",
             "outline": "목차 노드화", "structure": "산문 구조", "deck": "덱", "reading": "쪽 판독", "interpret": "쪽 해석", "reinforce": "보강", "chat": "사전 점검", "judge_batch": "묶음 판정"}
 #: 갈래 × 문서별 누계 — `{(갈래, 지점, doc_id): {calls, prompt, completion}}`(`_account`가 `USAGE_BY`와 같은 자리에서 센다)

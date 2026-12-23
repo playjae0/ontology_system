@@ -344,7 +344,7 @@ def _code_points():
     """코드가 실제로 붙이는 호출 태그 — `chat`은 게이트웨이 기본값이라 칸이 아니다(0.4)."""
     return {m for d in ("cli", "core", "parser")
             for f in sorted((ROOT / d).rglob("*.py"))      # 파트 폴더까지 훑는다(B78 2a)
-            for m in re.findall(r'point="([a-z_]+)"|^POINT = "([a-z_]+)"',     # 모듈 상수 지점(표 대응표 — B265)
+            for m in re.findall(r'point="([a-z_]+)"|^(?:POINT|ROWS) = "([a-z_]+)"',     # 모듈 상수 지점(표 등록의 두 판단 — B265 · B269)
                                 f.read_text(encoding="utf-8"), re.M) for m in m if m} - {"chat"}
 
 
