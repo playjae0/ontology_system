@@ -29,7 +29,7 @@ def _ans(v):
     return {**FIX["common"][v["$"]], **{k: x for k, x in v.items() if k != "$"}} if isinstance(v, dict) and "$" in v else v
 
 
-def _split(answers, two):
+def _split(answers, two, fix=True):
     """표 등록의 고정 답 하나 → **두 답**(B269 — ① 행 찾기 `table_rows` · ② 열 맞추기 `table_map`): 값은 그대로 나누기만 한다 · 두 판단이
     없는 판의 코드(`--repo`)에는 한 답 그대로."""
     out = dict(answers)
@@ -37,7 +37,8 @@ def _split(answers, two):
         if k.split("@")[0] == "table_map":
             if two:
                 out.setdefault("table_rows" + k[9:], {"more": False, "header": v["header"], "data": v["data"], "said": []})
-            out[k] = {**({"unread": []} if two else {}), **{x: y for x, y in v.items() if x not in (("header", "data") if two else ("unread",))}}
+            out[k] = {**({"unread": []} if two else {}), **({"fix": []} if fix else {}),       # `fix`(B272)가 없는 판의 코드에는 빼고
+                      **{x: y for x, y in v.items() if x not in (("header", "data") if two else ("unread",)) and (fix or x != "fix")}}
     return out if two else {k: v for k, v in out.items() if not k.startswith("table_rows")}
 
 
@@ -146,6 +147,19 @@ def _setup(code, out):
             for r in range(4, ws.max_row + 1, 2):
                 ws.cell(r, c).value, ws.cell(r, c - 1).value = ws.cell(r, c - 1).value, None
         _ = [ws.unmerge_cells(str(m)) for m in (list(ws.merged_cells.ranges) if spec.get("unmerge") == "all" else spec.get("unmerge", []))]   # 병합 풀린 꼴(B265 ⓒ)
+        if spec.get("effect"):                               # 영향분류를 골격에 없는 한 표기로(B272 ⓗ)
+            for r in range(4, ws.max_row + 1):
+                if ws.cell(r, 7).value:
+                    ws.cell(r, 7).value = spec["effect"]
+        if spec.get("twice"):                                # 데이터 행마다 한 줄 더 — `[[열 번호, 다른 값]]`(B272 — 대상 하나에 값이 여럿) · 병합은 풀어 채운다
+            for m in [m for m in list(ws.merged_cells.ranges) if m.min_row >= 4]:
+                v = ws.cell(m.min_row, m.min_col).value
+                ws.unmerge_cells(str(m))
+                _ = [ws.cell(r, c, v) for r in range(m.min_row, m.max_row + 1) for c in range(m.min_col, m.max_col + 1)]
+            rows = [[c.value for c in x] for x in ws.iter_rows(min_row=4, max_row=ws.max_row)]
+            for i, x in enumerate(rows):
+                y = [next((w.format(i=i + 4) for c, w in spec["twice"] if c == k), v) for k, v in enumerate(x, 1)]
+                _ = [ws.cell(4 + 2 * i + j, k, v) for j, z in enumerate((x, y)) for k, v in enumerate(z, 1)]
         for r in range(3, ws.max_row + 1):
             for a, b in spec.get("swap", []):
                 if ws.cell(r, a).coordinate not in ws.merged_cells:
@@ -359,6 +373,36 @@ def graph(tag):
     print("그래프 같음" if json.loads(f.read_text(encoding="utf-8")) == json.loads(json.dumps(now)) else "그래프 다름", [len(x) for x in now])
 
 
+def draft_diff(dt):
+    """등재된 스키마 ↔ 판단의 첫 초안(`common.pf`) — 다른 필드 · 관계(B272)."""
+    from core import paths as P
+    got, pf = json.loads(P.schemas(f"{dt}.json").read_text(encoding="utf-8")), FIX["common"]["pf"]
+    want = {x["name"]: {k: v for k, v in x.items() if k != "name" and v} for x in pf["fields"]}
+    off = [f for f in dict.fromkeys([*want, *got["fields"]]) if want.get(f) != {k: v for k, v in got["fields"].get(f, {}).items() if v}]
+    pairs = lambda es: [(e["from"], e["relation"], e["to"]) for e in es]      # noqa: E731
+    print(f"다른 필드 {off} · 관계 {'같음' if pairs(got['edges']) == pairs(pf['edges']) else '다름'}")
+    _ = [print(f, {k: v for k, v in got["fields"].get(f, {}).items() if v}) for f in off]
+
+
+def respec(dt, f, **kw):
+    """등록된 스키마의 필드 하나를 사람이 고친 꼴로(들여쓰기 2 — 있던 글자가 지켜지나를 잰다 · B272)."""
+    from core import paths as P
+    p = P.schemas(f"{dt}.json")
+    s = json.loads(p.read_text(encoding="utf-8"))
+    s["fields"][f].update(kw)
+    p.write_text(json.dumps(s, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def schema_text(dt, keep=False):
+    """스키마 파일의 글자 — `keep`이면 떠 두고 아니면 떠 둔 것과 줄마다 견준다(B272)."""
+    from core import paths as P
+    p, q = P.schemas(f"{dt}.json"), P.home() / f"keep_{dt}.txt"
+    if keep:
+        return shutil.copy(p, q)
+    d = [x for x in __import__("difflib").ndiff(q.read_text(encoding="utf-8").splitlines(), p.read_text(encoding="utf-8").splitlines()) if x[0] in "+-"]
+    print("바뀐 줄", sum(x[0] == "+" for x in d), *d, "", p.read_text(encoding="utf-8"), sep="\n" if d else " ")
+
+
 def basis(doc_id):
     """문서 대장의 선택 근거."""
     from core.state import store
@@ -413,15 +457,16 @@ def main(argv):
         return 1
     fails, out, got, inp, at = 0, "", collections.Counter(), "", []
     two = any((code / "prompts").glob("*_table_rows.md"))
+    fix = any("`fix`" in p.read_text(encoding="utf-8") for p in (code / "prompts").glob("*_table_map.md"))
     only = argv[argv.index("--only") + 1] if "--only" in argv else ""           # 고른 길만(개발 중 — 판정 아님)
-    for p in FIX["setup_live"] + [x for x in FIX["paths"] if only in x["name"]]:
+    for p in FIX["setup_live"] + [x for x in FIX["paths"] if any(o in x["name"] for o in only.split("|"))]:
         if p.get("args"):
             log.write_text("", encoding="utf-8")
             Path(f"{log}.in").write_text("", encoding="utf-8")
             Path(f"{log}.at").write_text("", encoding="utf-8")
             args = [re.sub(r"\{home([A-Z])\}", lambda m: str(tmp / m[1] / MOCK_HOME), a.replace("{s}", str(smp)).replace("{raw}", str(code / "tests/fixtures/raw")))
                     .replace("{home}", str(home)) for a in p["args"]]
-            child = ["--child", str(code), json.dumps(_split({k: _ans(v) for k, v in p.get("answers", {}).items()}, two), ensure_ascii=False), str(log), *args]
+            child = ["--child", str(code), json.dumps(_split({k: _ans(v) for k, v in p.get("answers", {}).items()}, two, fix), ensure_ascii=False), str(log), *args]
             env = {**_env(tmp / p["home"] / MOCK_HOME if p.get("home") else home), **p.get("env", {})}   # 다른 상태 폴더(B252 — 두 실행 비교) · 모드(B262)
             if "pty" in p:                                                                # 화면 전문은 단계 전문 파일에(B259 ⑦)
                 out, rc = _pty([str(Path(__file__).resolve()), *child], env, p["pty"])
