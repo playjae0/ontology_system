@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
-"""칸 1.4 — **표 등록 한 흐름**(B265): 표본 → ① 재료(코드) → ② 판단(LLM 1회 · `table_map`) → ③ 검사(코드) → ④ 한 화면
-(사람 말 → ②) → ⑤ 확정(승인자 이름 · `registry/maps/<doc_type>/<이름>.json` + 새 doc_type이면 스키마).
+"""칸 1.4 — **표 등록 한 흐름**(B265): 표본 → ① 행 찾기(LLM · `table_rows` — 적힌 그대로의 행에서 헤더 · 데이터 행) → ② 열 맞추기
+(LLM · `table_map` — ①의 헤더와 데이터 행으로 만든 재료 · B269 · 재료는 `samples.py`) → ③ 검사(코드) → ④ 한 화면(사람 말 → ①) → ⑤ 확정(승인자 이름 · `registry/maps/<doc_type>/<이름>.json` + 새 doc_type이면 스키마).
 
 새 doc_type · 같은 종류 다른 양식 · 같은 양식 새 판이 같은 명령이다(`register generate <dt> <층> <표본>`): 기존 대응표와 헤더가
 같으면 그 대응표를 지금 대응표로 보이고 · 다르면 새 대응표 · 스키마가 없으면 판단이 필드 초안까지 낸다.
@@ -19,17 +19,18 @@ from cli import _screen
 from core import paths
 from core.llm import gateway
 from core.state import fixtures, registry, store
-from core.state.config_grammar import read_json
-from core.state import catalog
-from parser import normalizer, preflight, table_read
+from core.state.bootstrap import coord_layer
+from cli.sheet_screen import sheet_name
+from cli.register.samples import (FIELD_KEYS, LOOKS, REVISE, REVISE_EDGES, STRUCT, Sheet, _flat, _t, clues, materials, review_samples,
+                                  rows_input, vocab)
+from parser import normalizer, preflight, table_read, tagger
 from parser.namefold import key
-from parser.reader import read, sheet_of
+from parser.reader import read
 
+ROWS = "table_rows"
 POINT = "table_map"
-#: 대응표 필드로 쓰는 구조 필드(스키마 밖 — `core/build/loop.STRUCTURAL`의 표 몫)
-STRUCT = ("process_group", "process_ref", "process_no", "electrode_type", "context")
 ROLES = ("anchor", "entity", "attribute", "content", "meta")
-TOP, TAIL, WINDOWS, EXAMPLES, MERGES = 8, 30, 3, 3, 40
+SKIP, UNSURE = "읽지 않음", "모르겠음"      # 필드가 없는 열의 답 둘 — 까닭과 함께(B269)
 REMOVED = "B265에서 지웠다 — 필요하면 허브에 요청"
 OLD_LIST = "old_reading.json"          # 이행 목록 — `registry/maps/` 아래(옛 읽기에 남은 어댑터)
 
@@ -42,10 +43,16 @@ def _obj(props):
     return {"type": "object", "additionalProperties": False, "required": list(props), "properties": props}
 
 
-SCHEMA = _obj({
+SAID = {"type": "array", "items": _obj({"quote": _S, "done": _B, "why": _S})}
+ROWS_SCHEMA = _obj({
+    "more": _B,
     "header": _obj({"from": _I, "to": _I, "quote": _S}),
     "data": _obj({"start": _I, "end": _I, "skip": {"type": "array", "items": _I}, "quote": _S}),
+    "said": SAID,
+})
+SCHEMA = _obj({
     "columns": {"type": "array", "items": _obj({"col": _S, "field": _S, "quote": _S})},
+    "unread": {"type": "array", "items": _obj({"col": _S, "state": {"type": "string", "enum": [SKIP, UNSURE]}, "why": _S})},
     "blank": {"type": "array", "items": _obj({"field": _S, "meaning": {"type": "string", "enum": list(table_read.MEANINGS)},
                                               "quote": _S, "approve": _S})},
     "multi": {"type": "array", "items": _S},
@@ -54,139 +61,49 @@ SCHEMA = _obj({
                                                "attach_to_field": _S, "attr_name": _S, "target_category": _S,
                                                "target_layer": _S, "optional": _B, "contextual": _B})},
     "edges": {"type": "array", "items": _obj({"from": _S, "relation": _S, "to": _S, "optional": _B})},
-    "said": {"type": "array", "items": _obj({"quote": _S, "done": _B, "why": _S})},
+    "said": SAID,
 })
 
 
-# ================================================================ ① 재료 — 사실만(결론 없음 · 행 수에 따라 커지지 않는다)
-def _t(v):
-    if isinstance(v, (datetime.date, datetime.datetime)):
-        return v.isoformat()
-    return "" if v is None else str(v).strip()
+# ================================================================ ① 행 찾기 · ② 열 맞추기
+def judge_rows(dt, s, *, looks=1, now=None, said=None, why=None):
+    """① — 적힌 그대로의 행에서 헤더 · 데이터 행 · 돌려주는 것 `(답, 아직 안 보인 행이 있나)`."""
+    page, left = rows_input(s, looks)
+    data = {"표본": page, "지금 행": now and {k: now[k] for k in ("header", "data")}, "사람 말": said or [], "앞 답의 어긋남": why or []}
+    return gateway.ask(ROWS, ROWS, data, ROWS_SCHEMA, mock=lambda: _mock_rows(s, now)), left
 
 
-def _col(i):
-    s = ""
-    while i:
-        i, r = divmod(i - 1, 26)
-        s = chr(65 + r) + s
-    return s
-
-
-class Sheet:
-    """표본 시트 하나 — 병합 펼친 보이는 값 · 열 목록 · 글자 대조."""
-
-    def __init__(self, raw, sheet=None, bind=None):
-        self.raw, self.bind = raw, bind          # bind — 대응표에 묶을 시트 이름(통합문서의 시트가 하나면 None · B267)
-        self.sh = sheet_of(raw, {"sheet": sheet} if sheet else {})[0] or {}
-        self.cells = normalizer.expand_merged(self.sh)
-        self.R, self.C = int(self.sh.get("max_row") or 0), int(self.sh.get("max_col") or 0)
-        self.cols = [_col(i) for i in range(1, self.C + 1)]
-
-    def v(self, c, r):
-        return self.cells.get(f"{c}{r}")
-
-    def t(self, c, r):
-        return _t(self.v(c, r))
-
-    def filled(self, r):
-        return [c for c in self.cols if self.t(c, r)]
-
-    def has(self, q, cols=None, rows=None):
-        q = str(q or "").strip()
-        if not q:
-            return False
-        return any(q in self.t(c, r) for c in (cols or self.cols) for r in (rows or range(1, self.R + 1)))
-
-
-def materials(s, schema=None, maps=(), layer=None, revise=False):
-    top = [r for r in range(1, s.R + 1) if s.filled(r)][:TOP]
-    head = max(top, key=lambda r: (len(s.filled(r)), -r)) if top else 1
-    body = range(head + 1, s.R + 1)
-    live = [r for r in body if s.filled(r)]
-    cols = []
-    for i, c in enumerate(s.cols):
-        have = [r for r in body if s.t(c, r)]
-        blanks = [r for r in live if not s.t(c, r)]
-        bset = set(blanks)
-        after = [r for r in blanks if have and r > have[0]]
-        left = s.cols[i - 1] if i else None
-        starts = [b for b in after if b - 1 not in bset][:WINDOWS]
-        ex = list(dict.fromkeys(s.v(c, r) for r in have if s.t(c, r) not in normalizer.DITTO))[:EXAMPLES]
-        cols.append({"열": c, "이름": s.t(c, head), "값 예": ex, "값 있는 행 수": len(have), "빈 칸": {
-            "값 뒤에서만 빈 수": len(after),
-            "앞 열 새 값 행에서 빈 수": sum(1 for r in blanks if left and s.t(left, r) and s.t(left, r) != s.t(left, r - 1)),
-            "빈 칸 행에 다른 열 값": sum(1 for r in blanks if any(s.t(x, r) for x in s.cols if x != c)),
-            "〃 수": sum(s.t(c, r) in normalizer.DITTO for r in have),
-            "보기": [[{"행": r, "값": s.v(c, r)} for r in range(st - 1, min(st + 3, s.R + 1))] for st in starts]}})
-    runs, prev = [], None
-    for r in live:
-        if prev is not None and r - prev > 1:
-            runs.append({"빈 줄": f"{prev + 1}~{r - 1}", "뒤 첫 행": r})
-        prev = r
-    out = {"시트": s.sh.get("name"), "행 수": s.R, "열 수": s.C, "열 목록": s.cols,
-           "헤더 후보 행": [{"행": r, "칸": {c: s.v(c, r) for c in s.filled(r)}} for r in top],
-           "통계 시작 행": head + 1, "열": cols,
-           "병합": (s.sh.get("merged") or [])[:MERGES], "병합 수": len(s.sh.get("merged") or []),
-           "표 끝 쪽": [{"행": r, "글": " | ".join(_t(s.v(c, r)) for c in s.filled(r))[:160]} for r in live[-TAIL:]],
-           "긴 빈 줄": sorted(runs, key=lambda x: -int(x["빈 줄"].split("~")[1]) + int(x["빈 줄"].split("~")[0]))[:3],
-           "구조 필드": list(STRUCT)}
-    if schema and revise:                      # `--revise` — 스키마도 다시 판단한다(fields · edges를 고쳐 전부 낸다)
-        out[REVISE] = [{"필드": f, **{k: v for k, v in spec.items() if k in FIELD_KEYS}} for f, spec in (schema.get("fields") or {}).items()]
-        out[REVISE_EDGES] = list(schema.get("edges") or [])
-        out["층 어휘"] = vocab(layer)
-    elif schema:
-        out["스키마"] = [{"필드": f, **{k: v for k, v in spec.items() if k in ("role", "category", "attach_to_field", "optional")}}
-                       for f, spec in (schema.get("fields") or {}).items()]
-    elif layer:
-        out["층 어휘"] = vocab(layer)
-    if maps:
-        out["기존 대응표(참고 — 규칙이 아니다)"] = [{"이름": m.get("name"), "헤더": m.get("header_labels"),
-                                             "열": {c: fs for c, fs in (m.get("columns") or {}).items() if fs},
-                                             "빈 칸의 뜻": m.get("blank") or {}} for m in maps]
-    return out
-
-
-def vocab(layer):
-    cfg = read_json(paths.layers(layer, "config.json"))
-    return {"층": layer, "카테고리": catalog.asked(cfg),
-            "관계 패턴": [{"src": p.get("src"), "rel": p.get("rel"), "dst": p.get("dst")} for p in catalog.layer_patterns(cfg)]}
-
-
-# ================================================================ ② 판단
 def judge(dt, mats, *, now=None, said=None, why=None):
+    """② — ①의 헤더로 만든 재료에서 열 → 필드 · 빈 칸의 뜻."""
     data = {"표본": mats, "지금 대응표": now, "사람 말": said or [], "앞 답의 어긋남": why or []}
     mk = fixtures.ROOT_DIR / "fixtures" / "table_map" / f"{dt}.json"      # mock 답(있으면) — 없으면 아래 규칙
-    return gateway.ask(POINT, POINT, data, SCHEMA, mock=lambda: _mock_answer(mats, now, mk))
+    return gateway.ask(POINT, POINT, data, SCHEMA, mock=lambda: _mock_map(mats, now, mk))
 
 
-REVISE, REVISE_EDGES = "다시 판단할 스키마", "다시 판단할 관계"
-FIELD_KEYS = ("role", "category", "attach_to_field", "attr_name", "target_category", "target_layer", "optional", "contextual")
+def _mock_rows(s, now):
+    """mock 답 — 지금 행 그대로 · 처음이면 적힌 칸이 가장 많은 첫 행이 헤더(mock은 판단하지 않는다 — 사람이 고친다)."""
+    if now:
+        return {"more": False, "header": now["header"], "data": now["data"], "said": []}
+    head = max(range(1, s.R + 1), key=lambda r: (sum(bool(s.own(c, r)) for c in s.cols), -r), default=1)
+    return {"more": False, "header": {"from": head, "to": head, "quote": next((s.own(c, head) for c in s.cols if s.own(c, head)), "")},
+            "data": {"start": head + 1, "end": max((r for r in range(1, s.R + 1) if s.filled(r)), default=head + 1), "skip": [], "quote": ""}, "said": []}
 
 
-def _mock_answer(mats, now, mk):
-    """mock 답 — 아래 `_mock_base` · `--revise`면 지금 스키마를 그대로 다시 낸다(mock은 판단하지 않는다)."""
-    ans = _mock_base(mats, now, mk)
+NONE = {"columns": [], "unread": [], "blank": [], "multi": [], "context_key": "", "fields": [], "edges": [], "said": []}
+
+
+def _mock_map(mats, now, mk):
+    """mock 답 — 픽스처 답이 있으면 그것 · 없으면 지금 대응표 그대로 · 처음이면 헤더 이름이 필드 이름과 같은 열만 · `--revise`면 지금
+    스키마를 그대로 다시 낸다(mock은 판단하지 않는다)."""
+    names = {key(x["필드"]): x["필드"] for x in mats.get("스키마") or mats.get(REVISE) or []} | {key(f): f for f in STRUCT}
+    ans = json.loads(mk.read_text(encoding="utf-8")) if mk and mk.exists() else \
+        {k: v for k, v in as_answer(now).items() if k in NONE} if now else \
+        {**NONE, "columns": [{"col": c["열"], "field": names.get(key(c["이름"]), ""), "quote": c["이름"]} for c in mats["열"]]}
     if REVISE in mats and not ans["fields"]:
         blank = {k: (False if k in ("optional", "contextual") else "") for k in FIELD_KEYS}      # 답 꼴은 키 전부
         ans = {**ans, "fields": [{"name": x["필드"], **blank, **{k: x[k] for k in FIELD_KEYS if k in x}} for x in mats[REVISE]],
                "edges": [{"optional": False, **e} for e in mats.get(REVISE_EDGES) or []]}
     return ans
-
-
-def _mock_base(mats, now, mk):
-    """mock 답 — 픽스처 답이 있으면 그것 · 없으면 지금 대응표 그대로 · 처음이면 헤더 이름이 필드 이름과 같은 열만(결론은 사람이 고친다)."""
-    if mk and mk.exists():
-        return json.loads(mk.read_text(encoding="utf-8"))
-    if now:
-        return as_answer(now)
-    head = mats["통계 시작 행"] - 1
-    names = {key(x["필드"]): x["필드"] for x in mats.get("스키마") or mats.get(REVISE) or []} | {key(f): f for f in STRUCT}
-    cols = [{"col": c["열"], "field": names.get(key(c["이름"]), ""), "quote": c["이름"]} for c in mats["열"]]
-    end = max([x["행"] for x in mats["표 끝 쪽"]] or [head + 1])
-    return {"header": {"from": head, "to": head, "quote": next((c["이름"] for c in mats["열"] if c["이름"]), "")},
-            "data": {"start": head + 1, "end": end, "skip": [], "quote": ""}, "columns": cols, "blank": [], "multi": [],
-            "context_key": "", "fields": [], "edges": [], "said": []}
 
 
 def as_answer(m):
@@ -200,7 +117,7 @@ def as_answer(m):
             "blank": [{"field": f, "meaning": v, "quote": q.get(f"blank {f}", ""),
                        "approve": ((m.get("approved_blank") or {}).get(f) or {}).get("quote", "")} for f, v in (m.get("blank") or {}).items()],
             "multi": list(m.get("multi_value_fields") or []), "context_key": m.get("context_key") or "",
-            "fields": [], "edges": [], "said": []}
+            "unread": list(m.get("unread") or []), "fields": [], "edges": [], "said": []}
 
 
 def at_sample(m, s):
@@ -222,9 +139,9 @@ def rows_ok(ans, s):
 def to_map(ans, s, dt, name, *, prev=None, words=()):
     hf, ht = int(ans["header"]["from"]), int(ans["header"]["to"])
     hr = hf if hf == ht else [hf, ht]
-    cols = {c: [] for c in s.cols}
+    cols, unsure = {c: [] for c in s.cols}, {x["col"] for x in ans["unread"] if x["state"] == UNSURE}
     for x in ans["columns"]:
-        if x["col"] in cols and x["field"] and x["field"] not in cols[x["col"]]:
+        if x["col"] in cols and x["col"] not in unsure and x["field"] and x["field"] not in cols[x["col"]]:
             cols[x["col"]].append(x["field"])
     blank = {x["field"]: x["meaning"] for x in ans["blank"] if x["field"]}
     said = " ".join(words)
@@ -268,18 +185,10 @@ def draft_schema(ans, dt, layer):
 
 # ================================================================ ③ 검사
 def problems(ans, s, schema, layer):
-    """답의 어긋남 `[(자리, 까닭, 가까운 후보)]` — 인용이 칸에 · 열 · 필드 · 행이 목록 안 · 스키마 계약 · 선언대로 읽혔나."""
-    out = []
+    """②의 어긋남 `[(자리, 까닭, 가까운 후보)]` — 인용이 칸에 · 열 · 필드가 목록 안 · 스키마 계약."""
+    out, hr = [], ans["header"]["to"]
     names = set((schema.get("fields") or {}) if schema else ()) | set(STRUCT)
-    hr = ans["header"]["to"] if 1 <= ans["header"]["to"] <= s.R else 1
-    hf, ht, st, en = ans["header"]["from"], ans["header"]["to"], ans["data"]["start"], ans["data"]["end"]
-    if not rows_ok(ans, s):
-        out.append(("행", f"헤더 {hf}~{ht} · 데이터 {st}~{en}이 표 1~{s.R}행 안에서 차례가 아니다", ""))
-    elif not s.has(ans["header"]["quote"], rows=range(hf, ht + 1)):
-        out.append(("헤더", f"인용 {ans['header']['quote']!r}이 헤더 {hf}~{ht}행에 없다", ""))
-    elif ans["data"]["quote"] and not s.has(ans["data"]["quote"], rows=range(st, en + 1)):
-        out.append(("데이터", f"인용 {ans['data']['quote']!r}이 데이터 {st}~{en}행에 없다", ""))
-    out += [("데이터", f"건너뛸 행 {r}이 데이터 밖", "") for r in ans["data"]["skip"] if not st <= r <= en]
+    out += [(f"{x['col']}열", f"열 '{x['col']}'가 표에 없다({s.cols[0]}~{s.cols[-1]})", "") for x in ans["unread"] if x["col"] not in s.cols]
     for x in ans["columns"]:
         c, f = x["col"], x["field"]
         if c not in s.cols:
@@ -294,6 +203,22 @@ def problems(ans, s, schema, layer):
     out += [(f"복수값 '{f}'", "열 처분에 없는 필드", near(f, mapped)) for f in ans["multi"] if f and f not in mapped]
     if schema:
         out += _contract(schema, layer)
+    return out
+
+
+def rows_problems(ans, s):
+    """①의 어긋남 — 헤더 · 데이터 행이 표 안에서 차례 · 인용이 그 행에."""
+    out = []
+    if ans["more"]:
+        return [("헤더", "헤더를 찾지 못했다 — 말로 알려 준다(예: 「헤더는 12행」)", "")]
+    hf, ht, st, en = ans["header"]["from"], ans["header"]["to"], ans["data"]["start"], ans["data"]["end"]
+    if not rows_ok(ans, s):
+        out.append(("행", f"헤더 {hf}~{ht} · 데이터 {st}~{en}이 표 1~{s.R}행 안에서 차례가 아니다", ""))
+    elif not s.has(ans["header"]["quote"], rows=range(hf, ht + 1)):
+        out.append(("헤더", f"인용 {ans['header']['quote']!r}이 헤더 {hf}~{ht}행에 없다", ""))
+    elif ans["data"]["quote"] and not s.has(ans["data"]["quote"], rows=range(st, en + 1)):
+        out.append(("데이터", f"인용 {ans['data']['quote']!r}이 데이터 {st}~{en}행에 없다", ""))
+    out += [("데이터", f"건너뛸 행 {r}이 데이터 밖", "") for r in ans["data"]["skip"] if not st <= r <= en]
     return out
 
 
@@ -368,19 +293,22 @@ def near_col(s, q, hr):
 
 
 # ================================================================ ④ 화면
-def rows(m, s, bad):
-    """열마다 한 줄 `(열, 헤더, 필드, 빈 칸, 표지, 층)` — 층: 막음 · 확인 · 참고."""
-    marks = {}
+def rows(m, s, bad, note=None):
+    """열마다 한 줄 `(열, 헤더, 값 예, 필드, 근거, 빈 칸, 표지, 층)` — 층: 막음 · 확인 · 참고 · `note`는 필드 없는 열의 답 · 사람이 정한 열 · 필드의 단서."""
+    note, marks = note or {}, {}
     for r in table_read.read({**m, "approved_blank": {**{f: 1 for f in m.get("blank") or {}}}}, s.raw, guard=False):
         for f, c in (r.get(table_read.MARK) or {}).items():
             marks.setdefault(f, []).append(c)
-    data = table_read.rows(m, s.raw)
+    data, names = table_read.rows(m, s.raw), preflight.merged_names(s.sh, m["header_row"])
+    left = {x["col"]: x for x in note.get("unread") or []}
     out = []
     for c in s.cols:
-        head = s.t(c, preflight.span(m["header_row"])[1]) or "(헤더 없음)"
-        f = " · ".join(m["columns"].get(c) or []) or "안 읽음"
+        fs, head = m["columns"].get(c) or [], names.get(c) or "(헤더 없음)"
+        ex = next((_flat(vs[c]) for _r, vs in data if vs[c] and vs[c] not in normalizer.DITTO), "")
+        old = {key(h) for f in fs for h in (note.get("clue") or {}).get(f, {}).get("기존 헤더") or []}
+        why = "" if not fs else "사람" if c in note.get("human", ()) else "기존 헤더 같음" if key(head) in old else "LLM"
         bl, kind = [], "참고"
-        for x in m["columns"].get(c) or []:
+        for x in fs:
             mean = (m.get("blank") or {}).get(x)
             n0 = sum(1 for _r, vs in data if not vs[c])
             dit = sum(1 for _r, vs in data if vs[c] in normalizer.DITTO)
@@ -394,24 +322,75 @@ def rows(m, s, bad):
                 kind = "확인" if mean == table_read.MUST and kind == "참고" else kind
             if dit:
                 bl.append(f"〃 {dit} — 맥락")
-        if f == "안 읽음" and (any(vs[c] for _r, vs in data) or head == "(헤더 없음)"):
-            kind = "확인"
-        tag = next((b for p, b, _n in bad if p == f"{c}열"), "")
-        out.append((c, head, f, " · ".join(bl), tag, "막음" if tag else kind))
+        f, tag = " · ".join(fs) or "안 읽음", next((b for p, b, _n in bad if p == f"{c}열"), "")
+        kind = "막음" if tag else kind
+        if not fs and left.get(c, {}).get("state") == UNSURE:
+            f, kind = UNSURE, kind if tag else "확인"
+            tag = tag or left[c]["why"]
+        out.append((c, head, ex, f, why, " · ".join(bl), tag or ("" if fs else left.get(c, {}).get("why", "")), kind))
     return out
 
 
-def top_line(m, s, bad, block):
+def grid(m, s):
+    """헤더 행과 데이터 첫 두 행 — 적힌 그대로(병합을 펼치지 않는다) · 한글 폭으로 맞추고 터미널 폭에서 접는다."""
+    names = preflight.merged_names(s.sh, m["header_row"])
+    lines = [["", *s.cols], [f"헤더 {preflight.rows_text(m['header_row'])}행", *(names.get(c, "") for c in s.cols)]]
+    lines += [[f"데이터 {r}행", *(s.own(c, r) for c in s.cols)] for r, _vs in table_read.rows(m, s.raw)[:2]]
+    wide = [min(20, max(_screen.w(ln[i]) for ln in lines)) for i in range(len(s.cols) + 1)]
+    at = 1
+    while at <= len(s.cols):
+        end, room = at + 1, _screen.term_width() - 6 - wide[0] - wide[at]
+        while end <= len(s.cols) and room - wide[end] - 3 >= 0:
+            room, end = room - wide[end] - 3, end + 1
+        for i, ln in enumerate(lines):
+            print(_screen.paint("   " + " | ".join(_screen.fit(ln[j], wide[j]) for j in (0, *range(at, end))).rstrip(), "aux" if not i else "head" if i == 1 else None))
+        at = end
+
+
+def preview(m, s):
+    """**승인 전 미리보기**(B269 — LLM 0 · 쓰기 0): 그 대응표로 읽은 조각 수 · 앞 세 조각 · 공정 표기 가운데 골격에 없는 것."""
+    try:
+        recs = [table_read.seen(r) for r in table_read.records(table_read.MapAdapter(m), s.raw)]
+    except Exception:                              # 읽기가 서지 않는다 — 까닭은 막음 줄이 말했다
+        return
+    print(_screen.paint(f"   미리보기 — 조각 {len(recs)} · 앞 {min(3, len(recs))}", "head"))
+    show = lambda v: ", ".join(map(_flat, v.values() if isinstance(v, dict) else v if isinstance(v, list) else [v]))      # noqa: E731
+    for r in recs[:3]:
+        print(f"     {r['source_locator'].split('!')[-1]}  " + " · ".join(f"{f} = {_screen.cut(show(r[f]), 40)}" for f in table_read.fields_of(m) if r.get(f)))
+    nodes = tagger.closed_list(coord_layer())
+    refs = dict.fromkeys(_flat(x) for r in recs for f in table_read.PARENTS for x in normalizer.coord_refs(r.get(f)))
+    miss = [x for x in refs if x not in normalizer.DITTO and not tagger.skeleton_hits([x], nodes)[0]]
+    print(_screen.paint(f"   골격에 없는 공정 표기 {len(miss)}" + (f" — {' · '.join(miss[:5])}" if miss else "") + (" …" if len(miss) > 5 else ""), "확인" if miss else None))
+
+
+def screen(m, s, bad, block, note):
+    """한 화면 — 시트 → 헤더 · 데이터 두 행 → 막는 것 · 데이터 범위 → 열의 짝(손볼 줄이 위) → 안 읽는 열 한 줄 → 미리보기."""
+    print(_screen.paint(f"   시트 {s.raw.get('sheet_no', 1)} '{s.sh.get('name')}'", "head"))
+    if m:
+        grid(m, s)
+    rs = top_line(m, s, bad, block, note)
+    if not m:
+        return
+    for r in rs:                               # 표 칸은 까닭을 자른다 — 사람이 정할 열은 온 글로
+        if r[3] == UNSURE:
+            print(_screen.paint(f"   ? 확인 — {r[0]}열 {r[1]!r} {UNSURE}: {r[6]}", "확인"))
+    table(rs)
+    if off := [r for r in rs if r[3] == "안 읽음" and r[7] != "막음"]:
+        print("\n".join(_screen.items(f"   안 읽음 {len(off)} — ", [f"{r[0]} {r[1] if r[1].startswith('(') else repr(r[1])}" + (f"({r[6]})" if r[6] else "") for r in off], top=99)))
+    preview(m, s)
+
+
+def top_line(m, s, bad, block, note=None):
     if m is None:                              # 행 번호가 표 밖인 답 — 대응표가 없다 · 막음 줄만
         print(_screen.paint(f"   막는 것 {len(block)}", "head"))
         for p, why in block:
             print(_screen.paint(f"   ✗ 막음 — {p}: {why}", "막음"))
         return []
-    rs = rows(m, s, bad)
+    rs = rows(m, s, bad, note)
     data, tail, _gone = table_read.cut(m, s.raw)
     end, skip = m["sample_rows"]["end"], m["sample_rows"]["skip"]
     like = sum(r > end for r, _vs in data)     # 끝 뒤인데 데이터와 같은 꼴 — 다른 문서의 데이터와 가를 수 없어 읽는다
-    print(_screen.paint(f"   막는 것 {len(block)} · 확인 {sum(r[5] == '확인' for r in rs)} · 안 읽음 {sum(r[2] == '안 읽음' for r in rs)}", "head"))
+    print(_screen.paint(f"   막는 것 {len(block)} · 확인 {sum(r[7] == '확인' for r in rs)} · 안 읽음 {sum(r[3] == '안 읽음' for r in rs)}", "head"))
     print(f"   데이터 {m['data_start_row']} ~ {end}행 · 읽는 행 {len(data)}"
           + (f" · 건너뜀 {', '.join(map(str, skip))}" if skip else " · 건너뜀 없음")
           + (_screen.paint(f" · 끝 뒤 {like}행은 데이터와 같은 꼴이라 읽는다", "확인") if like else "")
@@ -422,17 +401,19 @@ def top_line(m, s, bad, block):
 
 
 def table(rs, every=False):
-    t = _screen.Table([("열", 4, False), ("헤더", 16, False), ("필드", 18, False), ("빈 칸", 24, False), ("표지", 30, False)], flex=4)
-    for c, h, f, b, tag, kind in rs:
-        if every or kind != "참고":
-            t.row([c, h, f, b, tag], kinds=[kind, None, None, None, kind])
+    """열의 짝 — 막음 · 확인 줄이 위 · 안 읽는 열은 뺀다(「전체」면 열 차례로 전부)."""
+    t = _screen.Table([("열", 4, False), ("헤더", 18, False), ("값 예", 18, False), ("필드", 20, False), ("근거", 14, False), ("빈 칸", 22, False),
+                       ("표지", 40, False)], flex=6)
+    for r in rs if every else sorted((r for r in rs if r[3] != "안 읽음" or r[7] == "막음"), key=lambda r: ("막음", "확인", "참고").index(r[7])):
+        t.row(r[:7], kinds=[r[7], *[None] * 5, r[7]])
     t.end()
 
 
 def diff_lines(a, b, s):
     ra, rb = {r[0]: r for r in rows(a, s, [])}, {r[0]: r for r in rows(b, s, [])}
-    out = [f"   {c}열 {ra[c][2]} · {ra[c][3] or '—'} → {rb[c][2]} · {rb[c][3] or '—'}" for c in rb
-           if c in ra and ra[c][2:4] != rb[c][2:4]]
+    out = [f"   {c}열 {ra[c][3]} · {ra[c][5] or '—'} → {rb[c][3]} · {rb[c][5] or '—'}" for c in rb
+           if c in ra and (ra[c][3], ra[c][5]) != (rb[c][3], rb[c][5])]
+    out += [f"   헤더 {preflight.rows_text(a['header_row'])}행 → {preflight.rows_text(b['header_row'])}행"] if a["header_row"] != b["header_row"] else []
     out += [f"   {n} {x} → {y}" for n, x, y in (("데이터 시작", a["data_start_row"], b["data_start_row"]),
             *((n, a["sample_rows"][k], b["sample_rows"][k]) for k, n in (("end", "데이터 끝"), ("skip", "건너뜀")))) if x != y]
     return out
@@ -472,14 +453,20 @@ def sample_raw(sample, roles, dt, layer):
     시트가 하나면 그 시트 · 통합문서의 시트가 하나면(CSV 포함) 이름을 묶지 않는다 · 읽음 시트가 하나가 아니면 까닭과 다음 줄로 멈춘다."""
     raw = read(str(sample))
     shs = raw.get("sheets") or []
+    see = [f"{i} {x['name']}" for i, x in enumerate(shs, 1) if "state" not in x]
+    ex = sheet_name([x["name"] for x in sorted(shs, key=lambda x: -(x.get("max_row") or 0)) if "state" not in x])
+    pick = f"--sheets \"<번호>:read *:ref\"   (번호 대신 시트 이름도 된다 — {ex}:read)"
     if len(shs) < 2:
         return raw, None
     reads = [n for n, r in roles.items() if r == "read"] if roles else [x["name"] for x in shs if any(_t(v) for v in (x.get("cells") or {}).values())]
     if len(reads) != 1:
         raise SystemExit(f"[등록] {Path(sample).name} — 읽음 시트가 {len(reads)}장이다({' · '.join(reads) or '없음'}) — 표 대응표는 한 시트를 읽는다\n"  # [상태]
-                         f"  근거 — {paths.show(paths.registry() / 'sheet_roles')} · 시트 " + " · ".join(f"{i}:{x['name']}" for i, x in enumerate(shs, 1)) + "\n"
-                         f"  ▶ 다음 줄: python -m cli.register generate {dt} {layer} {sample} --sheets \"<번호>:read *:ref\"")
-    return {**raw, "sheets": [x for x in shs if x["name"] == reads[0]]}, reads[0]
+                         f"  근거 — {paths.show(paths.registry() / 'sheet_roles')} · 시트 " + " · ".join(f"{i}:{x['name']}" for i, x in enumerate(shs, 1)) + f"\n  ▶ 다음 줄: python -m cli.register generate {dt} {layer} {sample} {pick}")
+    no, sh = next((i, x) for i, x in enumerate(shs, 1) if x["name"] == reads[0])
+    if "state" in sh:                          # 리더는 숨긴 시트에만 상태를 싣는다
+        raise SystemExit(f"[등록] {Path(sample).name} — 읽음으로 고른 {no} '{reads[0]}'은 숨긴 시트다 — 엑셀 탭에는 안 보인다 · "       # [상태]
+                         f"보이는 시트 번호는 {' · '.join(see)}\n  근거 — {paths.show(paths.registry() / 'sheet_roles')}\n  ▶ 다음 줄: python -m cli.register generate {dt} {layer} {sample} {pick}")
+    return {**raw, "sheets": [sh], "sheet_no": no}, reads[0]
 
 
 def others(m, rest):
@@ -495,15 +482,33 @@ def others(m, rest):
 
 
 def _round(dt, s, mats, schema, layer, *, now=None, said=None, draft=False):
-    """판단 한 번 + 검사 — 어긋나면 까닭을 붙여 한 번 더 · 돌려주는 것 `(답, 어긋남)`."""
-    ans = judge(dt, mats, now=now, said=said)
-    sc = draft_schema(ans, dt, layer) if draft else schema
-    bad = problems(ans, s, sc, layer)
-    if bad:
-        ans = judge(dt, mats, now=now, said=said, why=[f"{p}: {w}" + (f" (가까운 후보 {n})" if n else "") for p, w, n in bad])
+    """판단 한 바퀴 — ① 행 찾기(헤더가 아직 안 보인다면 다음 행까지 · `LOOKS`번) → ② 그 헤더로 만든 재료(`mats(행)`)로 열 맞추기 · 어긋나면
+    까닭을 붙여 그 판단만 한 번 더 · 돌려주는 것 `(두 답을 합친 답, 어긋남, 스키마)`."""
+    at, why = as_answer(now) if now else None, lambda bad: [f"{p}: {w}" + (f" (가까운 후보 {n})" if n else "") for p, w, n in bad]
+    looks = 1
+    rows_, left = judge_rows(dt, s, now=at, said=said)
+    while rows_["more"] and left and looks < LOOKS:
+        looks += 1
+        rows_, left = judge_rows(dt, s, looks=looks, now=at, said=said)
+    bad = rows_problems(rows_, s)
+    if bad and not rows_["more"]:
+        rows_, _left = judge_rows(dt, s, looks=looks, now=at, said=said, why=why(bad))
+        bad = rows_problems(rows_, s)
+    if rows_["more"] or not rows_ok(rows_, s):
+        return {**rows_, **NONE, "said": rows_["said"]}, bad, schema
+    page, more = mats(rows_), []
+    for _i in range(2):
+        got = judge(dt, page, now=now, said=said, why=why(more))
+        seen = {x["col"] for x in got["columns"] + got["unread"]}
+        got = {**got, "unread": got["unread"] + [{"col": c, "state": UNSURE, "why": "판단이 이 열을 답하지 않았다"} for c in s.cols if c not in seen]}
+        ans = {**rows_, **got}
         sc = draft_schema(ans, dt, layer) if draft else schema
-        bad = problems(ans, s, sc, layer)
-    return ans, bad, sc
+        more = problems(ans, s, sc, layer)
+        if not more:
+            break
+    done = {x["quote"] for x in rows_["said"] + got["said"] if x["done"]}        # 두 판단 가운데 하나라도 반영했으면 반영이다
+    told = list({x["quote"]: {**x, "done": x["quote"] in done} for x in rows_["said"] + got["said"]}.values())
+    return {**ans, "said": told}, bad + more, sc
 
 
 def run(dt, layer, samples, revise=False, hint="", roles=None):
@@ -529,7 +534,11 @@ def run(dt, layer, samples, revise=False, hint="", roles=None):
         print("   --revise — 스키마도 다시 판단한다(필드 · 관계 초안을 판단이 고쳐 낸다 · 확정하면 스키마를 바꿔 쓴다)")
     if rest:
         print(f"   표본 {len(samples)}부 — 첫 부로 판단 · 나머지는 읽기 검사")
-    mats = materials(s, schema, [m for _n, _p, m in maps], layer, revise=revise)
+    clue = clues(dt, schema) if registry.lookup(dt) else {}
+    note = {"clue": clue, "human": set(), "unread": []}
+
+    def mats(rows_):
+        return materials(s, rows_, schema, [m for _n, _p, m in maps], layer, revise=revise, clue=clue)
     draft = schema is None or revise           # 스키마 없음 · `--revise` — 필드 초안을 판단이 낸다
     prev = same[2] if same else None
     now = at_sample(prev, s) if same else None
@@ -543,7 +552,8 @@ def run(dt, layer, samples, revise=False, hint="", roles=None):
 
     ans, bad, sc = _round(dt, s, mats, schema, layer, now=now, said=words, draft=draft)
     m, block = stand(ans, bad, sc)
-    table(top_line(m, s, bad, block))
+    note["unread"] = ans["unread"]
+    screen(m, s, bad, block, note)
     while True:
         a = _screen.answer("   ▶ 고칠 말(Enter = 확정 · 「전체」 = 전 열 · q = 그만) > ", "text", eof=None,
                            need=_screen.need("register.table", "대응표", doc_type=dt))
@@ -551,11 +561,11 @@ def run(dt, layer, samples, revise=False, hint="", roles=None):
             print(f"   멈췄다 — 등재하지 않았다 · 다시: python -m cli.register generate {dt} {layer} {sample}")
             return 1
         if a == "전체":
-            table(rows(m, s, bad) if m else [], every=True)
+            table(rows(m, s, bad, note) if m else [], every=True)
             continue
         if a:
             words.append(a)
-            ans2, bad2, sc2 = _round(dt, s, mats, schema, layer, now=m or now, said=words, draft=draft)
+            ans2, bad2, sc2 = _round(dt, s, mats, schema, layer, now={**m, "unread": note["unread"]} if m else now, said=words, draft=draft)
             if bad2 and (m or not rows_ok(ans2, s)):   # 다시 물어도 어긋난다 — 그 말은 반영하지 않는다(대응표 그대로)
                 for p, w, n in bad2:
                     print(_screen.paint(f"   ✗ {a} — {p}: {w}" + (f" · 가까운 후보 {n}" if n else ""), "막음"))
@@ -566,15 +576,15 @@ def run(dt, layer, samples, revise=False, hint="", roles=None):
                 print(_screen.paint(f"   {'✓' if x['done'] else '✗'} {x['quote']}" + ("" if x["done"] else f" — {x['why']}"), None if x["done"] else "막음"))
             lines = diff_lines(m, m2, s) if m else []
             print("\n".join(lines) if lines else "   바뀐 줄 없음" if m else "   행 번호가 섰다 — 대응표를 보인다")
-            first, m, bad, sc = m is None, m2, bad2, sc2
-            rs = top_line(m, s, bad, block)
-            if first:
-                table(rs)
+            note["human"] |= {c for c in s.cols if m and m2 and m["columns"].get(c) != m2["columns"].get(c)}
+            note["unread"], m, bad, sc = ans2["unread"], m2, bad2, sc2
+            screen(m, s, bad, block, note)
             continue
         if block:
             print(_screen.paint(f"   막는 것 {len(block)} — 말로 고친다(등재하지 않는다)", "막음"))
             continue
-        by = _screen.answer("   승인자 이름 > ", "text", eof=None, need=_screen.need("register.table", "승인", doc_type=dt))
+        n = sum(r[3] == UNSURE for r in rows(m, s, bad, note))
+        by = _screen.answer((f"   모르겠음 {n}열은 읽지 않음으로 간다 · " if n else "   ") + "승인자 이름 > ", "text", eof=None, need=_screen.need("register.table", "승인", doc_type=dt))
         if not by:
             print("   승인자 없이 등재하지 않는다 — 멈췄다")
             return 1
@@ -635,12 +645,6 @@ def _write(p, obj):
     store.atomic_write_bytes(p, (json.dumps(obj, ensure_ascii=False, indent=1, default=store.plain) + "\n").encode("utf-8"))
 
 
-def _samples(dt, variant):
-    d = paths.review(dt if variant == registry.BASE_VARIANT else f"{dt}{registry.VARIANT_SEP}{variant}")
-    st = json.loads((d / "state.json").read_text(encoding="utf-8")) if (d / "state.json").exists() else {}
-    return [Path(registry.at(x)) for x in st.get("samples") or []]
-
-
 def _diff(old, new):
     a = {r.get("source_locator"): {k: v for k, v in r.items()} for r in old}
     b = {r.get("source_locator"): r for r in new}
@@ -654,7 +658,7 @@ def _one(dt, variant, p, tag):
         return None
     if bad := unknown_keys(old.ADAPTER.get("expects") or {}):
         return {"doc_type": tag, "rows": [], "why": f"모르는 expects 키 {', '.join(bad)}"}
-    smp = [x for x in _samples(dt, variant) if x.exists()]
+    smp = [x for x in review_samples(dt, variant) if x.exists()]
     if not smp:
         return {"doc_type": tag, "rows": [], "why": "등록 표본이 없다 — 대조할 수 없다"}
     s = Sheet(read(str(smp[0])), (old.ADAPTER.get("expects") or {}).get("sheet"))

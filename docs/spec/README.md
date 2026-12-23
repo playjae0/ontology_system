@@ -19,7 +19,7 @@
 
 **위계 (충돌 시)**: 같은 규칙이 본문 문서 0·2~7과 문서 1(금지와 불변)에 함께 있으면 본문이 정본이고, 문서 1에만 있는 규칙은 문서 1이 정본이다 · 부록은 둘의 아래다(B189). 같은 사실은 한 문서에만 살고 나머지는 참조한다 — 두 문서가 다르게 말하면 그 자체가 결함 신호이며, 소유 문서를 고치고 참조를 맞춘다.
 
-**실물 자산 (이 묶음이 가리키기만 하는 것 — 복제 금지)**: 골격 seed·층 config(`layers/`) · 공용 블록(`schemas/blocks.json`) · 매칭 스키마(등록 단 `registry/schemas/` · 내장 4종은 `tests/fixtures/schemas/`) · 등록 킷(`kit/` — 실행 하네스 · 검수 뷰 렌더러 · 표 대응표 지시문 `prompts/1.4_table_map.md`)(B265). 봉인 정답표는 킷 구성물이 아니라 kit/에 동거하는 채점 자산 — 소유는 원천 보존본의 raw_mock 대장) · mock 제작 지침(원천 보존본의 raw_mock 대장).
+**실물 자산 (이 묶음이 가리키기만 하는 것 — 복제 금지)**: 골격 seed·층 config(`layers/`) · 공용 블록(`schemas/blocks.json`) · 매칭 스키마(등록 단 `registry/schemas/` · 내장 4종은 `tests/fixtures/schemas/`) · 등록 킷(`kit/` — 실행 하네스 · 검수 뷰 렌더러 · 표 대응표 지시문 `prompts/1.4_table_rows.md` · `prompts/1.4_table_map.md`)(B265)(B269). 봉인 정답표는 킷 구성물이 아니라 kit/에 동거하는 채점 자산 — 소유는 원천 보존본의 raw_mock 대장) · mock 제작 지침(원천 보존본의 raw_mock 대장).
 
 ## 서술 규격 (전 문서 공통)
 

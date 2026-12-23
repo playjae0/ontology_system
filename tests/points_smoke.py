@@ -100,7 +100,9 @@ def cases():
         """⑤ — 표 대응표 판단(B265) — 실물 표본의 재료로 본문을 돌린다."""
         from cli.register import table as T
         from parser.reader import read
-        return T.judge("b79smoke", T.materials(T.Sheet(read(str(ROOT / "tests/fixtures/raw/CP01.xlsx")))))
+        s = T.Sheet(read(str(ROOT / "tests/fixtures/raw/CP01.xlsx")))
+        rows = T.judge_rows("b79smoke", s)[0]                  # 두 판단(B269) — 합친 것이 대응표의 답이다
+        return {**rows, **T.judge("b79smoke", T.materials(s, rows))}
 
     return {
         "extract": (
