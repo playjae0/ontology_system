@@ -216,7 +216,7 @@ CP = {"process_group": "공정구분", "process_no": "공정번호", "process_re
 def _book(code, path, sheets, layers):
     """통합문서 하나(B270) — 시트마다 `[이름, 고침]`(고침이 null이면 글 한 칸의 다른 시트): CP01의 열을 **이름으로** 옮긴다 · 병합도 같이.
     고침: mark 글(관리항목마다 붙임) · swap 이름 이름 · ins 자리 이름 · del 이름 · ren 이름 글 · two {이름: 위 글}(두 줄 헤더) · down 행 수 ·
-    rep 데이터 차례(되풀이 헤더) · tail [글](A열 주석) · rows 행 수 · hide."""
+    rep 데이터 차례 [{이름: 글}](되풀이 헤더) · put 칸 글 · tail [글](A열 주석) · rows 행 수 · hide."""
     import openpyxl
     src = openpyxl.load_workbook(code / "tests/fixtures/raw/CP01.xlsx").active
     wb = openpyxl.Workbook()
@@ -249,8 +249,10 @@ def _book(code, path, sheets, layers):
                     x["v"], x["m"] = x["v"][:a[0]], [[b, min(e, a[0] - 1)] for b, e in x["m"] if b < a[0] - 1]
             elif op == "rep":
                 for x in cols:
-                    x["v"].insert(a[0], x["h"])
+                    x["v"].insert(a[0], (a[1] if len(a) > 1 else {}).get(x["h"], x["h"]))
                     x["m"] = [[b + (b >= a[0]), e + (e >= a[0])] for b, e in x["m"]]
+            elif op == "put":
+                ws[a[0]] = a[1]
             elif op == "hide":
                 ws.sheet_state = "hidden"
             else:
@@ -285,7 +287,7 @@ def run_py(*argv):
 
 def cells(xlsx, sheet, head, n, skip=(), doc_id=None, last=None, old=False, **names):
     """**읽은 칸 ↔ 원본 엑셀**(B270) — `parsed/<doc_id>.json`의 조각마다 위치(시트 · 행)의 그 행 · 그 이름의 열 글자와 견준다(병합은 보이는 값 ·
-    `〃`는 빈 칸 + 맥락 — `old`는 옛 어댑터라 채운 값이고 견주지 않는다) · 데이터 행이 빠지거나 더 들지 않았나까지. `names` — 이름이 다른 필드(`(이름, 몇째)`면 같은 이름의 몇째)."""
+    `〃`는 빈 칸 + 맥락 — `old`는 옛 어댑터라 채운 값이고 견주지 않는다) · 데이터 행이 빠지거나 더 들지 않았나까지. `names` — 이름이 다른 필드(`(이름, 몇째)`면 같은 이름의 몇째 · None은 이름 없는 열 · False는 안 읽는 필드)."""
     import openpyxl
     from core import paths as P
     f = P.work("parsed", f"{doc_id or Path(xlsx).stem}.json")
@@ -301,6 +303,8 @@ def cells(xlsx, sheet, head, n, skip=(), doc_id=None, last=None, old=False, **na
         heads.setdefault(val(head, c), []).append(c)
     bad, col = [], {}
     for f_, nm in {**CP, **names}.items():
+        if nm is False:                                    # 이 양식이 읽지 않는 필드
+            continue
         nm, i = nm if isinstance(nm, tuple) else (nm, 0)
         if len(heads.get(nm, [])) <= i:
             return print(f"칸 다름 — 헤더 {head}행에 {nm!r}가 없다")
