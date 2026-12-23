@@ -12,6 +12,7 @@ from __future__ import annotations
 import datetime
 import difflib
 import json
+import re
 from pathlib import Path
 
 from cli import _screen
@@ -451,6 +452,21 @@ def _same(m, s):
     return m.get("header_labels") == preflight.header_labels(s.raw, m.get("header_row"))
 
 
+def old_slots(dt, s):
+    """헤더 지문이 이 표본과 같은 **옛 어댑터(.py) 자리** 이름(기본 · 변형 — B268) — 인입이 대조하는 그 함수(`scan.match_detail`)로 본다."""
+    from cli import scan
+    ps = [(n, registry.at(v.get("adapter") or "")) for n, v in registry.variants_of(dt)]
+    return [n for n, p in ps if p.suffix == ".py" and p.exists() and scan.match_detail(s.raw, scan._load(p)).get("candidate")]
+
+
+def new_name(dt, sample, old):
+    """새 대응표의 이름 — 바꿀 옛 자리가 변형이면 그 이름 · 아니면 표본 파일 이름(`@` · 빈칸은 `_`) · 다른 자리가 그 이름을 쓰면
+    `_2` · `_3`(앞 대응표를 덮지 않는다 — B268)."""
+    base = (old[0] if old and old[0] != registry.BASE_VARIANT else re.sub(r"[\s@/\\]+", "_", Path(sample).stem).strip("_")) or "새양식"
+    used = {registry.BASE_VARIANT} | {x.casefold() for n, v in registry.variants_of(dt) if n not in old for x in (n, Path(v.get("adapter") or "").stem)}
+    return next(x for x in (base, *(f"{base}_{i}" for i in range(2, len(used) + 3))) if x.casefold() not in used)
+
+
 def sample_raw(sample, roles, dt, layer):
     """표본의 **읽음 시트 하나** `(그 시트만 든 원시, 묶을 시트 이름)` — 역할은 등록 입구의 관문(`samples.sample_roles` · B267) · 값 있는
     시트가 하나면 그 시트 · 통합문서의 시트가 하나면(CSV 포함) 이름을 묶지 않는다 · 읽음 시트가 하나가 아니면 까닭과 다음 줄로 멈춘다."""
@@ -499,13 +515,16 @@ def run(dt, layer, samples, revise=False, hint="", roles=None):
     layer = (registry.lookup(dt) or {}).get("layer") or layer
     maps = _maps_of(dt)
     same = next(((n, p, m) for n, p, m in maps if _same(m, s)), None)
-    name = same[2]["name"] if same else sample.stem
+    old, twin = old_slots(dt, s), [n for n, _p, m in maps if _same(m, s)]
+    name = same[2]["name"] if same else new_name(dt, sample, old)
     if same:
         print(f"■ 표 대응표 — {dt} · 같은 헤더의 대응표 '{same[2]['name']}' — 그 대응표를 지금 대응표로 보인다(표본 {sample.name})")
     elif maps:
         print(f"■ 표 대응표 — {dt} · 헤더가 다르다 — 새 대응표 '{name}' (기존 {', '.join(repr(m['name']) for _n, _p, m in maps)})")
     else:
-        print(f"■ 표 대응표 — {dt}(층 {layer}) · 새 doc_type · 새 대응표 '{name}' · 스키마 {'있음' if schema else '없음 — 필드 초안도 판단이 낸다'}")
+        print(f"■ 표 대응표 — {dt}(층 {layer}) · {'등록된' if registry.lookup(dt) else '새'} doc_type · 새 대응표 '{name}' · 스키마 {'있음' if schema else '없음 — 필드 초안도 판단이 낸다'}")
+    if old or len(twin) > 1:
+        print("   옛 어댑터 자리를 이 대응표로 바꾼다" if old else f"   같은 헤더의 자리 {len(twin)}곳을 이 대응표 하나로 정리한다")
     if revise and schema:
         print("   --revise — 스키마도 다시 판단한다(필드 · 관계 초안을 판단이 고쳐 낸다 · 확정하면 스키마를 바꿔 쓴다)")
     if rest:
@@ -559,10 +578,10 @@ def run(dt, layer, samples, revise=False, hint="", roles=None):
         if not by:
             print("   승인자 없이 등재하지 않는다 — 멈췄다")
             return 1
-        return confirm(dt, layer, m, sc if draft else None, by, sample)
+        return confirm(dt, layer, m, sc if draft else None, by, sample, slots=[*old, *twin])
 
 
-def confirm(dt, layer, m, schema, by, sample):
+def confirm(dt, layer, m, schema, by, sample, slots=()):
     at = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
     m = {**m, "approved": {"by": by, "at": at}, "sample": str(sample),
          "approved_blank": {f: {**v, "by": by, "at": at} for f, v in (m.get("approved_blank") or {}).items()}}
@@ -572,7 +591,7 @@ def confirm(dt, layer, m, schema, by, sample):
     if schema is not None:
         _write(paths.ensure(paths.schemas(f"{dt}.json")), schema)
     e = registry.put_map(dt, m["name"], layer=layer, map_rel=f"maps/{dt}/{m['name']}.json",
-                         schema_rel=(registry.lookup(dt) or {}).get("schema") or rel, approved_by=by, approved_at=at)
+                         schema_rel=(registry.lookup(dt) or {}).get("schema") or rel, approved_by=by, approved_at=at, slots=slots)
     print(_screen.paint(f"■ 등재 — {dt} 대응표 '{m['name']}' (form {e.get('form')} · 승인 {by} · {paths.show(mp)})", "head"))
     print(f"   ▶ 다음 줄: python run.py ingest-file <문서> --doc-type {dt}")
     return 0

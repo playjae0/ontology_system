@@ -91,6 +91,7 @@ def _setup(code, out):
         P.ensure(REVIEW / dt / "state.json").write_text(json.dumps({"doc_type": dt, "layer": o["layer"], "samples": [str(find(o["sample"]))]},
                                                                    ensure_ascii=False), encoding="utf-8")
     for name, spec in FIX["samples"].items():
+        (Path(out) / name).parent.mkdir(exist_ok=True)       # `폴더/이름` — 같은 파일 이름의 다른 표본(B268)
         wb = openpyxl.load_workbook(code / "tests/fixtures/raw" / spec["from"])
         ws = wb.active
         if spec.get("stack"):                                # 데이터 4 ~ 33행을 아래로 되풀이 `[몇 벌, 사이 빈 행 수]` — 더 긴 같은 양식(B267 ⓐ)
