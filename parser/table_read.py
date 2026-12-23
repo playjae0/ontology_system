@@ -2,7 +2,7 @@
 """칸 1.4 — **공용 표 읽기**(B265): 대응표(`registry/maps/<doc_type>/<이름>.json`)가 곧 어댑터다 · 읽기 코드는 이 한 벌.
 
 대응표대로 **있는 그대로** 읽는다 — 병합은 펼친다(보이는 값) · 빈 칸과 〃는 값을 바꾸지 않는다 · 데이터 시작부터 시트 끝까지 읽고
-표본의 꼬리 · 건너뛴 행과 **꼴이 같은 행만** 뺀다(표본의 행 번호로 자르지 않는다 — B267) · 전 열이 빈 행만 빈 행이다. 빈 칸의 뜻이 「윗행과 같음」(사람이 승인한 필드)인 빈 칸과 〃 칸은 값 칸을 빈 채 두고
+표본의 꼬리 · 건너뛴 행과 **꼴이 같은 행만** 뺀다(표본의 행 번호로 자르지 않는다 — B267 · 이 문서에서의 열과 헤더 행은 `at`이 옮긴다 — B270) · 전 열이 빈 행만 빈 행이다. 빈 칸의 뜻이 「윗행과 같음」(사람이 승인한 필드)인 빈 칸과 〃 칸은 값 칸을 빈 채 두고
 조각에 **맥락 표지** `carried: {필드: {"value", "row"}}`를 단다 — 그 값을 좌표 · 관계에 쓰는 것은 구축이다(`core/build/table.py`).
 
 옛 `.py` 어댑터도 `load`가 같이 받는다(이행 목록에 남은 것 — `cli/register/table.migrate`) · 파서는 core를 모른다(손잡이는 주입).
@@ -14,6 +14,7 @@ import json
 from pathlib import Path
 
 from parser import normalizer
+from parser.namefold import key
 
 #: 안전망 문턱 — 인입 문서의 필드별 빈 칸 비율이 등록 때보다 이만큼 이상 늘면 그 문서를 멈춘다 · 줄면 한 줄 참고(손잡이 `blank_rate_gap` · B266)
 BLANK_RATE_GAP = 0.3
@@ -57,11 +58,27 @@ class MapAdapter:
 
 def fields_of(m):
     """`{필드: [열 …]}` — 한 필드 여러 열 · 한 열 여러 필드 · 안 읽는 열은 없다(열 차례)."""
-    out = {}
-    for c in sorted(m.get("columns") or {}, key=_cidx):
+    out, cols = {}, m.get("columns") or {}
+    for c in cols if m.get("placed") else sorted(cols, key=_cidx):        # 옮긴 대응표는 등록 때의 열 차례다(B270)
         for f in m["columns"][c] or []:
             out.setdefault(f, []).append(c)
     return out
+
+
+def at(adapter, fit):
+    """**맞춘 자리로 읽는 어댑터**(B270) — 대응표의 열 · 헤더 행 · 데이터 시작 · 꼬리 꼴 · 건너뛸 꼴을 이 문서의 열로 옮긴다(저장된 대응표는
+    그대로 · 새 열은 읽지 않는다). 자리가 같으면 · 옛 어댑터면 그대로. 주석은 열이 옮겨져도 제자리에 적히므로 꼴은 등록 때 열문자의 것도 같이 든다."""
+    m = getattr(adapter, "map", None)
+    if not m or fit["same"]:
+        return adapter
+    to, cols = fit["columns"], sorted(m["columns"], key=_cidx)
+    tail, skip = m.get("tail_shape") or [], m.get("skip_shape") or []
+    moved = [sorted((to[c] for c in x if c in to), key=_cidx) for x in tail]
+    out = {**m, "placed": True, "header_row": fit["header_row"], "data_start_row": fit["data_start_row"], "columns": {**{to[c]: m["columns"][c] for c in cols if c in to}, **{c: [] for c in fit["rest"]}},
+           "evidence": [{**x, "what": f"col {to[x['what'][4:]]}"} if str(x.get("what")).startswith("col ") and x["what"][4:] in to else x for x in m.get("evidence") or []],
+           "tail_shape": [x for x in moved if x], "tail_kept": [x for x in tail if x not in moved],
+           "skip_shape": [y for x in skip for y in ({to[c]: v for c, v in x.items() if c in to}, x) if y]}
+    return MapAdapter(out, adapter.path)
 
 
 def adapter_of(m):
@@ -136,7 +153,12 @@ def cut(m, raw):
     """`(데이터 행 [(행, {열: 글자})], 꼬리로 뺀 행, 건너뛴 행)` — 데이터 시작 ~ 시트 끝 · 맨 아래에서 꼬리 꼴에 드는 행이 이어지는
     동안만 빼고 · 건너뛸 행은 찬 열과 글자가 같은 행만 · 전 열이 빈 행은 뺀다. 꼴 기록이 없는 대응표는 시트 끝까지 다 읽는다."""
     g = _Grid(m, raw)
-    tails, skips, last, tail = [set(x) for x in m.get("tail_shape") or []], m.get("skip_shape") or [], g.last, []
+    tails, kept = [set(x) for x in m.get("tail_shape") or []], [set(x) for x in m.get("tail_kept") or []]
+    fold = (lambda x: {c: key(v) for c, v in x.items()}) if m.get("placed") else (lambda x: x)      # 옮긴 대응표 — 되풀이된 헤더의 띄어쓰기도 접는다
+    skips, last, tail = [fold(x) for x in m.get("skip_shape") or []], g.last, []
+    if kept:                                                 # 등록 때 열문자의 꼬리 꼴 — 맨 아래 말고도 그 꼴의 행이 있으면 데이터다(잃지 않는 쪽)
+        end = next((r for r in range(g.last, g.first - 1, -1) if (x := g.filled(r)) and not any(x <= t for t in tails + kept)), g.first - 1)
+        tails += [t for t in kept if not any((x := g.filled(r)) and x <= t for r in range(g.first, end))]
     while tails and last >= g.first:
         x = g.filled(last)
         if x and not any(x <= t for t in tails):
@@ -146,7 +168,7 @@ def cut(m, raw):
     out, gone = [], []
     for r in range(g.first, last + 1):
         vs = g.values(r)
-        if skips and g.written(r) in skips:
+        if skips and fold(g.written(r)) in skips:
             gone.append(r)
         elif any(vs.values()):
             out.append((r, vs))

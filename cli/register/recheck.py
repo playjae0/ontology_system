@@ -47,14 +47,6 @@ def variant_line(dt, doc):
     return f"python -m cli.register generate {dt} {(registry.lookup(dt) or {}).get('layer') or '<층>'} {doc}"
 
 
-def variant_ok(dt):
-    """등록부에 대응표 · 어댑터가 있는 표 doc_type인가 — 내장(mock 자산) · 산문은 아니다."""
-    from core.state import store
-    e = (store.read(store.DOC_TYPES, {}) or {}).get(dt) or {}
-    sc = registry.schema_path(dt) if e.get("adapter") else None
-    return bool(sc and sc.exists() and json.loads(sc.read_text(encoding="utf-8")).get("payload_kind") != "prose")
-
-
 def revise_line(dt, schema=None, schema_only=False):
     """재등록 다음 줄(B148 ⑦) — `python -m cli.register generate <dt> <등록 층> <표본...> --revise`(스키마도 다시 판단 — 옛
     `--schema-only`는 B265에서 이 하나로 · `schema_only`는 옛 호출부의 자리)."""

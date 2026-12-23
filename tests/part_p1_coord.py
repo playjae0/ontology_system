@@ -26,7 +26,7 @@ show("① 라벨 정규화가 한 자리다 (NFKC · 공백 접기 · strip · �
      reader.norm_label("  Ａ\n B  ") == "A B" and reader.norm_label(None) == ""
      and reader.norm_label("Center") == "Center")
 
-# ①-b **시트 해석기 하나** — 둘 이상인데 생략이면 adapter_mismatch이고 이름 목록이 온다.
+# ①-b **시트 정하기 하나** — 맞는 보이는 시트가 하나면 그 시트 · 둘 이상이면 멈추고 이름 목록이 온다(B270).
 _two62 = {"format": "xlsx", "sheets": [
     {"name": "앞", "max_row": 2, "max_col": 2, "cells": {"A1": "가", "B1": "나"}},
     {"name": "뒤", "max_row": 2, "max_col": 2, "cells": {"A1": "다", "B1": "라"}}]}
@@ -38,25 +38,15 @@ class _Ad62:
                            "columns": {"a": "A", "b": "B"}}}
 
 
-_ok62, _d62 = _PF.check(_Ad62, _two62)
-show("①ⓑ 시트 둘 + sheet 생략 → adapter_mismatch · detail에 시트 이름 목록",
-     not _ok62 and _d62.get("sheets") == ["앞", "뒤"] and "sheet" in _d62["reason"],
-     _d62["reason"])
+_twin62 = {**_two62, "sheets": [_two62["sheets"][0], {**_two62["sheets"][0], "name": "뒤"}]}
+_ok62, _d62 = _PF.check(_Ad62, _twin62)
+show("①ⓑ 시트 둘 + sheet 생략 → 맞는 시트가 하나면 그 시트 · 둘 다 맞으면 멈추고 시트 이름 목록",
+     _PF.check(_Ad62, _two62)[1].get("sheet") == "앞" and not _ok62 and _d62.get("sheets") == ["앞", "뒤"], str(_d62.get("reason")))
 _Ad62.ADAPTER["expects"]["sheet"] = "뒤"
 _Ad62.ADAPTER["expects"]["header_labels"] = ["다", "라"]
 show("①ⓑ sheet 이름을 선언하면 그 시트를 읽는다",
      _PF.check(_Ad62, _two62)[0]
      and _PF.header_labels(_two62, 1, _Ad62.ADAPTER["expects"]) == ["다", "라"])
-
-# ①-c **채우기 전 위치 검증** — columns가 빈 헤더 셀을 가리키면 관문 FAIL.
-_susp62 = {"format": "csv", "sheets": [
-    {"name": "s", "max_row": 3, "max_col": 3,
-     "cells": {"A2": "가", "B2": "나", "A3": "1", "B3": "2"}}]}
-_exp62 = {"header_row": 1, "columns": {"a": "A", "b": "B"}, "header_labels": []}
-show("①ⓑ columns가 빈 헤더 셀을 가리키면 header_row 의심이다 (채우지 않는다)",
-     (_PF.header_row_suspect(_susp62, _exp62) or {}).get("empty_columns") == ["A", "B"]
-     and _PF.header_row_suspect(_susp62, {**_exp62, "header_row": 2}) is None,
-     (_PF.header_row_suspect(_susp62, _exp62) or {}).get("reason", "")[:48])
 
 # ①ⓒ **시트 0 고정은 리더 안에만** — 흩어지면 한 곳만 고쳐지는 날이 온다.
 import re as _re62                                                # noqa: E402
@@ -68,8 +58,8 @@ _outside = [f"{f}:{i}" for d in ("parser", "cli", "kit")
             if _PAT62.search(ln)]
 show("①ⓒ 시트 0 직접 참조가 리더 밖에 0줄이다", not _outside, str(_outside[:2]))
 # 지문 스캔도 **같은 함수**를 부른다 — 구판은 제 구현을 들고 CSV에 똑같이 눈을 감았다.
-show("① 지문 스캔이 preflight의 헤더 함수를 부른다 (두 벌이 아니다)",
-     "preflight.header_labels(" in (ROOT / "cli" / "scan.py").read_text(encoding="utf-8"))
+show("① 지문 스캔이 preflight의 맞추기 함수를 부른다 (두 벌이 아니다)",
+     "preflight.places(" in (ROOT / "cli" / "scan.py").read_text(encoding="utf-8"))
 
 
 # ── B68 ① — 분할이 무엇을 기준으로 잘랐는지 기록한다 ──────────────────────

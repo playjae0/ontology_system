@@ -430,14 +430,16 @@ def _maps_of(dt):
 
 
 def _same(m, s):
-    return m.get("header_labels") == preflight.header_labels(s.raw, m.get("header_row"))
+    """표본과 **같은 양식**인 대응표를 표본의 자리로 옮긴 것(이름이 전부 같다 — 맞추기 함수 하나 · B270) · 아니면 None."""
+    ad = table_read.MapAdapter(m)
+    f = preflight.match(ad, s.sh)
+    return table_read.at(ad, f).map if f["ok"] and f["exact"] else None
 
 
 def old_slots(dt, s):
-    """헤더 지문이 이 표본과 같은 **옛 어댑터(.py) 자리** 이름(기본 · 변형 — B268) — 인입이 대조하는 그 함수(`scan.match_detail`)로 본다."""
-    from cli import scan
+    """이 표본과 같은 양식의 **옛 어댑터(.py) 자리** 이름(기본 · 변형 — B268) — 이름이 전부 같으면 자리가 달라도 바꿀 자리다(B270)."""
     ps = [(n, registry.at(v.get("adapter") or "")) for n, v in registry.variants_of(dt)]
-    return [n for n, p in ps if p.suffix == ".py" and p.exists() and scan.match_detail(s.raw, scan._load(p)).get("candidate")]
+    return [n for n, p in ps if p.suffix == ".py" and p.exists() and preflight.match(table_read.load(p), s.sh)["exact"]]
 
 
 def new_name(dt, sample, old):
@@ -474,7 +476,8 @@ def others(m, rest):
     out, ad = [], table_read.MapAdapter(m)
     for name, raw in rest:
         try:
-            why = "" if preflight.check(ad, raw)[0] and table_read.read(m, raw, guard=False) else "헤더 지문이 다르거나 읽은 행 0"
+            ok, d = preflight.check(ad, raw)
+            why = "" if ok and table_read.read(table_read.at(ad, d["fit"]).map, raw, guard=False) else d.get("reason") or "읽은 행 0"
         except Exception as e:                 # 읽기가 서지 않는다 — 까닭 그대로
             why = f"{type(e).__name__}: {e}"
         out += [(f"{name} — 다른 양식이다 · 따로 등록", why, "")] if why else []
@@ -519,8 +522,8 @@ def run(dt, layer, samples, revise=False, hint="", roles=None):
     schema = registry.schema_of(dt) if registry.lookup(dt) else None
     layer = (registry.lookup(dt) or {}).get("layer") or layer
     maps = _maps_of(dt)
-    same = next(((n, p, m) for n, p, m in maps if _same(m, s)), None)
-    old, twin = old_slots(dt, s), [n for n, _p, m in maps if _same(m, s)]
+    twins = [(n, p, x) for n, p, m in maps for x in [_same(m, s)] if x]
+    same, old, twin = twins[0] if twins else None, old_slots(dt, s), [n for n, _p, _m in twins]
     name = same[2]["name"] if same else new_name(dt, sample, old)
     if same:
         print(f"■ 표 대응표 — {dt} · 같은 헤더의 대응표 '{same[2]['name']}' — 그 대응표를 지금 대응표로 보인다(표본 {sample.name})")

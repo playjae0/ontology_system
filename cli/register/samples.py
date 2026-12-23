@@ -104,7 +104,11 @@ def sheet_check(st, roles_map, ok, out):
     need = [n for n in map(_read_sheet, (roles_map or {}).values()) if n]
     if _kind_of(st) != "table" or not need:
         return ok, out
-    have = SG._named(draft_mod._at(st["adapter"]))
+    from cli import scan
+    try:
+        have = (scan._load(draft_mod._at(st["adapter"])).ADAPTER.get("expects") or {}).get("sheet")
+    except Exception:                            # noqa: BLE001 — 못 읽는 초안은 다른 관문이 말한다
+        have = None
     line = (f"  [{'PASS' if have else 'FAIL'}] G4S  여러 시트 표본의 표 어댑터는 expects.sheet로 읽을 시트를 적는다  — "
             + (f"expects.sheet '{have}'" if have else f"expects.sheet 없음 — 읽을 시트 '{need[0]}'(시트 역할 기록)를 expects.sheet에"))
     return ok and bool(have), out.rstrip("\n") + "\n" + line + "\n"

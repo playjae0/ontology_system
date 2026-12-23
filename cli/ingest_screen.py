@@ -41,18 +41,10 @@ def fail_block(doc, doc_id, rows, *, doc_type=None, queued=0):
     out = [f"■ 인입 실패 — {Path(doc).name} (doc_id {doc_id})"]
     for r in rows:
         out.append(f"  [FAIL] {r['tag']}  {r['kind']} — {r['reason']}")
-        d = r.get("detail") or {}
-        if d.get("missing") or d.get("extra"):         # 양식 표류의 차이 내역 (B213 ①)
-            out.append(f"        누락 {d.get('missing') or []} · 잉여 {d.get('extra') or []}   "
-                       f"(시트 {d.get('sheet') or '—'} · 헤더 {d.get('header_row')}행)")
     if queued:
         out.append(f"  큐: parse_failure {queued}건 (같은 내용)")
     out.append("  ▶ 다음 줄:")
-    from cli.register.recheck import revise_line, variant_line, variant_ok
-    if doc_type and any(r["kind"] == "adapter_mismatch" for r in rows) and variant_ok(doc_type):
-        out.append(f"     같은 종류의 다른 양식이면:  {variant_line(doc_type, doc)}   (스키마 그대로 · 대응표 하나를 더한다)")
-        out.append(f"     (문서를 고친 뒤)  python run.py ingest-file {doc}")
-        return "\n".join(out)
+    from cli.register.recheck import revise_line
     out.append(f"     (문서를 고친 뒤)      python run.py ingest-file {doc}")
     out.append(f"     양식이 바뀐 거면:     {revise_line(doc_type) if doc_type else revise_line('<doc_type>', {})}")
     return "\n".join(out)
