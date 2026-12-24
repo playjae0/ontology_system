@@ -20,7 +20,8 @@ import json
 
 def measure(docs, schema):
     """`docs` = `[{"doc", "env": {"context", "records"}}]` → attribute 열마다
-    `{field, target, measurable, split, splits(값이 갈린 대상 표기), cases(그 대상마다 서로 다른 값의 처음 행 — B272)}` · 붙을 대상이 선언된 열만."""
+    `{field, target, measurable, split, splits(값이 갈린 대상 표기), cases(그 대상마다 서로 다른 값의 처음 행 — B272), values · kept(서로 다른 값 · 그 가운데 그래프에
+    드는 것), every(골격에 없는 공정의 대상까지 센 같은 칸들 — 관문은 보지 않는다 · 등록 화면과 인입이 본다 · B273)}` · 붙을 대상이 선언된 열만."""
     from core.build import scope_path
     from core.build.build import Builder
     from core.state.bootstrap import load_config, open_graph
@@ -37,6 +38,8 @@ def measure(docs, schema):
 
 
 def _one(b, f, spec, fields, owners, docs):
+    from core.build import polarity
+    from core.state.ids import norm
     from parser.normalizer import null_marker
     af = spec["attach_to_field"]
     groups, bad_ctx = {}, 0
@@ -51,24 +54,29 @@ def _one(b, f, spec, fields, owners, docs):
                                               for c in (env.get("context"), rec.get("context"))):
                 bad_ctx += 1                          # 맥락이 딕셔너리가 아니다(계약 위반) — 열의 성질이 아니라 잴 수 없다
                 continue
-            tid = _target(b, rec, af, fields, owners)
-            if tid is None:
+            tid, off = _target(b, rec, af, fields, owners), False
+            if tid is None and not polarity.axis():   # 골격이 아직 없다 — 극성도 가르지 못한다(잴 수 없다)
                 continue
+            if tid is None:                           # 공정이 골격에 없다 — 표기로 가른다(인입에서 잠정 골격으로 서면 똑같이 부딪친다)
+                tid, off = ("ref", str(rec.get("process_ref") or rec.get("process_group")), norm(tv)), True
             rc = rec.get("context") if isinstance(rec.get("context"), dict) else {}
             ctx = {**base, **rc} if spec.get("contextual") else {}
-            from core.build import polarity
             if polarity.of(rec.get("electrode_type")):          # 극성은 값의 한정어 — 구축과 같은 맥락 열쇠(B198)
                 ctx = {**ctx, polarity.CTX: polarity.of(rec.get("electrode_type"))}
             k = (d.get("doc"), tid, json.dumps(ctx, sort_keys=True, ensure_ascii=False, default=str))
-            g = groups.setdefault(k, {"rows": 0, "vals": [], "at": [], "name": tv.strip()})
+            g = groups.setdefault(k, {"rows": 0, "vals": [], "at": [], "name": tv.strip(), "off": off})
             g["rows"] += 1
             if not any(v == rec[f] for v in g["vals"]):     # 구축의 충돌 판정과 같은 같음(`put_attribute`의 ==)
                 g["vals"].append(rec[f])
                 g["at"].append((str(rec.get("source_locator") or "").split("!")[-1].split("#")[0], rec[f]))
-    meas = [g for g in groups.values() if g["rows"] >= 2]
+    return {"field": f, "target": af, "bad_ctx": bad_ctx, **_tally([g for g in groups.values() if not g["off"]]), "every": _tally(groups.values())}
+
+
+def _tally(groups):
+    meas = [g for g in groups if g["rows"] >= 2]
     split = [g for g in meas if len(g["vals"]) >= 2]
-    return {"field": f, "target": af, "measurable": len(meas), "split": len(split),
-            "splits": [g["name"] for g in split], "cases": [(g["name"], g["at"]) for g in split], "bad_ctx": bad_ctx}
+    return {"measurable": len(meas), "split": len(split), "splits": [g["name"] for g in split], "cases": [(g["name"], g["at"]) for g in split],
+            "values": sum(len(g["vals"]) for g in groups), "kept": len(groups)}
 
 
 def _target(b, rec, af, fields, owners):

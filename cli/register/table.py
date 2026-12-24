@@ -189,7 +189,7 @@ def draft_schema(ans, dt, layer):
 # ================================================================ ③ 검사
 def kit(ad, schema, sample):
     """**스키마 · 내용 검사**(관문 그대로 — `kit/run_adapter.py`) — 그 대응표(또는 어댑터 파일) · 스키마로 표본을 돌려 `(FAIL 줄 [(코드, 라벨, 상세)],
-    막음 설명의 재료 — ⑤단 레코드 · 기수)`."""
+    막음 설명의 재료 — ⑤단 레코드 · 기수)` · 검사가 끝나지 않았으면 그것도 막는 줄 하나다(B273)."""
     import tempfile
     from cli.register.gate import fail_lines, harness
     keep = {"docs": [], "g4l": []}
@@ -199,7 +199,7 @@ def kit(ad, schema, sample):
             _write(mp, ad)
         _write(sp, schema)
         _ok, out = harness(mp, sp, [sample], keep=keep)
-    return fail_lines(out), keep
+    return fail_lines(out) + ([(BL.DEAD, "검사를 끝내지 못했다", keep["died"])] if keep.get("died") else []), keep
 
 
 def readback(m, s, schema):
@@ -308,6 +308,8 @@ def screen(m, s, bad, block, note, sc=None):
     if off := [r for r in rs if r[3] == "안 읽음" and r[7] != "막음"]:
         print("\n".join(_screen.items(f"   안 읽음 {len(off)} — ", [f"{r[0]} {r[1] if r[1].startswith('(') else repr(r[1])}" + (f"({r[6]})" if r[6] else "") for r in off], top=99)))
     preview(m, s)
+    for g in note.get("clash", ()):            # 막지 않는 부딪침 — 조용히 지나가지 않는다(B273)
+        print(_screen.paint(f"   ? 확인 — 「{g['field']}」: 두 줄 이상 나온 {g['target']} {g['measurable']}개 가운데 {g['split']}개에서 값이 부딪친다 · 예 {BL.cases(g, 1)[0]}", "확인"))
     BL.show(block)
 
 
@@ -319,7 +321,7 @@ def top_line(m, s, bad, block, note=None, sc=None):
     data, tail, _gone = table_read.cut(m, s.raw)
     end, skip = m["sample_rows"]["end"], m["sample_rows"]["skip"]
     like = sum(r > end for r, _vs in data)     # 끝 뒤인데 데이터와 같은 꼴 — 다른 문서의 데이터와 가를 수 없어 읽는다
-    print(_screen.paint(f"   막는 것 {len(block)} · 확인 {sum(r[7] == '확인' for r in rs)} · 안 읽음 {sum(r[3] == '안 읽음' for r in rs)}", "head"))
+    print(_screen.paint(f"   막는 것 {len(block)} · 확인 {sum(r[7] == '확인' for r in rs) + len((note or {}).get('clash', ()))} · 안 읽음 {sum(r[3] == '안 읽음' for r in rs)}", "head"))
     print(f"   데이터 {m['data_start_row']} ~ {end}행 · 읽는 행 {len(data)}"
           + (f" · 건너뜀 {', '.join(map(str, skip))}" if skip else " · 건너뜀 없음")
           + (_screen.paint(f" · 끝 뒤 {like}행은 데이터와 같은 꼴이라 읽는다", "확인") if like else "")
@@ -408,6 +410,7 @@ class Desk:
     def __init__(self, dt, layer, s, sample, rest, schema, draft, revise, prev, name, maps, clue, away):
         self.dt, self.layer, self.s, self.sample, self.rest, self.schema, self.draft, self.revise = dt, layer, s, sample, rest, schema, draft, revise
         self.prev, self.name, self.maps, self.clue, self.words, self.seen = prev, name, maps, clue, [], {}
+        self.kept, self.g4l, self.log, self.root = {}, {}, [], None      # 「그대로 둔다」 `{필드: 곳}` · 답마다 잰 기수 · LLM이 바꾼 줄 · 사람이 고르기 전(B273)
         self.others = [(n, p, x) for n, v in registry.variants_of(dt) if n not in away for p in [registry.at(v.get("adapter") or "")] if p.is_file()
                        for x in [next((y for y in [Path((json.loads(p.read_text(encoding="utf-8")) if p.suffix == ".json" else {}).get("sample") or "-"), *review_samples(dt, n)] if y.is_file()), None)]]
 
@@ -421,16 +424,23 @@ class Desk:
     def wrong(self, ans, sc):
         return BL.rows_problems(ans, self.s) + (BL.problems(ans, self.s, sc, self.layer) if BL.rows_ok(ans, self.s) and not ans["more"] else [])
 
-    def look(self, bad, ans, m, s, sc, sample):
+    def met(self, ans, sc, put=None):
+        """그 답 · 스키마로 이 표본에서 잰 기수(`cardinality.measure` — `check`가 적는다)."""
+        k = json.dumps([{x: y for x, y in ans.items() if x != "said"}, sc], sort_keys=True, ensure_ascii=False)
+        return self.g4l.setdefault(k, []) if put is None else self.g4l.update({k: put})
+
+    def look(self, bad, ans, m, s, sc, sample, kept=()):
         """대응표 하나 · 스키마 하나 → 막음 — 어긋남 + 읽기 대조 + 관문."""
         fails, keep = kit(m, sc, sample) if sc and m else ([], {"docs": [], "g4l": []})
-        return BL.build(bad + (readback(m, s, sc) if m else []), fails, ans=ans, m=m, s=s, sc=sc, layer=self.layer, draft=self.draft, hr=ans["header"]["to"], clue=self.clue, **keep)
+        if s is self.s:
+            self.met(ans, sc, keep["g4l"])
+        return BL.build(bad + (readback(m, s, sc) if m else []), fails, ans=ans, m=m, s=s, sc=sc, layer=self.layer, draft=self.draft, hr=ans["header"]["to"], clue=self.clue, kept=dict(kept), **keep)
 
-    def check(self, ans, sc):
+    def check(self, ans, sc, kept=None):
         """답 → `(대응표, 막음)` — 행 번호가 표 밖이면 대응표 없이 · 등록된 스키마가 바뀌면 같은 doc_type의 다른 양식도 돌려 본다."""
         ok = BL.rows_ok(ans, self.s) and not ans["more"]
         m = to_map(ans, self.s, self.dt, self.name, prev=self.prev, words=self.words) if ok else None
-        out = self.look(self.wrong(ans, sc), ans, m, self.s, sc, self.sample)
+        out = self.look(self.wrong(ans, sc), ans, m, self.s, sc, self.sample, self.kept if kept is None else kept)
         return m, out + (others(m, self.rest, self.dt, self.layer) if m else []) + (self.forms(sc) if m and self.schema and sc != self.schema else [])
 
     def forms(self, sc):
@@ -446,11 +456,11 @@ class Desk:
                     self.seen[k] = self.look(BL.contract(sc_, self.layer), as_answer(m), m, s, sc_, x)
                 else:
                     self.seen[k] = [BL.other(c, lab, det) for c, lab, det in kit(p, sc_, x)[0]]
-            return self.seen[k]
+            return self.seen.pop(k) if any(b["code"] == BL.DEAD for b in self.seen[k]) else self.seen[k]      # 죽은 검사는 기억하지 않는다
         out = []
         for n, p, x in self.others:
             was = {b["key"] for b in one(n, p, x, self.schema)} if x else set()
-            new = [b for b in one(n, p, x, sc) if b["key"] not in was] if x else []
+            new = [b for b in one(n, p, x, sc) if b["key"] not in was or b["code"] == BL.DEAD] if x else []
             out += [BL.form(n, new)] if new else []
         return out
 
@@ -467,8 +477,8 @@ class Desk:
         have = {b["key"] for b in blocks}
 
         def one(b, o):
-            left = [y for y in self.check(*BL.apply(ans, sc, o["patch"], self.draft))[1] if y["key"] == b["key"] or y["key"] not in have]
-            return left and ("막음이 그대로다" if any(y["key"] == b["key"] for y in left) else "새로 막힌다: " + left[0]["title"])
+            left = [y for y in self.check(*BL.apply(ans, sc, o["patch"], self.draft), {**self.kept, **o["patch"].get("keep", {})})[1] if y["key"] == b["key"] or y["key"] not in have or y["code"] == BL.DEAD]
+            return left and ("검사를 끝내지 못했다" if any(y["code"] == BL.DEAD for y in left) else "막음이 그대로다" if any(y["key"] == b["key"] for y in left) else "새로 막힌다: " + left[0]["title"])
         jobs = [(b, o) for b in blocks for o in b["opts"] if not o["sure"]]
         with ThreadPoolExecutor(4) as ex:
             for (_b, o), no in zip(jobs, ex.map(lambda j: one(*j), jobs)):
@@ -528,7 +538,7 @@ def _round(d, sc, *, now=None, said=None):
             tell, base, now = why(bad), sc if d.draft else base, now or (d.state(to_map(ans, s, dt, d.name, prev=d.prev, words=d.words), ans, sc) if d.draft else None)
         else:
             m, blocks = d.check(ans, sc)
-            if bad or "관문" in asked or all(b["code"] in ("표본", "양식") for b in blocks):
+            if bad or "관문" in asked or all(b["code"] in ("표본", "양식", BL.DEAD) for b in blocks):
                 break
             tell, base, now, first = [BL.tell(b) for b in blocks], sc, d.state(m, ans, sc), (m, sc)
         asked.add(again)
@@ -601,8 +611,10 @@ def _talk(d, now, slots):
     ans, sc, bad, m, blocks, props, first = _round(d, None if d.draft else d.schema, now=now, said=d.words)
     if first and (ls := diff_lines(first[0], m, s) + BL.schema_diff(first[1], sc)):
         print(_screen.paint("   다시 판단해 바꿈 — " + " · ".join(t for _n, t in ls), "확인"))
+        d.log = [t for _n, t in ls]
     while True:
-        note["unread"] = ans["unread"]
+        note["unread"], note["clash"] = ans["unread"], [g for g in d.met(ans, sc) if BL.clash(g, d.kept) == "확인"]
+        d.root = d.root or (m and (m, sc))     # 사람이 고르기 전 — 승인 앞의 줄이 여기서부터 견준다
         screen(m, s, bad, d.offer(ans, sc, blocks, props), note, sc)
         while True:                            # 바뀌지 않는 답은 화면을 다시 그리지 않는다
             a = _screen.answer("   ▶ 고칠 말" + (" · 번호" if BL.number(blocks) else "") + "(Enter = 확정 · 「전체」 = 전 열 · q = 그만) > ", "text", eof=None,
@@ -618,6 +630,7 @@ def _talk(d, now, slots):
                     print(o["label"] if o else f"   {a}번은 없다 — 1 ~ {len(BL.number(blocks))}")
                     continue
                 d.rest = [x for x in d.rest if x[0] != o["patch"].get("drop")]
+                d.kept.update(o["patch"].get("keep", {}))
                 ans2, sc2 = (ans, d.schema) if o["patch"].get("undo") else BL.apply(ans, sc, o["patch"], d.draft)
                 (m2, new), bad2, props2, said = d.check(ans2, sc2), d.wrong(ans2, sc2), props, None
                 print(f"   {a} — {o['label']}")
@@ -644,14 +657,18 @@ def _talk(d, now, slots):
                 blocks = d.offer(ans, sc, left, props)
                 BL.show(blocks)
             else:
-                return _seal(d, m, sc, sum(r[3] == UNSURE for r in rows(m, s, bad, note)), slots)
+                return _seal(d, m, sc, note["clash"], sum(r[3] == UNSURE for r in rows(m, s, bad, note)), slots)
         changed(d, a, (m, sc, blocks), (m2, sc2, new), said)
         note["human"] |= {c for c in s.cols if m and m2 and m["columns"].get(c) != m2["columns"].get(c)}
         ans, sc, bad, m, blocks, props = ans2, sc2, bad2, m2, new, props2
 
 
-def _seal(d, m, sc, n, slots):
-    """승인 — 등록된 스키마가 바뀌면 그 줄부터 · 승인자 이름 없이는 쓰지 않는다."""
+def _seal(d, m, sc, hits, n, slots):
+    """승인 — LLM이 바꾼 것 · 사람이 고른 것 · 부딪치는 속성(B273) → 등록된 스키마가 바뀌면 그 줄 · 승인자 이름 없이는 쓰지 않는다."""
+    mine = [t for _n, t in diff_lines(d.root[0], m, d.s) + BL.schema_diff(d.root[1], sc)] + [f"{g['field']}: 속성 그대로 둔다(부딪치는 {g['split']}곳)" for g in hits if d.kept.get(g["field"]) == g["split"]]
+    print(*(f"   {who} — {t}\n" for who, ls in (("LLM이 바꿈", d.log), ("사람이 고름", mine)) for t in ls), sep="", end="")
+    attrs = [f for f in table_read.fields_of(m) if (sc["fields"].get(f) or {}).get("role") == "attribute"]
+    print(_screen.paint(f"   속성 — {' · '.join(attrs) or '없음'} | 값이 부딪치는 속성: " + (" · ".join(f"{g['field']} {g['split']}곳" for g in hits) or "없음"), "확인" if hits else None))
     new = d.schema and sc != d.schema
     if new:
         notice(d, sc)
